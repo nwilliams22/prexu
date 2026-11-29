@@ -69,6 +69,10 @@ unsafe extern "C" {
 #[link(name = "OpenGL", kind = "framework")]
 unsafe extern "C" {
     fn glGetString(name: u32) -> *const u8;
+    fn glReadPixels(
+        x: i32, y: i32, width: i32, height: i32,
+        format: u32, ty: u32, data: *mut c_void,
+    );
     fn CGLSetParameter(ctx: *mut c_void, param: u32, values: *const i32) -> i32;
     fn CGLEnable(ctx: *mut c_void, option: u32) -> i32;
 }
@@ -197,6 +201,7 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
             let _: () = msg_send![content, addSubview: view, positioned: -1isize,
                 relativeTo: std::ptr::null_mut::<AnyObject>()];
             let _: () = msg_send![view, setHidden: true];
+            log::info!("[player:macos] t={} view hidden install", qa_timestamp());
             Ok(Compositor {
                 app: app.clone(),
                 view,
@@ -254,6 +259,7 @@ pub fn attach_mpv(app: &AppHandle, mpv: Arc<Mpv>) -> Result<(), String> {
             comp.detach();
             unsafe {
                 let _: () = msg_send![comp.view, setHidden: false];
+                log::info!("[player:macos] t={} view unhidden attach", qa_timestamp());
                 let _: () = msg_send![comp.context, makeCurrentContext];
                 let renderer = glGetString(0x1F01);
                 if !renderer.is_null() {
@@ -302,7 +308,7 @@ pub fn attach_mpv(app: &AppHandle, mpv: Arc<Mpv>) -> Result<(), String> {
                 }
                 CFRunLoopAddTimer(CFRunLoopGetMain(), comp.timer, kCFRunLoopCommonModes);
             }
-            log::info!("[player:macos] render context attached; frame pump started");
+            log::info!("[player:macos] t={} render context attached; frame pump started", qa_timestamp());
             Ok(())
         })
     });
@@ -461,6 +467,22 @@ impl Compositor {
         render
             .render_no_block::<()>(0, render_size.0, render_size.1, true)
             .map_err(|e| format!("Frame render failed: {e}"))?;
+        // Opt-in, bounded QA readback. RGBA rows run bottom-to-top; filenames
+        // carry wall-clock milliseconds, frame count and drawable dimensions.
+        // The first sample includes the idle frame before media is decoded.
+        if cfg!(debug_assertions) && self.frames < 1800 && self.frames.is_multiple_of(30) {
+            if let Some(dir) = std::env::var_os("PREXU_QA_FRAME_DIR") {
+                let (w, h) = render_size;
+                let mut pixels = vec![0u8; w as usize * h as usize * 4];
+                unsafe { glReadPixels(0, 0, w, h, 0x1908, 0x1401, pixels.as_mut_ptr().cast()); }
+                let stamp = qa_timestamp();
+                let path = std::path::PathBuf::from(dir).join(format!("{stamp}-{:06}-{w}x{h}.rgba", self.frames));
+                match std::fs::write(path, &pixels) {
+                    Ok(()) => log::info!("[player:macos] t={stamp} readback frame={} size={w}x{h}", self.frames),
+                    Err(e) => log::warn!("[player:macos] readback failed: {e}"),
+                }
+            }
+        }
         unsafe {
             let _: () = msg_send![self.context, flushBuffer];
         }
@@ -482,6 +504,7 @@ impl Compositor {
             // The retained mpv core must outlive its render context.
             self.mpv.take();
             let _: () = msg_send![self.view, setHidden: true];
+            log::info!("[player:macos] t={} view hidden detach frames={}", qa_timestamp(), self.frames);
         }
         self.dirty.store(false, Ordering::Release);
         self.dimensions = None;
@@ -521,4 +544,11 @@ mod tests {
         assert!(!attrs.contains(&73));
         assert_eq!(attrs[11], 0);
     }
+}
+
+fn qa_timestamp() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
 }

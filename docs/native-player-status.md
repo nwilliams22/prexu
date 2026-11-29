@@ -220,3 +220,28 @@ future work still follows the conservative repository policy.
 Before deploying the relay, configure `--public-url ws(s)://host[:port]/ws`;
 without it, invitations are disabled. See [relay setup](remote-access-setup.md).
 This handoff is not a deployment instruction.
+
+
+### macOS startup visibility and reload diagnostics
+
+The window-state plugin must not restore `VISIBLE` on macOS. Its default
+restore path calls `show()` even when there is no saved state, overriding
+`visible: false` before WKWebView paints. macOS now reveals only on the
+frontend `app_ready` signal; the three-second watchdog logs a delayed frontend
+but does not reveal an unpainted window. If the frontend never starts, the
+window stays hidden and the startup log is the diagnostic source.
+
+The old QA sign-in helper used `location.assign('/item/2')`, causing a full
+reload and a second splash cycle. Normal Movies/card/Play navigation uses the
+router and needs no reload. The explicit server-discovery error Retry action
+still reloads; it is outside normal sign-in/playback navigation. Do not use a
+reloading helper as evidence of normal startup behavior.
+
+For debug macOS QA, set `PREXU_QA_FRAME_DIR` to an existing scratch directory.
+The compositor writes RGBA8 OpenGL readbacks every 30 rendered frames, bounded
+to the first 1,800 frames per attachment. Filenames contain Unix milliseconds,
+frame count and dimensions; rows are bottom-to-top. This is opt-in because
+readback and disk I/O affect timing. `[player:macos]` logs include view
+hide/unhide, render attachment/detachment and the frontend first-paint signal
+with visibility before reveal. GL readback proves video-buffer contents, not
+WKWebView or whole-window composition; pair it with timed VM screenshots.

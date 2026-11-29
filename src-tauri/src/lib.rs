@@ -72,6 +72,15 @@ impl ProxyState {
 #[tauri::command]
 fn app_ready(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        log::info!(
+            "[player:macos] t={} webview first-paint signal; visible_before_reveal={}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis(),
+            window.is_visible().unwrap_or(false),
+        );
         log::info!("[setup] app_ready — frontend signalled first paint; showing window");
         window.show().map_err(|e| format!("show failed: {e}"))?;
         let _ = window.set_focus();
@@ -686,7 +695,17 @@ pub fn run() {
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
                 .build(),
         )
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin({
+            let builder = tauri_plugin_window_state::Builder::default();
+            // The plugin otherwise shows even a fresh hidden window before
+            // WKWebView paints. On macOS, app_ready owns the initial reveal.
+            #[cfg(target_os = "macos")]
+            let builder = builder.with_state_flags(
+                tauri_plugin_window_state::StateFlags::all()
+                    - tauri_plugin_window_state::StateFlags::VISIBLE,
+            );
+            builder.build()
+        })
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::default().build());
 
@@ -848,14 +867,19 @@ pub fn run() {
                 //
                 // Safety net: if the frontend never signals (broken
                 // bundle, JS error before mount, etc.), show the window
-                // after 3 s so the user isn't staring at nothing. The
-                // common case lands in well under 500 ms.
+                // after 3 s on Windows/Linux. macOS keeps the window hidden
+                // until app_ready: showing its unpainted transparent webview
+                // exposes the desktop. A delayed frontend is logged below.
                 let app_handle = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(3000));
                     if let Some(w) = app_handle.get_webview_window("main") {
                         if !w.is_visible().unwrap_or(true) {
-                            log::warn!("[setup] safety-net show: frontend never invoked app_ready within 3 s");
+                            log::warn!("[setup] frontend has not invoked app_ready within 3 s");
+                            // A transparent WKWebView has nothing to display
+                            // before first paint. Keep macOS hidden until the
+                            // handshake instead of exposing the desktop.
+                            #[cfg(not(target_os = "macos"))]
                             let _ = w.show();
                         }
                     }
