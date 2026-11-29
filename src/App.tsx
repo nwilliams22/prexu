@@ -256,12 +256,29 @@ function AppWithAuth({ auth, probe = false }: { auth: AuthContextValue; probe?: 
   // can show the main window. The window is created with `visible: false`
   // in tauri.conf.json; without this handshake the OS frame would appear
   // over a transparent client area before the splash/AppLayout paint.
-  // A Rust-side 3 s safety net shows the window unconditionally if this
-  // invoke never lands (broken bundle, JS error before mount). (prexu-vs5)
+  // Hidden WKWebView suspends animation frames. First order the macOS
+  // window in at zero alpha, cross paint boundaries, then reveal its body.
   useEffect(() => {
-    invoke("app_ready").catch(() => {
-      // Best-effort: failure here just means the safety net handles it.
+    if (!navigator.userAgent.includes("Mac")) {
+      void invoke("app_ready").catch(() => {});
+      return;
+    }
+    let cancelled = false;
+    let frame: number | undefined;
+    void invoke("app_ready", { painted: false }).then(() => {
+      if (cancelled) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (!cancelled) void invoke("app_ready", { painted: true }).catch(() => {});
+        });
+      });
+    }).catch(() => {
+      // Native startup logs diagnose a missing handshake.
     });
+    return () => {
+      cancelled = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (

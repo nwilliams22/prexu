@@ -260,6 +260,12 @@ pub fn attach_mpv(app: &AppHandle, mpv: Arc<Mpv>) -> Result<(), String> {
             unsafe {
                 let _: () = msg_send![comp.view, setHidden: false];
                 log::info!("[player:macos] t={} view unhidden attach", qa_timestamp());
+                // Installation may happen while the window is hidden. Bind
+                // the drawable after reveal rather than retaining that hidden
+                // surface until the first user resize.
+                let _: () = msg_send![comp.context, clearDrawable];
+                let _: () = msg_send![comp.context, setView: comp.view];
+                let _: () = msg_send![comp.context, update];
                 let _: () = msg_send![comp.context, makeCurrentContext];
                 let renderer = glGetString(0x1F01);
                 if !renderer.is_null() {
@@ -551,4 +557,18 @@ fn qa_timestamp() -> u128 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis()
+}
+
+/// WKWebView suspends animation frames while its NSWindow is hidden. Order it
+/// in at zero alpha first, then reveal only after the frontend crosses paint.
+pub fn set_startup_opacity(app: &AppHandle, alpha: f64) -> Result<(), String> {
+    let handle = app.clone();
+    on_main(app, move || {
+        let window = handle.get_webview_window("main").ok_or("Main window is missing")?;
+        let ns_window = window.ns_window().map_err(|e| e.to_string())? as *mut AnyObject;
+        // SAFETY: this is Tauri's live NSWindow on the AppKit thread.
+        unsafe { let _: () = msg_send![ns_window, setAlphaValue: alpha]; }
+        log::info!("[player:macos] t={} startup window alpha={alpha}", qa_timestamp());
+        Ok(())
+    })
 }

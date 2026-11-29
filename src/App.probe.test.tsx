@@ -1,6 +1,7 @@
-import { render } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
+import { invoke } from "@tauri-apps/api/core";
 import { useAuthState, type AuthContextValue } from "./hooks/useAuth";
 vi.mock("./hooks/useAuth", () => ({
   useAuthState: vi.fn(), useAuth: vi.fn(),
@@ -16,4 +17,38 @@ it("does not mount the ordinary auth hook for a native fixture run", () => {
 it("retains the ordinary auth hook without native fixture bootstrap", () => {
   render(<App />);
   expect(useAuthState).toHaveBeenCalledOnce();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("keeps Mac startup concealed until the webview crosses a paint boundary", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => frames.push(callback)));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  render(<App />);
+  await act(async () => {});
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("app_ready", { painted: false });
+  act(() => frames.shift()!(0));
+  expect(invoke).toHaveBeenCalledTimes(1);
+  act(() => frames.shift()!(16));
+  expect(invoke).toHaveBeenLastCalledWith("app_ready", { painted: true });
+});
+
+it("does not reveal a Mac startup that unmounts before paint", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => frames.push(callback)));
+  const cancel = vi.fn();
+  vi.stubGlobal("cancelAnimationFrame", cancel);
+  const view = render(<App />);
+  await act(async () => {});
+  act(() => frames.shift()!(0));
+  view.unmount();
+  expect(cancel).toHaveBeenCalled();
+  act(() => frames.shift()!(16));
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("app_ready", { painted: false });
 });

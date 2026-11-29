@@ -227,9 +227,15 @@ This handoff is not a deployment instruction.
 The window-state plugin must not restore `VISIBLE` on macOS. Its default
 restore path calls `show()` even when there is no saved state, overriding
 `visible: false` before WKWebView paints. macOS now reveals only on the
-frontend `app_ready` signal; the three-second watchdog logs a delayed frontend
-but does not reveal an unpainted window. If the frontend never starts, the
+frontend `app_ready` handshake. The first call orders the window in at zero
+alpha (hidden WKWebView suspends animation callbacks); after two animation
+frames the second call restores alpha to one. The three-second watchdog logs
+a delayed frontend but does not reveal an unpainted window. If the frontend never starts, the
 window stays hidden and the startup log is the diagnostic source.
+
+After the OpenGL view becomes visible, its context clears and rebinds the
+drawable before render-context creation. A drawable installed while the window
+was hidden otherwise produced black software-GL presentation until resize.
 
 The old QA sign-in helper used `location.assign('/item/2')`, causing a full
 reload and a second splash cycle. Normal Movies/card/Play navigation uses the

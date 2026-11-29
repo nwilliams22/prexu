@@ -70,7 +70,21 @@ impl ProxyState {
 /// frontend ever invokes app_ready more than once, the second warmup
 /// call short-circuits at the `guard.is_some()` check.
 #[tauri::command]
-fn app_ready(app: AppHandle) -> Result<(), String> {
+fn app_ready(app: AppHandle, painted: Option<bool>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let ready = painted.unwrap_or(true);
+        player::macos_compositor::set_startup_opacity(&app, if ready { 1.0 } else { 0.0 })?;
+        if !ready {
+            if let Some(window) = app.get_webview_window("main") {
+                log::info!("[player:macos] frontend mounted; showing at alpha=0 to permit webview paint");
+                window.show().map_err(|e| format!("show failed: {e}"))?;
+            }
+            return Ok(());
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = painted;
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
         log::info!(
