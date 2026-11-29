@@ -195,8 +195,11 @@ work. HTML5 remains the default; native playback remains opt-in.
 | `player_exit_minimize` | Restore host | Clear margins | Clear margins and subtitle compensation |
 | `player_enter_popout` / `player_exit_popout` | Supported | Supported, compositor placement limits | Explicitly unsupported; UI gated |
 
-These are implementation decisions, not visual acceptance results. The Mac VM
-cannot create the required OpenGL 3.2 context. Native host logs and GL readback can
-verify rendering and geometry, but cannot prove WKWebView overlay visibility;
-that requires observation of the real desktop. Acceptance evidence is tracked in
-`prexu-ia6w.7`.
+The AppKit video view follows `contentLayoutRect`, excluding the titlebar just
+like WKWebView. Using the full transparent content view instead offsets top
+mini-player corners by the titlebar height and clips the video behind its mask.
+
+These are implementation decisions, not visual acceptance results. Debug builds
+can use `PREXU_QA_SOFTWARE_GL=1` for native visual acceptance in the Mac VM;
+GPU proof still requires host logs/readback. Acceptance evidence is tracked in
+`prexu-ia6w.7` and `prexu-4mgi`.

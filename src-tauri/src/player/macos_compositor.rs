@@ -13,19 +13,19 @@ use objc2::{class, msg_send, MainThreadMarker};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Point {
     x: f64,
     y: f64,
 }
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Size {
     width: f64,
     height: f64,
 }
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Rect {
     origin: Point,
     size: Size,
@@ -161,7 +161,11 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         // SAFETY: ns_window is Tauri's live NSWindow, and this is the main thread.
         unsafe {
             let content: *mut AnyObject = msg_send![ns_window, contentView];
-            let bounds: Rect = msg_send![content, bounds];
+            // The transparent full-size content view includes the titlebar,
+            // while WKWebView is laid out in the window's content layout rect.
+            let layout: Rect = msg_send![ns_window, contentLayoutRect];
+            let bounds: Rect = msg_send![content, convertRect: layout,
+                fromView: std::ptr::null_mut::<AnyObject>()];
             let attrs = pixel_format_attributes(software_gl_requested());
             if attrs[3] != NS_OPENGL_PFA_ACCELERATED {
                 log::warn!(
@@ -348,7 +352,30 @@ extern "C" fn pump(_: *mut c_void, _: *mut c_void) {
 }
 
 impl Compositor {
+    /// Keep video in the same content area as WKWebView, excluding AppKit's
+    /// titlebar. Recheck during fullscreen animations as well as window resize.
+    fn sync_content_frame(&self) -> bool {
+        unsafe {
+            let window: *mut AnyObject = msg_send![self.view, window];
+            let parent: *mut AnyObject = msg_send![self.view, superview];
+            if window.is_null() || parent.is_null() {
+                return false;
+            }
+            let layout: Rect = msg_send![window, contentLayoutRect];
+            let frame: Rect = msg_send![parent, convertRect: layout,
+                fromView: std::ptr::null_mut::<AnyObject>()];
+            let current: Rect = msg_send![self.view, frame];
+            if frame == current {
+                return false;
+            }
+            let _: () = msg_send![self.view, setFrame: frame];
+            log::debug!("[player:macos] content frame {},{} {}x{}", frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
+            true
+        }
+    }
+
     fn apply_margins(&self) -> Result<(), String> {
+        self.sync_content_frame();
         let mpv = self.mpv.as_ref().ok_or("macOS player is not attached")?;
         let bounds: Rect = unsafe { msg_send![self.view, bounds] };
         let ratios = self.app.state::<super::PlayerState>()
@@ -384,6 +411,9 @@ impl Compositor {
             }
         }
 
+        if self.sync_content_frame() {
+            self.dimensions = None;
+        }
         let Some(render) = &self.render else {
             return Ok(());
         };

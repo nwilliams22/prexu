@@ -85,8 +85,10 @@ macOS has the platform-aware HTML5 codec gate and an opt-in AppKit compositor
 (`prexu-ia6w.5`). The compositor binds libmpv on the main thread, follows backing
 pixel dimensions on resize, and frees the render context before its GL drawable.
 Initialization/render failures latch an unavailable reason and emit
-`player://engine-failed`; HTML5 remains the default. Minimize/popout parity is
-still unavailable. Debug host checks can set `PREXU_QA_SILENT=1` for `ao=null`.
+`player://engine-failed`; HTML5 remains the default. Minimize is
+implemented with shared logical-point margins; separate-window popout remains
+unsupported. The video view follows AppKit’s content layout rectangle so the
+titlebar is excluded from the same coordinate space used by the WebView. Debug host checks can set `PREXU_QA_SILENT=1` for `ao=null`.
 Debug builds also accept `PREXU_QA_SOFTWARE_GL=1`, which swaps the accelerated
 pixel format for the Apple Software Renderer (GL 4.1 core). This lets the tart
 Mac VM, which has no accelerated GL 3.2 core renderer, run the native player
