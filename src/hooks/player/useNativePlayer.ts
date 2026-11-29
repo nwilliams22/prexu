@@ -81,6 +81,7 @@ export function useNativePlayer(
   loadOptionsRef.current = options;
   const preparedUnlistenRef = useRef<UnlistenFn | undefined>(undefined);
   const [isPlaying, setIsPlaying] = useState(false);
+  const nativePlaybackVersionRef = useRef(0);
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -258,7 +259,10 @@ export function useNativePlayer(
       const subs = await Promise.all([
         listen<number>("player://time-pos", (e) => setCurrentTime(e.payload)),
         listen<number>("player://duration", (e) => setDuration(e.payload)),
-        listen<boolean>("player://paused", (e) => setIsPlaying(!e.payload)),
+        listen<boolean>("player://paused", (e) => {
+          nativePlaybackVersionRef.current++;
+          setIsPlaying(!e.payload);
+        }),
         listen<boolean>("player://buffering", (e) => setIsBuffering(e.payload)),
         listen<number>("player://buffered", (e) => setBuffered(e.payload)),
         listen<null>("player://ready", () => {
@@ -274,6 +278,7 @@ export function useNativePlayer(
         }),
         listen<null>("player://eof", () => {
           logger.info("player", "received eof event");
+          nativePlaybackVersionRef.current++;
           setIsPlaying(false);
           if (isLocalPlaybackRef.current && timeline.ratingKeyRef.current) {
             addPendingWatchSync(timeline.ratingKeyRef.current);
@@ -559,6 +564,7 @@ export function useNativePlayer(
         return;
       }
       preparedUnlistenRef.current = unlistenPrepared;
+      const playbackVersionBeforeLoad = nativePlaybackVersionRef.current;
       await invoke("player_load_url", {
         url: prepared.isLocal ? "" : prepared.url,
         ...(prepared.isLocal ? { downloadRatingKey: ratingKey } : {}),
@@ -573,7 +579,11 @@ export function useNativePlayer(
       // load_url applies the requested initial pause state. On a warm engine, pause=false may
       // have been emitted before this hook subscribed and will not change
       // again on load. Initialize the UI so the first toggle can pause.
-      setIsPlaying(!initiallyPaused);
+      // Prepared can start the WT session before this IPC promise settles.
+      // A newer native event is authoritative over the initial-load fallback.
+      if (nativePlaybackVersionRef.current === playbackVersionBeforeLoad) {
+        setIsPlaying(!initiallyPaused);
+      }
       logger.info("player", "load_url returned OK, waiting for ready event");
 
       await invoke("player_set_playback_rate", { rate: playbackRateRef.current });

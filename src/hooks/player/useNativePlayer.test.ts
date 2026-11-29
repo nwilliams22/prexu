@@ -1318,6 +1318,27 @@ it("reapplies speed on episode handoff and resets it on a new native mount", asy
 
 
 describe("paused native preparation", () => {
+  it.each([true, false])("preserves newer native pause state while a load resolves (paused=%s)", async (paused) => {
+    let finishLoad!: () => void;
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === "player_load_url") await new Promise<void>(resolve => { finishLoad = resolve; });
+      return undefined;
+    });
+    vi.mocked(prepareSource).mockResolvedValue({
+      item: { type: "movie", title: "Pattern" },
+      playable: { Marker: [], duration: 60000 }, part: { id: 1, Chapter: [] },
+      categorized: { audio: [], subtitles: [] }, isLocal: false, sourceKind: "direct",
+      url: "https://server/pattern.mp4", viewOffset: 0,
+    } as unknown as Awaited<ReturnType<typeof prepareSource>>);
+    const { result, unmount } = renderHook(() => useNativePlayer("123", 0, { initiallyPaused: !paused }));
+    await waitFor(() => expect(finishLoad).toBeTypeOf("function"));
+    act(() => { for (const handler of eventHandlers["player://paused"]) handler({ payload: paused }); });
+    expect(result.current.isPlaying).toBe(!paused);
+    await act(async () => { finishLoad(); });
+    expect(result.current.isPlaying).toBe(!paused);
+    unmount();
+  });
+
   it("waits for decoder readiness, stays paused, and clears readiness on retry", async () => {
     vi.mocked(invoke).mockResolvedValue(undefined);
     vi.mocked(prepareSource).mockResolvedValue({
