@@ -32,7 +32,7 @@ const ActorDetail = lazy(() => import("./pages/ActorDetail"));
 const DiscoverDetail = lazy(() => import("./pages/DiscoverDetail"));
 const Downloads = lazy(() => import("./pages/Downloads"));
 
-function LoadingScreen() {
+function LoadingScreen({ reason = "lazy-route" }: { reason?: "lazy-route" | "redirect" | "auth" }) {
   // Instrumentation (prexu-xb3h): this is the top-level Suspense fallback
   // for the entire <Routes> tree — if a lazy route chunk (re-)suspends
   // (e.g. a stale dynamic import promise after an HMR chunk invalidation
@@ -42,10 +42,12 @@ function LoadingScreen() {
   // the culprit instead of the /play/*-scoped overlay in
   // useRouteTransitionSpinner (which never touches the sidebar).
   useEffect(() => {
-    logger.debug("router", "suspense fallback mounted: a lazy route chunk is (re-)suspending", {
+    logger.debug("router", reason === "lazy-route"
+      ? "suspense fallback mounted: a lazy route chunk is (re-)suspending"
+      : "loading screen mounted", { reason,
       pathname: window.location.pathname,
     });
-  }, []);
+  }, [reason]);
 
   return (
     <div className="loading-screen">
@@ -58,15 +60,15 @@ function LoadingScreen() {
 /** Route guard for unauthenticated routes */
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
-  if (isAuthenticated) return <Navigate to="/servers" replace />;
+  if (isAuthenticated) return <><LoadingScreen reason="redirect" /><Navigate to="/servers" replace /></>;
   return <>{children}</>;
 }
 
 /** Route guard for server selection */
 function ServerRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, serverSelected } = useAuth();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (serverSelected) return <Navigate to="/" replace />;
+  if (!isAuthenticated) return <><LoadingScreen reason="redirect" /><Navigate to="/login" replace /></>;
+  if (serverSelected) return <><LoadingScreen reason="redirect" /><Navigate to="/" replace /></>;
   return <>{children}</>;
 }
 
@@ -185,7 +187,7 @@ function AppRoutes() {
     <>
       <SplashScreen ready={appReady} updating={updaterInstalling} updateProgress={updaterProgress} />
       <Suspense fallback={<LoadingScreen />}>
-        {isLoading ? null : <Routes>
+        {isLoading ? <LoadingScreen reason="auth" /> : <Routes>
         {/* Unauthenticated */}
         <Route
           path="/login"

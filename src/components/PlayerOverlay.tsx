@@ -98,7 +98,17 @@ export default function PlayerOverlay() {
   if (!session) return null;
   return (
     <ErrorBoundary>
-      <Suspense fallback={null}>
+      <Suspense fallback={
+        <div
+          className="loading-screen"
+          role="status"
+          aria-label="Loading player"
+          style={{ position: "fixed", inset: 0, zIndex: 999, background: "var(--bg-primary)" }}
+        >
+          <div className="loading-spinner" />
+          <p>Loading player...</p>
+        </div>
+      }>
         <Player
           key={remountKey}
           ratingKey={session.ratingKey}

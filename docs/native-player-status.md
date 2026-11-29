@@ -240,6 +240,10 @@ After the OpenGL view becomes visible, its context clears and rebinds the
 drawable before render-context creation. A drawable installed while the window
 was hidden otherwise produced black software-GL presentation until resize.
 
+Auth redirect/loading states and the lazy player chunk show loading UI rather
+than returning an empty app body. In particular, the player fallback must remain
+opaque while the underlying AppLayout is hidden for a newly active session.
+
 The old QA sign-in helper used `location.assign('/item/2')`, causing a full
 reload and a second splash cycle. Normal Movies/card/Play navigation uses the
 router and needs no reload. The explicit server-discovery error Retry action
