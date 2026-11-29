@@ -87,6 +87,12 @@ pixel dimensions on resize, and frees the render context before its GL drawable.
 Initialization/render failures latch an unavailable reason and emit
 `player://engine-failed`; HTML5 remains the default. Minimize/popout parity is
 still unavailable. Debug host checks can set `PREXU_QA_SILENT=1` for `ao=null`.
+Debug builds also accept `PREXU_QA_SOFTWARE_GL=1`, which swaps the accelerated
+pixel format for the Apple Software Renderer (GL 4.1 core). This lets the tart
+Mac VM, which has no accelerated GL 3.2 core renderer, run the native player
+for layout, overlay-alignment, fullscreen and mini-player UI checks with
+screenshots. It is never GPU or performance evidence; that still comes from the
+Mac host. Release builds ignore the variable.
 
 Settings identifies Auto as HTML5 on macOS; Native remains an explicit opt-in.
 Render-init failures use the existing session fallback and player remount.

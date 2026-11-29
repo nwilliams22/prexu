@@ -113,6 +113,28 @@ fn get_proc_address(_: &(), name: &str) -> *mut c_void {
     unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) }
 }
 
+const NS_OPENGL_PFA_ACCELERATED: u32 = 73;
+const NS_OPENGL_PFA_RENDERER_ID: u32 = 70;
+const CGL_RENDERER_GENERIC_FLOAT_ID: u32 = 0x0002_0400; // Apple Software Renderer
+
+/// Debug-only QA switch: virtualized Macs (the tart test VM) have no accelerated
+/// GL 3.2 core renderer, but Apple's software renderer provides GL 4.1 core. It
+/// lets agents check layout/overlay alignment in the VM; it is never GPU evidence.
+fn software_gl_requested() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("PREXU_QA_SOFTWARE_GL").is_some()
+}
+
+/// NSOpenGLPixelFormat attributes: GL 3.2 core profile, double-buffered,
+/// 24-bit colour + 8-bit alpha, no depth. Index 3 is the renderer selector.
+pub(super) fn pixel_format_attributes(software: bool) -> [u32; 12] {
+    let (selector, value) = if software {
+        (NS_OPENGL_PFA_RENDERER_ID, CGL_RENDERER_GENERIC_FLOAT_ID)
+    } else {
+        (NS_OPENGL_PFA_ACCELERATED, 96) // + NSOpenGLPFAAllowOfflineRenderers
+    };
+    [99, 0x3200, 5, selector, value, 8, 24, 11, 8, 12, 0, 0]
+}
+
 /// Called from Tauri setup on the AppKit thread, before playback is possible.
 pub fn install(window: &WebviewWindow, app: AppHandle) {
     // libmpv is weak-linked so dyld can launch the HTML5 app without it.
@@ -136,7 +158,13 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         unsafe {
             let content: *mut AnyObject = msg_send![ns_window, contentView];
             let bounds: Rect = msg_send![content, bounds];
-            let attrs: [u32; 12] = [99, 0x3200, 5, 73, 96, 8, 24, 11, 8, 12, 0, 0];
+            let attrs = pixel_format_attributes(software_gl_requested());
+            if attrs[3] != NS_OPENGL_PFA_ACCELERATED {
+                log::warn!(
+                    "[player:macos] PREXU_QA_SOFTWARE_GL set: using Apple Software Renderer \
+                     (QA layout checks only; not GPU evidence)"
+                );
+            }
             let format: *mut AnyObject = msg_send![class!(NSOpenGLPixelFormat), alloc];
             let format: *mut AnyObject = msg_send![format, initWithAttributes: attrs.as_ptr()];
             if format.is_null() {
@@ -421,5 +449,24 @@ impl Drop for Compositor {
             let _: () = msg_send![self.view, removeFromSuperview];
             let _: () = msg_send![self.view, release];
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn production_pixel_format_is_unchanged() {
+        assert_eq!(
+            pixel_format_attributes(false),
+            [99, 0x3200, 5, 73, 96, 8, 24, 11, 8, 12, 0, 0]
+        );
+    }
+    #[test]
+    fn software_pixel_format_selects_apple_software_renderer() {
+        let attrs = pixel_format_attributes(true);
+        assert_eq!(&attrs[3..5], &[70, 0x0002_0400]);
+        assert!(!attrs.contains(&73));
+        assert_eq!(attrs[11], 0);
     }
 }
