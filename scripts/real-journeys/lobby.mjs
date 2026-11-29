@@ -386,7 +386,10 @@ try {
   diagnostic = [];
   for (let i = 0; i < clients.length; i++) {
     diagnostic.push({ client: i, startup: clients[i].diagnostics() });
-    if (!clients[i].diagnostics().authenticated) continue;
+    if (!clients[i].diagnostics().authenticated) {
+      try { await screenshot(i, `startup-incomplete-${i}`); } catch { /* A process may have exited before its window opened. */ }
+      continue;
+    }
     try { diagnostic.push({ client: i, ...await observe(clients[i].page) }); await screenshot(i, `incomplete-${i}`); } catch { /* No raw errors or identities in reports. */ }
   }
 }

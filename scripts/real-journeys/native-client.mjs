@@ -9,18 +9,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export function nativeClient(token, relayUrl) {
   const endpoint = `/__relay_guest/${randomBytes(24).toString('hex')}`;
   const commands = [], pending = new Map(), children = [];
-  let nextId = 0, generation = 0, root, linked = false, openAttempted = false, linkStatus = 0, clientIdentifier;
+  let nextId = 0, generation = 0, root, linked = false, openAttempted = false, linkStatus = 0, clientIdentifier, startup = {};
   const driver = `
 void (async () => { if (window.__TAURI_INTERNALS__) {
  const endpoint = ${JSON.stringify(endpoint)};
+ let phase = 'driver-loaded';
+ const reportStartup = () => fetch(endpoint + '/startup', { method: 'POST', body: JSON.stringify({
+  phase, signInVisible: [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Sign in with Plex'),
+  waiting: document.body.textContent.includes('Waiting for you to sign in...'),
+  retryVisible: [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Try Again'),
+  browserFailed: document.body.textContent.includes('Could not open your browser.'),
+ }) }).catch(() => {});
+ await reportStartup();
+ const startupTimer = setInterval(reportStartup, 1000);
+ try {
  const { saveRelayUrl, getAuth, getServer } = await import('/src/services/storage/index.ts');
  const sleep = ms => new Promise(r => setTimeout(r, ms));
+ phase = 'storage';
  await saveRelayUrl(${JSON.stringify(relayUrl)});
  if (!localStorage.getItem('relay-guest-login')) {
   const end = Date.now() + 90000;
   if (!(await getAuth())?.authToken) {
    const { clickSignIn } = await import('/scripts/real-journeys/driver-ui.js');
+   phase = 'sign-in-button';
    await clickSignIn();
+   phase = 'sign-in-clicked';
   }
   while (Date.now() < end) {
    const buttons = [...document.querySelectorAll('button')];
@@ -31,6 +44,7 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
    await sleep(200);
   }
  }
+ phase = 'ready'; clearInterval(startupTimer); await reportStartup();
  await fetch(endpoint + '/ready', { method:'POST', body: JSON.stringify({ authenticated: Boolean((await getAuth())?.authToken), qaServer: (await getServer())?.name === 'Prexu QA Test Server' }) });
  while (true) {
   try {
@@ -44,6 +58,7 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
   } catch { /* Reload shuts down this loop with its document. */ }
   await sleep(50);
  }
+ } catch { phase = 'driver-error'; clearInterval(startupTimer); await reportStartup(); }
 } })();
 `;
   let authenticated = false;
@@ -66,6 +81,12 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
             if (!clientIdentifier || !/^[a-zA-Z0-9_-]{1,128}$/.test(clientIdentifier)) throw Error();
             const response=await fetch('https://plex.tv/api/v2/pins/link',{method:'PUT',headers:{Accept:'application/json','X-Plex-Token':token,'X-Plex-Client-Identifier':'prexu-relay-native-guest','X-Plex-Product':'Plex Web','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code}),redirect:'error',signal:AbortSignal.timeout(15000)});
             linkStatus=response.status; if(!response.ok) throw Error(); linked=true;
+          } else if(req.url === `${endpoint}/startup`) {
+            const data = JSON.parse(body);
+            if (!['driver-loaded', 'storage', 'sign-in-button', 'sign-in-clicked', 'ready', 'driver-error'].includes(data.phase) ||
+                ['signInVisible', 'waiting', 'retryVisible', 'browserFailed'].some(key => typeof data[key] !== 'boolean') ||
+                Object.keys(data).length !== 5) throw Error();
+            startup = data;
           } else if(req.url === `${endpoint}/ready`) {
             const data=JSON.parse(body); authenticated=linked && data.authenticated === true && data.qaServer === true; generation++;
           } else if(req.url === `${endpoint}/result`) {
@@ -106,7 +127,7 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
     async goto(url) { const before=generation; await evaluate(url=>{setTimeout(()=>location.assign(new URL(url).pathname + new URL(url).search),100);},url); await until(()=>generation>before && authenticated); },
     async reload() { const before=generation; await evaluate(()=>{setTimeout(()=>location.reload(),100);}); await until(()=>generation>before && authenticated); },
   };
-  return {plugin,page, clientIdentifier: () => clientIdentifier, diagnostics: () => ({openAttempted, linkStatus, linked, authenticated, generation}),
+  return {plugin,page, clientIdentifier: () => clientIdentifier, diagnostics: () => ({openAttempted, linkStatus, linked, authenticated, generation, ...startup, processes: children.map(p => ({exitCode: p.exitCode, signalCode: p.signalCode}))}),
     async start(inviteLink) {
       root=await mkdtemp(`${tmpdir()}/prexu-relay-native-`); await mkdir(`${root}/bin`);
       await writeFile(`${root}/bin/xdg-open`, `#!/usr/bin/python3\nimport sys, urllib.request\ntry:\n r=urllib.request.Request('http://127.0.0.1:1420${endpoint}/open',data=sys.argv[1].encode(),method='POST')\n urllib.request.urlopen(r,timeout=20).read()\nexcept Exception:\n sys.exit(1)\n`,{mode:0o700});
