@@ -93,6 +93,12 @@ Mac VM, which has no accelerated GL 3.2 core renderer, run the native player
 for layout, overlay-alignment, fullscreen and mini-player UI checks with
 screenshots. It is never GPU or performance evidence; that still comes from the
 Mac host. Release builds ignore the variable.
+The software path rounds the physical backing width up to a multiple of 16 and
+uses CGL's surface backing-size override. AppKit scales that buffer to the actual
+view; logical mini-player margins still update on every drawable resize. This
+avoids striped/white software presentation at widths such as 900 logical points.
+It can add slight horizontal resampling and is only for VM layout checks; the
+release GPU drawable and pixel format are unchanged.
 
 Settings identifies Auto as HTML5 on macOS; Native remains an explicit opt-in.
 Render-init failures use the existing session fallback and player remount.

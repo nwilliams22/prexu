@@ -69,6 +69,8 @@ unsafe extern "C" {
 #[link(name = "OpenGL", kind = "framework")]
 unsafe extern "C" {
     fn glGetString(name: u32) -> *const u8;
+    fn CGLSetParameter(ctx: *mut c_void, param: u32, values: *const i32) -> i32;
+    fn CGLEnable(ctx: *mut c_void, option: u32) -> i32;
 }
 
 static FAILURE: Mutex<Option<String>> = Mutex::new(None);
@@ -113,6 +115,8 @@ fn get_proc_address(_: &(), name: &str) -> *mut c_void {
     unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) }
 }
 
+const CGL_CP_SURFACE_BACKING_SIZE: u32 = 304;
+const CGL_CE_SURFACE_BACKING_SIZE: u32 = 305;
 const NS_OPENGL_PFA_ACCELERATED: u32 = 73;
 const NS_OPENGL_PFA_RENDERER_ID: u32 = 70;
 const CGL_RENDERER_GENERIC_FLOAT_ID: u32 = 0x0002_0400; // Apple Software Renderer
@@ -392,6 +396,8 @@ impl Compositor {
         else {
             return Ok(());
         };
+        let render_size = super::macos_render_math::render_size(size, software_gl_requested())
+            .ok_or("Software GL backing width exceeds supported size")?;
         let resized = self.dimensions != Some(size);
         if resized {
             self.apply_margins()?;
@@ -402,12 +408,28 @@ impl Compositor {
         unsafe {
             let _: () = msg_send![self.context, makeCurrentContext];
             if resized {
+                if software_gl_requested() {
+                    let cgl: *mut c_void = msg_send![self.context, CGLContextObj];
+                    // The software renderer corrupts presentation at unaligned
+                    // backing widths even though glReadPixels is correct. Give
+                    // it an aligned buffer; AppKit scales it to the view. This
+                    // is debug QA only and does not change the GPU drawable.
+                    let dims = [render_size.0, render_size.1];
+                    let status = CGLSetParameter(cgl, CGL_CP_SURFACE_BACKING_SIZE, dims.as_ptr());
+                    if status != 0 {
+                        return Err(format!("Software GL backing size failed: {status}"));
+                    }
+                    let status = CGLEnable(cgl, CGL_CE_SURFACE_BACKING_SIZE);
+                    if status != 0 {
+                        return Err(format!("Software GL backing override failed: {status}"));
+                    }
+                }
                 let _: () = msg_send![self.context, update];
                 log::debug!("[player:macos] backing resize {}x{}", size.0, size.1);
             }
         }
         render
-            .render_no_block::<()>(0, size.0, size.1, true)
+            .render_no_block::<()>(0, render_size.0, render_size.1, true)
             .map_err(|e| format!("Frame render failed: {e}"))?;
         unsafe {
             let _: () = msg_send![self.context, flushBuffer];
