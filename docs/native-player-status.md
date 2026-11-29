@@ -229,7 +229,10 @@ restore path calls `show()` even when there is no saved state, overriding
 `visible: false` before WKWebView paints. macOS now reveals only on the
 frontend `app_ready` handshake. The first call orders the window in at zero
 alpha (hidden WKWebView suspends animation callbacks); after two animation
-frames the second call restores alpha to one. The three-second watchdog logs
+frames the second call restores alpha to one. A one-second post-commit fallback
+also reveals when an occluded/background desktop suppresses animation frames;
+logs distinguish `paint-boundary` from `committed-fallback` (the latter is not
+proof of a WebKit paint). The three-second watchdog logs
 a delayed frontend but does not reveal an unpainted window. If the frontend never starts, the
 window stays hidden and the startup log is the diagnostic source.
 
@@ -248,6 +251,6 @@ The compositor writes RGBA8 OpenGL readbacks every 30 rendered frames, bounded
 to the first 1,800 frames per attachment. Filenames contain Unix milliseconds,
 frame count and dimensions; rows are bottom-to-top. This is opt-in because
 readback and disk I/O affect timing. `[player:macos]` logs include view
-hide/unhide, render attachment/detachment and the frontend first-paint signal
+hide/unhide, render attachment/detachment and the frontend readiness source
 with visibility before reveal. GL readback proves video-buffer contents, not
 WKWebView or whole-window composition; pair it with timed VM screenshots.

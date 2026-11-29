@@ -88,11 +88,12 @@ fn app_ready(app: AppHandle, painted: Option<bool>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
         log::info!(
-            "[player:macos] t={} webview first-paint signal; visible_before_reveal={}",
+            "[player:macos] t={} webview readiness={} visible_before_reveal={}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis(),
+            if painted == Some(true) { "paint-boundary" } else { "committed-fallback" },
             window.is_visible().unwrap_or(false),
         );
         log::info!("[setup] app_ready — frontend signalled first paint; showing window");

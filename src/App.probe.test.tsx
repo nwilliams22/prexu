@@ -20,6 +20,7 @@ it("retains the ordinary auth hook without native fixture bootstrap", () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -51,4 +52,16 @@ it("does not reveal a Mac startup that unmounts before paint", async () => {
   expect(cancel).toHaveBeenCalled();
   act(() => frames.shift()!(16));
   expect(invoke).toHaveBeenCalledExactlyOnceWith("app_ready", { painted: false });
+});
+
+it("bounds reveal when a background Mac desktop suppresses paint callbacks", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+  vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  render(<App />);
+  await act(async () => {});
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("app_ready", { painted: false });
+  act(() => vi.advanceTimersByTime(1000));
+  expect(invoke).toHaveBeenLastCalledWith("app_ready", { painted: null });
 });

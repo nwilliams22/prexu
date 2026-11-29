@@ -265,11 +265,23 @@ function AppWithAuth({ auth, probe = false }: { auth: AuthContextValue; probe?: 
     }
     let cancelled = false;
     let frame: number | undefined;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    let revealed = false;
+    const reveal = (painted: true | null) => {
+      if (cancelled || revealed) return;
+      revealed = true;
+      if (fallback !== undefined) clearTimeout(fallback);
+      void invoke("app_ready", { painted }).catch(() => {});
+    };
     void invoke("app_ready", { painted: false }).then(() => {
       if (cancelled) return;
+      // Background macOS desktops can suppress rAF even at zero opacity.
+      // Bound that wait after React has committed; report it separately
+      // from an observed paint boundary in the native log.
+      fallback = setTimeout(() => reveal(null), 1000);
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
-          if (!cancelled) void invoke("app_ready", { painted: true }).catch(() => {});
+          reveal(true);
         });
       });
     }).catch(() => {
@@ -278,6 +290,7 @@ function AppWithAuth({ auth, probe = false }: { auth: AuthContextValue; probe?: 
     return () => {
       cancelled = true;
       if (frame !== undefined) cancelAnimationFrame(frame);
+      if (fallback !== undefined) clearTimeout(fallback);
     };
   }, []);
 
