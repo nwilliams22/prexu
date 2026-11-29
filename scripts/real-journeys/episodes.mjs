@@ -49,7 +49,7 @@ async function observe(page) {
       creatorOpen: !!document.querySelector('[aria-labelledby="session-creator-title"]'),
       friendCount: document.querySelectorAll('[role="checkbox"]').length,
       errorWords: ['timed out', 'not connected', 'failed', 'session not found'].filter(t => document.body.textContent.toLowerCase().includes(t)),
-      playing: !!p?.isPlaying, time: window.nativeTime ?? 0, reactTime: p?.currentTime ?? 0, error: !!p?.playbackError, inviteEvents: window.lobbyInviteEvents || 0,
+      playing: !!p?.isPlaying, nativePaused: window.nativePaused, time: window.nativeTime ?? 0, reactTime: p?.currentTime ?? 0, error: !!p?.playbackError, inviteEvents: window.lobbyInviteEvents || 0,
       invited: [...document.querySelectorAll('.watch-lobby-state')].some(e => e.textContent === 'Invited'),
       recoveryLabels: window.recoveryLabels || [],
       rosterHistory: window.rosterHistory || [],
@@ -158,6 +158,7 @@ try {
         await listen('player://' + name, e => {
           if (name === 'eof') window.nativeEofCount++;
           if (name === 'time-pos') window.nativeTime = e.payload;
+          if (name === 'paused') window.nativePaused = e.payload;
           if (window.nativeTrace.length >= 800) window.nativeTrace.shift();
           window.nativeTrace.push({ event: name, value: e.payload, at: Date.now() });
         });
@@ -200,13 +201,25 @@ try {
     await until(async () => (await observe(host)).time >= baselineFor('27').duration / 1000 - 9);
     operation = 'pause-key-at-native-position';
     await clients[0].pressKey('space');
-    await until(async () => !(await observe(host)).playing && !(await observe(guest)).playing);
-    const paused = await Promise.all([observe(host), observe(guest)]);
+    await until(async () => (await Promise.all([observe(host), observe(guest)]))
+      .every(s => !s.playing && s.nativePaused === true));
+    // The UI toggles optimistically before the native pause command settles.
+    // Establish a stopped native baseline, not a pre-command time-pos sample.
+    let paused = await Promise.all([observe(host), observe(guest)]);
+    await until(async () => {
+      await sleep(400);
+      const next = await Promise.all([observe(host), observe(guest)]);
+      const settled = next.every((s, i) => !s.playing && s.nativePaused === true && Math.abs(s.time - paused[i].time) < .01);
+      paused = next;
+      return settled;
+    }, 5000);
+    const hold = { paused, still: [] };
+    diagnostic ??= []; diagnostic.push(hold);
     check(paused.every(s => s.ratingKey === '27' && s.time >= baselineFor('27').duration / 1000 - 10 && s.time < baselineFor('27').duration / 1000));
     await sleep(10000);
     const still = await Promise.all([observe(host), observe(guest)]);
-    check(still.every((s, i) => s.ratingKey === '27' && !s.playing && s.nativeEofCount === paused[i].nativeEofCount && Math.abs(s.time - paused[i].time) < .5));
-    diagnostic ??= []; diagnostic.push({ paused, still });
+    hold.still = still;
+    check(still.every((s, i) => s.ratingKey === '27' && !s.playing && s.nativePaused === true && s.nativeEofCount === paused[i].nativeEofCount && Math.abs(s.time - paused[i].time) < .1));
     await screenshot(0, 'episode-27-host-paused-near-eof'); await screenshot(1, 'episode-27-guest-paused-near-eof'); add(stage, 'PASS');
     await clients[0].pressKey('space');
     stage = 'episode-27-to-28-eof-reset-lobby'; operation = 'first-eof';
