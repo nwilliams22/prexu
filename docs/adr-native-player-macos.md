@@ -203,3 +203,21 @@ These are implementation decisions, not visual acceptance results. Debug builds
 can use `PREXU_QA_SOFTWARE_GL=1` for native visual acceptance in the Mac VM;
 GPU proof still requires host logs/readback. Acceptance evidence is tracked in
 `prexu-ia6w.7` and `prexu-4mgi`.
+
+## Codec verification amendment (2026-11-29)
+
+The [real-app native codec matrix](macos-native-codec-qa.md) confirms native
+playback on the Apple M3 Pro for HEVC8, HEVC10, AV1, AC3, E-AC3, TrueHD, DTS
+and the now-available QA DTS-HD MA fixture. Every row used VideoToolbox video
+decode, local audio decode into a silent null sink, and original-part Plex
+direct play with no transcode session. The historical September implementation
+audit above is not the current integration state: native is now implemented
+and exercised in the app, with distribution and other acceptance tracked
+separately.
+
+**Re-confirm HTML5 as the macOS default and native as opt-in.** Against the
+`ia6w.1` baseline, native adds demonstrated TrueHD/DTS-family fixture playback;
+the other tested codecs already had HTML5 coverage. These bounded samples do
+not compare speed/power, prove passthrough or speaker output, establish M1/M2
+AV1 behavior, or rerun the HTML5 baseline. See the matrix for the exact evidence
+boundary and independent-review gate.

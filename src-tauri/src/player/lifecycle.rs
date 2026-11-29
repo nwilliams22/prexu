@@ -70,6 +70,12 @@ pub(super) fn configure_mpv_properties(wid: Option<i64>, composition: bool) -> R
         #[cfg(all(target_os = "macos", debug_assertions))]
         if std::env::var_os("PREXU_QA_SILENT").is_some() {
             init.set_option("ao", "null")?;
+            // Keep codec verification scoped to decoder diagnostics. Other mpv
+            // modules can include authenticated media URLs in verbose output.
+            if std::env::var_os("PREXU_QA_DECODER_LOG").is_some() {
+                init.set_option("terminal", "yes")?;
+                init.set_option("msg-level", "all=no,vd=debug,ad=debug,ao=debug")?;
+            }
         }
 
         if composition {
