@@ -29,3 +29,26 @@ export function assess(reports) {
   }
   return { schema: 1, scope: 'full required real-service journey gate', status: rows.every(r => r.status === 'PASS') ? 'PASS' : 'FAIL', rows };
 }
+
+/** Retry setup once, never a scenario assertion, auth rejection, or dirty cleanup. */
+export function startupRetryReason(slice, report) {
+  const rows = report?.rows || [];
+  const exactlyPass = name => rows.filter(r => r.journey === name).length === 1 && rows.find(r => r.journey === name).status === 'PASS';
+  const failures = rows.filter(r => r.status !== 'PASS');
+  if (failures.length !== 1) return null;
+  const failure = failures[0];
+  const nativeSlices = ['native', 'downloadQueue', 'downloadStorage', 'downloadMove', 'downloadCleanup'];
+  if (nativeSlices.includes(slice) && /^bridge-service-5[0-9]{2}$/.test(failure.journey) && failure.status === 'FAIL' &&
+      exactlyPass('cleanup') && exactlyPass('service-state-restored') &&
+      rows.every(r => r === failure || ['download-login-button', 'cleanup', 'service-state-restored'].includes(r.journey))) return 'plex-pin-link-5xx-before-login';
+  // Cold-link sign-in is itself the scenario, so it must not be retried here.
+  const watchSlices = ['watchLobby', 'watchInvites', 'watchControls', 'watchConnections', 'watchGuestExpiry', 'watchEpisodes'];
+  const setupRows = ['relay-production-auth', 'native-two-client-login', 'cleanup-and-restore',
+    ...[1, 2].flatMap(i => [`native-client-${i}-login`, `native-client-${i}-relay`, `native-client-${i}-identity`])];
+  if (watchSlices.includes(slice) && report.operation === 'setup' &&
+      failure.journey === 'native-two-client-login' && failure.status === 'NOT_VERIFIED' &&
+      exactlyPass('relay-production-auth') && exactlyPass('cleanup-and-restore') &&
+      rows.every(r => setupRows.includes(r.journey)) &&
+      report.diagnostic?.some(d => d.startup?.authenticated === false)) return 'native-client-startup-before-scenario';
+  return null;
+}

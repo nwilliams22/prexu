@@ -506,3 +506,12 @@ acceptance; Linux success does not substitute for it.
 The guest-expiry slice keeps the short QA movie playing by using its real
 Rewind 30 seconds control before EOF. It waits the actual relay grace period
 and requires the absent guest to leave the host roster while the host plays.
+
+
+The full runner permits one fresh attempt only for a clean pre-scenario native
+client startup failure or an explicit Plex PIN-link HTTP 5xx before login. The
+first report and its sanitized diagnostics remain in `startupRetries`; screenshots
+are separated into `attempt-1` and `attempt-2`. A retry is visible in progress
+output and must be disclosed with acceptance evidence. Cold-link sign-in is itself
+a scenario and is never retried. Scenario, relay-auth, missing-report, and cleanup
+failures are never retried; a second startup failure fails the gate normally.
