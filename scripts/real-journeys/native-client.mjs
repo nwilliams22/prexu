@@ -56,7 +56,7 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
           if (req.url === `${endpoint}/driver.js` && req.method === 'GET') { res.setHeader('Content-Type','text/javascript'); res.end(driver); return; }
           if (req.url === `${endpoint}/poll` && req.method === 'GET') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify(commands.shift() || {})); return; }
           if (req.method !== 'POST') throw Error();
-          let body=''; for await (const chunk of req) { body+=chunk; if(body.length>16384) throw Error(); }
+          let body=''; for await (const chunk of req) { body+=chunk; if(body.length>(req.url === `${endpoint}/result` ? 2097152 : 16384)) throw Error(); }
           if (req.url === `${endpoint}/open`) {
             openAttempted = true; if(linked) throw Error();
             const code=pinCode(body);
@@ -123,6 +123,11 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
         const result = spawnSync("xdotool", ["mousemove", "--sync", String(x), String(y)], { env: { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` }, stdio: "ignore" });
         if (result.status !== 0) throw Error("native-pointer");
       }
+    },
+    async pressKey(key) {
+      if (!displayNumber) throw Error('native-not-started');
+      const result = spawnSync('xdotool', ['key', key], { env: { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` }, stdio: 'ignore', timeout: 3000 });
+      if (result.status !== 0) throw Error('native-keyboard');
     },
     async clipboardText() {
       if (!displayNumber) throw Error("native-not-started");

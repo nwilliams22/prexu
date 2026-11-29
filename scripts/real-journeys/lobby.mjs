@@ -47,6 +47,7 @@ async function observe(page) {
       playing: !!p?.isPlaying, time: p?.currentTime ?? 0, error: !!p?.playbackError, inviteEvents: window.lobbyInviteEvents || 0,
       invited: [...document.querySelectorAll('.watch-lobby-state')].some(e => e.textContent === 'Invited'),
       recoveryLabels: window.recoveryLabels || [],
+      lobbyStates: window.lobbyStates || [],
       rosterHistory: window.rosterHistory || [],
       reconnectingText: document.body.textContent.includes("Reconnecting"),
       controlTrace: window.controlTrace || [],
@@ -126,6 +127,12 @@ try {
       const auth = await (await import('/src/services/storage/index.ts')).getAuth();
       const user = await (await import('/src/services/plex-api.ts')).getPlexUser(auth.authToken);
       const { watchSync } = await import('/src/services/watch-sync.ts');
+      window.lobbyStates = [];
+      new MutationObserver(() => {
+        for (const node of document.querySelectorAll('.watch-lobby-state')) {
+          if (!window.lobbyStates.includes(node.textContent)) window.lobbyStates.push(node.textContent);
+        }
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
       window.lobbyInviteEvents = 0;
       watchSync.on('invite_received', () => { window.lobbyInviteEvents++; });
       return user.username === expected;
@@ -165,6 +172,10 @@ try {
     return a.playing && b.playing && !a.lobby && !b.lobby && a.time > 1 && b.time > 1;
   });
   await screenshot(0, 'host-auto-playback'); await screenshot(1, 'guest-auto-playback'); add(stage, 'PASS');
+  stage = 'lobby-participant-states';
+  const states = (await observe(host)).lobbyStates;
+  check(['Invited', 'Joined · buffering', 'Ready'].every(state => states.includes(state)));
+  add(stage, 'PASS');
   if (process.env.PREXU_JOURNEY_WATCH_INVITES === '1') add('pending-invite-join', 'PASS');
   if (process.env.PREXU_JOURNEY_SHARED_CONTROL === '1') {
     const attributed = action => host.evaluate(({ username, action }) =>

@@ -476,3 +476,29 @@ branch without changing the clock or seeding download records.
 
 Attach the aggregate JSON and screenshots to the task. Never attach a profile,
 raw account responses or token-bearing app logs.
+
+
+## Watch Together design gate (2026-11-25)
+
+`full.mjs` also requires six sequential two-client slices: lobby participant
+states and stopped preparation, all-ready auto-start, Start now/no-show,
+resend/cancel/removal; pending and pasted-link joins; cold OS link through real
+sign-in; guest transport/toasts and late join; drift and host/guest reconnect
+grace; and actual episode EOF through a fresh lobby and readiness check.
+Both protected QA identities are required. The runners refuse other servers,
+reject invalid relay credentials before signing in, and restore fixture state.
+Their private Xvfb displays and D-Bus/profile lifetimes are owned by the runners;
+do not start another Vite or desktop session on port 1420 alongside them.
+
+The focused episode command is `node scripts/real-journeys/episodes.mjs` with
+the same app, relay, screenshot and report variables as `lobby.mjs`. It snapshots
+all nine episodes of Prexu QA Seasons (show 17) for both accounts, observes native
+EOF and relay media identity for 27 → 28 → 29, and checks paused-near-EOF,
+all-ready transitions, Stop, and Start now with an invited guest. It stops at the
+test boundary and reads back every restored watched flag and offset. A route
+alone is not media identity: the player can change episodes without changing it.
+
+Supply `PREXU_JOURNEY_SCREENSHOTS` for two-client evidence. Attach the aggregate
+report and reviewed screenshots to the task, including binary/source provenance
+and process cleanup. The separate Mac lobby procedure above remains required
+acceptance; Linux success does not substitute for it.
