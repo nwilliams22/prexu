@@ -11,6 +11,7 @@ export const REQUIRED = {
   watchColdLink: ['relay-production-auth', 'linux-cold-deep-link-through-sign-in', 'lobby-all-ready-auto-start', 'cleanup-and-restore'],
   watchControls: ['relay-production-auth', 'native-two-client-login', 'guest-pause-attributed', 'guest-seek-attributed', 'guest-resume-attributed', 'guest-item-controls-hidden', 'late-join-position-no-host-pause', 'cleanup-and-restore'],
   watchConnections: ['relay-production-auth', 'native-two-client-login', 'drift-viewer-only', 'host-grace-return', 'guest-grace-rejoin', 'host-grace-expiry', 'cleanup-and-restore'],
+  watchGuestExpiry: ['relay-production-auth', 'native-two-client-login', 'guest-grace-expiry', 'cleanup-and-restore'],
   watchEpisodes: ['relay-production-auth', 'native-client-1-login', 'native-client-2-login', 'native-client-1-relay', 'native-client-2-relay', 'native-client-1-identity', 'native-client-2-identity', 'episode-27-all-ready-auto-start', 'paused-near-eof-does-not-advance', 'episode-27-to-28-eof-reset-lobby', 'episode-28-all-ready-auto-start', 'episode-28-to-29-second-eof-reset-lobby', 'episode-29-all-ready-auto-start', 'host-stop-both-clients', 'start-now-with-guest-unready', 'cleanup-and-restore'],
   relay: ['relay-guest-login', 'relay-production-auth', 'relay-identities', 'relay-auth', 'relay-invite', 'relay-join', 'relay-leave', 'relay-disconnect', 'relay-reconnect', 'relay-network-failure', 'relay-service-state-restored', 'cleanup'],
 };

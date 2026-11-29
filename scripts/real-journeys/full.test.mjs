@@ -29,7 +29,7 @@ test('every Downloads acceptance row is mandatory', () => {
 
 // A green basic relay run cannot substitute for any design behaviour.
 test('every Watch Together acceptance row is mandatory', () => {
-  for (const slice of ['watchLobby', 'watchInvites', 'watchColdLink', 'watchControls', 'watchConnections', 'watchEpisodes']) {
+  for (const slice of ['watchLobby', 'watchInvites', 'watchColdLink', 'watchControls', 'watchConnections', 'watchGuestExpiry', 'watchEpisodes']) {
     for (const journey of REQUIRED[slice]) {
       const report = complete();
       report[slice].rows = report[slice].rows.filter(row => row.journey !== journey);

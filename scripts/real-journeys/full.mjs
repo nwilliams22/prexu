@@ -6,10 +6,10 @@ import { assess } from './full-contract.mjs';
 const root = await mkdtemp(`${tmpdir()}/prexu-full-journeys-`);
 const reports = {};
 try {
-  for (const [slice, file, mode] of [['browser','run.mjs'], ['native','native.mjs'], ['relay','relay.mjs'], ['downloadQueue','native.mjs','DOWNLOAD_QUEUE'], ['downloadStorage','native.mjs','DOWNLOAD_STORAGE'], ['downloadMove','native.mjs','DOWNLOAD_MOVE'], ['downloadCleanup','native.mjs','DOWNLOAD_CLEANUP'], ['watchLobby','lobby.mjs'], ['watchInvites','lobby.mjs','WATCH_INVITES'], ['watchColdLink','lobby.mjs','WATCH_COLD_LINK'], ['watchControls','lobby.mjs','SHARED_CONTROL'], ['watchConnections','lobby.mjs','WATCH_CONNECTIONS'], ['watchEpisodes','episodes.mjs']]) {
+  for (const [slice, file, mode] of [['browser','run.mjs'], ['native','native.mjs'], ['relay','relay.mjs'], ['downloadQueue','native.mjs','DOWNLOAD_QUEUE'], ['downloadStorage','native.mjs','DOWNLOAD_STORAGE'], ['downloadMove','native.mjs','DOWNLOAD_MOVE'], ['downloadCleanup','native.mjs','DOWNLOAD_CLEANUP'], ['watchLobby','lobby.mjs'], ['watchInvites','lobby.mjs','WATCH_INVITES'], ['watchColdLink','lobby.mjs','WATCH_COLD_LINK'], ['watchControls','lobby.mjs','SHARED_CONTROL'], ['watchConnections','lobby.mjs','WATCH_CONNECTIONS'], ['watchGuestExpiry','lobby.mjs','WATCH_GUEST_EXPIRY'], ['watchEpisodes','episodes.mjs']]) {
     const path = `${root}/${slice}.json`;
     const env = { ...process.env, PREXU_JOURNEY_REPORT: path };
-    for (const flag of ['OFFLINE_ONLY', 'QUEUE_ONLY', 'SEARCH_SELECTION', 'PAUSED_LOAD', 'DOWNLOAD_QUEUE', 'DOWNLOAD_STORAGE', 'DOWNLOAD_MOVE', 'DOWNLOAD_CLEANUP', 'WATCH_INVITES', 'WATCH_COLD_LINK', 'SHARED_CONTROL', 'WATCH_CONNECTIONS', 'NEXT_EPISODE', 'CONTROLS_ONLY']) delete env[`PREXU_JOURNEY_${flag}`];
+    for (const flag of ['OFFLINE_ONLY', 'QUEUE_ONLY', 'SEARCH_SELECTION', 'PAUSED_LOAD', 'DOWNLOAD_QUEUE', 'DOWNLOAD_STORAGE', 'DOWNLOAD_MOVE', 'DOWNLOAD_CLEANUP', 'WATCH_INVITES', 'WATCH_COLD_LINK', 'SHARED_CONTROL', 'WATCH_CONNECTIONS', 'WATCH_GUEST_EXPIRY', 'NEXT_EPISODE', 'CONTROLS_ONLY']) delete env[`PREXU_JOURNEY_${flag}`];
     if (mode) env[`PREXU_JOURNEY_${mode}`] = '1';
     if (env.PREXU_JOURNEY_SCREENSHOTS) env.PREXU_JOURNEY_SCREENSHOTS += `/${slice}`;
     const child = spawn(process.execPath, [`scripts/real-journeys/${file}`], { env, stdio: ['ignore','ignore','inherit'] });

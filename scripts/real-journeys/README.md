@@ -480,11 +480,11 @@ raw account responses or token-bearing app logs.
 
 ## Watch Together design gate (2026-11-25)
 
-`full.mjs` also requires six sequential two-client slices: lobby participant
+`full.mjs` also requires seven sequential two-client slices: lobby participant
 states and stopped preparation, all-ready auto-start, Start now/no-show,
 resend/cancel/removal; pending and pasted-link joins; cold OS link through real
 sign-in; guest transport/toasts and late join; drift and host/guest reconnect
-grace; and actual episode EOF through a fresh lobby and readiness check.
+grace; guest expiry after the real two-minute grace; and actual episode EOF through a fresh lobby and readiness check.
 Both protected QA identities are required. The runners refuse other servers,
 reject invalid relay credentials before signing in, and restore fixture state.
 Their private Xvfb displays and D-Bus/profile lifetimes are owned by the runners;
@@ -502,3 +502,7 @@ Supply `PREXU_JOURNEY_SCREENSHOTS` for two-client evidence. Attach the aggregate
 report and reviewed screenshots to the task, including binary/source provenance
 and process cleanup. The separate Mac lobby procedure above remains required
 acceptance; Linux success does not substitute for it.
+
+The guest-expiry slice keeps the short QA movie playing by using its real
+Rewind 30 seconds control before EOF. It waits the actual relay grace period
+and requires the absent guest to leave the host roster while the host plays.

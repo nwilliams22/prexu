@@ -275,6 +275,37 @@ try {
     await until(() => text(guest, 'Session ended - host left'), 75000);
     await screenshot(1, 'guest-host-left');
     check(!(await observe(guest)).playing); add(stage, 'PASS');
+  } else if (process.env.PREXU_JOURNEY_WATCH_GUEST_EXPIRY === '1') {
+    stage = 'guest-grace-expiry'; operation = 'guest-timeout';
+    await host.evaluate(async () => {
+      window.rosterHistory = [];
+      (await import('/src/services/watch-sync.ts')).watchSync.on('session_state', state => {
+        window.rosterHistory.push(state.participants.map(p => ({ host: p.is_host, state: p.state })));
+      });
+    });
+    await guest.evaluate(async () => {
+      const { watchSync } = await import('/src/services/watch-sync.ts');
+      watchSync.reconnectDelay = 150000;
+      watchSync.ws.close();
+    });
+    const droppedAt = Date.now();
+    await until(() => host.evaluate(() => window.rosterHistory.some(ps => ps.some(p => !p.host && p.state === 'reconnecting'))));
+    await screenshot(0, 'host-guest-grace'); await screenshot(1, 'guest-grace');
+    await until(async () => {
+      const state = await observe(host);
+      check(state.playing && !state.error);
+      // Keep the short QA movie away from EOF through the real transport UI;
+      // wall-clock relay grace is never shortened or replaced.
+      if (state.time > 60) {
+        await clients[0].revealControls();
+        await host.getByRole('button', { name: 'Rewind 30 seconds' }).click();
+      }
+      return state.rosterHistory.some(ps => ps.every(p => p.host));
+    }, 140000);
+    check(Date.now() - droppedAt >= 115000);
+    await screenshot(0, 'host-guest-grace-expired'); add(stage, 'PASS');
+    await clients[0].revealControls();
+    await host.getByRole('button', { name: 'Stop' }).click();
   } else {
   stage = 'session-remove-guest';
   await clients[0].revealControls();
