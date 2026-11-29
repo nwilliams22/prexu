@@ -533,25 +533,6 @@ impl Drop for Compositor {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn production_pixel_format_is_unchanged() {
-        assert_eq!(
-            pixel_format_attributes(false),
-            [99, 0x3200, 5, 73, 96, 8, 24, 11, 8, 12, 0, 0]
-        );
-    }
-    #[test]
-    fn software_pixel_format_selects_apple_software_renderer() {
-        let attrs = pixel_format_attributes(true);
-        assert_eq!(&attrs[3..5], &[70, 0x0002_0400]);
-        assert!(!attrs.contains(&73));
-        assert_eq!(attrs[11], 0);
-    }
-}
-
 fn qa_timestamp() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -571,4 +552,23 @@ pub fn set_startup_opacity(app: &AppHandle, alpha: f64) -> Result<(), String> {
         log::info!("[player:macos] t={} startup window alpha={alpha}", qa_timestamp());
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn production_pixel_format_is_unchanged() {
+        assert_eq!(
+            pixel_format_attributes(false),
+            [99, 0x3200, 5, 73, 96, 8, 24, 11, 8, 12, 0, 0]
+        );
+    }
+    #[test]
+    fn software_pixel_format_selects_apple_software_renderer() {
+        let attrs = pixel_format_attributes(true);
+        assert_eq!(&attrs[3..5], &[70, 0x0002_0400]);
+        assert!(!attrs.contains(&73));
+        assert_eq!(attrs[11], 0);
+    }
 }
