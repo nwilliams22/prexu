@@ -88,14 +88,15 @@ Initialization/render failures latch an unavailable reason and emit
 `player://engine-failed`; HTML5 remains the default. Minimize is
 implemented with shared logical-point margins; separate-window popout remains
 unsupported. The video view follows AppKit’s content layout rectangle so the
-titlebar is excluded from the same coordinate space used by the WebView. Debug host checks can set `PREXU_QA_SILENT=1` for `ao=null`.
+titlebar is excluded from the same coordinate space used by the WebView. Debug
+host checks can set `PREXU_QA_SILENT=1` for `ao=null`.
 Debug builds also accept `PREXU_QA_SOFTWARE_GL=1`, which swaps the accelerated
 pixel format for the Apple Software Renderer (GL 4.1 core). This lets the tart
 Mac VM, which has no accelerated GL 3.2 core renderer, run the native player
 for layout, overlay-alignment, fullscreen and mini-player UI checks with
 screenshots. It is never GPU or performance evidence; that still comes from the
 Mac host. Release builds ignore the variable.
-The software path rounds the physical backing width up to a multiple of 16 and
+The software path uses the next strictly larger multiple of 16 for its backing width and
 uses CGL's surface backing-size override. AppKit scales that buffer to the actual
 view; logical mini-player margins still update on every drawable resize. This
 avoids striped/white software presentation at widths such as 900 logical points.

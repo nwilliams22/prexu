@@ -9,12 +9,13 @@ pub(super) fn drawable_size(width: f64, height: f64) -> Option<(i32, i32)> {
     Some((width.round() as i32, height.round() as i32))
 }
 
-/// Keep Apple's software presentation buffer aligned to 16 physical pixels.
+/// Use the next 16-pixel boundary, strictly wider than the drawable. An equal
+/// backing width can reuse the corrupt presentation surface on replay.
 /// Retain the actual drawable separately so every resize updates logical margins,
 /// including resizes that stay within the same aligned backing width.
 pub(super) fn render_size(size: (i32, i32), software: bool) -> Option<(i32, i32)> {
     if software {
-        Some((size.0.checked_add(15)? & !15, size.1))
+        Some((size.0.checked_add(16)? & !15, size.1))
     } else {
         Some(size)
     }
@@ -27,11 +28,11 @@ mod tests {
     fn software_backing_alignment_preserves_height_and_gpu_dimensions() {
         for (width, aligned) in [
             (1, 16),
-            (16, 16),
+            (16, 32),
             (1746, 1760),
-            (1792, 1792),
+            (1792, 1808),
             (1800, 1808),
-            (1808, 1808),
+            (1808, 1824),
             (1809, 1824),
         ] {
             assert_eq!(render_size((width, 1240), true), Some((aligned, 1240)));
