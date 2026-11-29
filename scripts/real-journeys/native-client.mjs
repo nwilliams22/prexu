@@ -18,10 +18,12 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
  await saveRelayUrl(${JSON.stringify(relayUrl)});
  if (!localStorage.getItem('relay-guest-login')) {
   const end = Date.now() + 90000;
-  let clicked = false;
+  if (!(await getAuth())?.authToken) {
+   const { clickSignIn } = await import('/scripts/real-journeys/driver-ui.js');
+   await clickSignIn();
+  }
   while (Date.now() < end) {
    const buttons = [...document.querySelectorAll('button')];
-   if (!clicked) { const b = buttons.find(b => b.textContent.trim() === 'Sign in with Plex'); if (b) { b.click(); clicked = true; } }
    if ((await getAuth())?.authToken) {
     const b = buttons.find(b => b.textContent.includes('Prexu QA Test Server')); if (b) b.click();
     if ((await getServer())?.name === 'Prexu QA Test Server') { localStorage.setItem('relay-guest-login','yes'); break; }
