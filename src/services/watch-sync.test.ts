@@ -212,6 +212,19 @@ describe("WatchSyncService", () => {
   // ── send ──
 
   describe("send", () => {
+    it.each(["create_session", "join_session"])("ignores an old deferred leave after %s replaces the session", async (type) => {
+      watchSync.connect("ws://localhost:9847/ws", "token", "tester", "");
+      await vi.advanceTimersByTimeAsync(0);
+      watchSync.send({ type: "join_session", session_id: "old-session" });
+      watchSync.send({ type, session_id: "new-session" });
+      const sentBeforeLeave = mockWsInstance!.sentMessages.length;
+      watchSync.send({ type: "leave_session", session_id: "old-session" });
+      expect(mockWsInstance!.sentMessages).toHaveLength(sentBeforeLeave);
+      watchSync.send({ type: "leave_session", session_id: "new-session" });
+      expect(JSON.parse(mockWsInstance!.sentMessages.at(-1)!)).toEqual({ type: "leave_session" });
+      expect(mockWsInstance!.sentMessages).toHaveLength(sentBeforeLeave + 1);
+    });
+
     it("JSON-stringifies the message", async () => {
       watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
       await vi.advanceTimersByTimeAsync(0);

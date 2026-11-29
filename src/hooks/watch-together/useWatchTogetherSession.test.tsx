@@ -133,7 +133,7 @@ it("does not destroy the creator session during StrictMode effect probing", asyn
     wrapper, reactStrictMode: true,
   });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
-  expect(send).not.toHaveBeenCalledWith({ type: "leave_session" });
+  expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "leave_session" }));
   unmount();
-  await waitFor(() => expect(send).toHaveBeenCalledWith({ type: "leave_session" }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ type: "leave_session", session_id: "session-1" }));
 });

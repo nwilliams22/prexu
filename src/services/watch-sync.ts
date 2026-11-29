@@ -142,6 +142,7 @@ class wsService {
   private ws: WebSocket | null = null;
   private url = "";
   private listeners: Map<SyncEventType, Set<Listener>> = new Map();
+  private sessionIntent: string | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private maxReconnectDelay = 30000;
@@ -181,6 +182,7 @@ class wsService {
     this.shouldReconnect = false;
     this.authenticated = false;
     this.authPayload = null;
+    this.sessionIntent = null;
 
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -200,6 +202,20 @@ class wsService {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       logger.warn("watch:sync", "Cannot send — not connected");
       return;
+    }
+    const command = message as { type?: string; session_id?: string };
+    if (command.type === "leave_session") {
+      // An old player's deferred cleanup must not leave a replacement session.
+      if (command.session_id !== undefined && command.session_id !== this.sessionIntent) return;
+      this.sessionIntent = null;
+      this.ws.send(JSON.stringify({ type: "leave_session" }));
+      return;
+    }
+    if ((command.type === "create_session" || command.type === "join_session") &&
+        typeof command.session_id === "string") {
+      // Track the outgoing intent before its acknowledgment can arrive: the
+      // relay processes a following leave against this new session immediately.
+      this.sessionIntent = command.session_id;
     }
     this.ws.send(JSON.stringify(message));
   }

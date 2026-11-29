@@ -161,19 +161,19 @@ export function useWatchTogetherSession(
     return () => {
       cancelled = true;
       // Defer the external leave until a real unmount survives the probe.
-      pendingLeave = setTimeout(() => watchSync.send({ type: "leave_session" }), 0);
+      pendingLeave = setTimeout(() => watchSync.send({ type: "leave_session", session_id: sessionId }), 0);
     };
   }, [sessionId, isHost, relayUrl, authToken]);
 
   const leaveSession = useCallback(() => {
-    watchSync.send({ type: "leave_session" });
+    watchSync.send({ type: "leave_session", session_id: sessionId });
     setSyncStatus("disconnected");
     // Navigate back without session param
     const ratingKey = location.pathname.split("/play/")[1];
     if (ratingKey) {
       navigate(`/play/${ratingKey}`, { replace: true });
     }
-  }, [navigate, location.pathname]);
+  }, [navigate, location.pathname, sessionId]);
 
   return {
     isInSession,
