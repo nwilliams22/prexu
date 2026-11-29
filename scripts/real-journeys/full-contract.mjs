@@ -49,6 +49,7 @@ export function startupRetryReason(slice, report) {
       failure.journey === 'native-two-client-login' && failure.status === 'NOT_VERIFIED' &&
       exactlyPass('relay-production-auth') && exactlyPass('cleanup-and-restore') &&
       rows.every(r => setupRows.includes(r.journey)) &&
-      report.diagnostic?.some(d => d.startup?.authenticated === false)) return 'native-client-startup-before-scenario';
+      report.diagnostic?.some(d => d.startup?.authenticated === false) &&
+      report.diagnostic.every(d => !d.startup || !(d.startup.linkStatus >= 400 && d.startup.linkStatus < 500))) return 'native-client-startup-before-scenario';
   return null;
 }

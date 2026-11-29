@@ -47,6 +47,10 @@ test('only clean pre-scenario startup failures permit a recorded fresh attempt',
   ] };
   assert.equal(startupRetryReason('watchLobby', login), 'native-client-startup-before-scenario');
   assert.equal(startupRetryReason('watchColdLink', login), null);
+  for (const linkStatus of [400, 401, 403, 429]) {
+    const denied = structuredClone(login); denied.diagnostic[0].startup.linkStatus = linkStatus;
+    assert.equal(startupRetryReason('watchLobby', denied), null);
+  }
   assert.equal(startupRetryReason('watchLobby', { ...login, operation: 'host-timeout' }), null);
   assert.equal(startupRetryReason('watchLobby', { ...login, diagnostic: [] }), null);
   for (const journey of ['relay-production-auth', 'cleanup-and-restore']) {
