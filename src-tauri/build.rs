@@ -30,13 +30,31 @@ fn main() {
 
     #[cfg(target_os = "macos")]
     {
-        pkg_config::Config::new()
-            .atleast_version("2.5.0")
-            .probe("mpv")
-            .expect("macOS dev builds require libmpv: brew install mpv pkg-config; set PKG_CONFIG_PATH to Homebrew lib/pkgconfig");
-        // Override libmpv2-sys's -lmpv with weak imports. The app must launch
-        // without this optional backend; macos_compositor checks availability
-        // before any mpv call. Apple ld applies this even alongside -lmpv.
+        println!("cargo:rerun-if-env-changed=MPV_SOURCE");
+        let bundled = std::env::var_os("MPV_SOURCE");
+        if bundled.is_some() {
+            // prepare_bundle.py stages the verified source-built dylibs with
+            // @rpath IDs before Cargo runs. Never link the Homebrew copy here.
+            let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("macos-media");
+            assert!(
+                media.join("libmpv.dylib").is_file(),
+                "Run scripts/macos/prepare_bundle.py before a bundled macOS build"
+            );
+            println!("cargo:rerun-if-changed={}", media.display());
+            println!("cargo:rustc-link-search=native={}", media.display());
+            println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+        } else {
+            assert_ne!(
+                std::env::var("PROFILE").unwrap_or_default(),
+                "release",
+                "macOS release builds require MPV_SOURCE and staged LGPL dylibs"
+            );
+            pkg_config::Config::new()
+                .atleast_version("2.5.0")
+                .probe("mpv")
+                .expect("macOS dev builds require libmpv: brew install mpv pkg-config; set PKG_CONFIG_PATH to Homebrew lib/pkgconfig");
+        }
+        // Keep HTML5 fallback if the optional native backend is unavailable.
         println!("cargo:rustc-link-arg=-Wl,-weak-lmpv");
     }
 

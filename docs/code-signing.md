@@ -18,8 +18,8 @@ it does not certify an externally downloaded installer or certificate policy.
   artifact-integrity tests.
 - Windows release builds require an explicit `MPV_SOURCE`; the debug-only
   `C:\libmpv` convenience fallback is disabled for release builds.
-- No macOS release/notarization job is configured. Native dylib distribution
-  and signing remain part of `prexu-ia6w.9`.
+- macOS arm64 bundles use ad-hoc signing for the media dylibs and app.
+  No Developer ID signing or notarization is configured or planned.
 
 ## Future signing work
 
@@ -33,3 +33,29 @@ Do not re-sign or substitute pinned third-party DLLs without reviewing their
 hash/signature checks and updating provenance deliberately. Signing the app is
 separate from verifying dependencies and does not replace vulnerability scanning.
 See [Windows binary setup](../src-tauri/bin/README.md).
+
+## macOS first launch
+
+Prexu for Apple Silicon is **ad-hoc signed and NOT notarized**. There is no
+Apple Developer ID certificate. An ad-hoc signature checks bundle integrity;
+it does not establish an Apple-verified publisher. Download only the intended
+Prexu artifact and verify its published SHA-256 before overriding a warning.
+
+1. Open the downloaded DMG and drag Prexu to Applications. Eject the image.
+2. Try to open Prexu. If macOS blocks it, open **System Settings > Privacy &
+   Security**, scroll to the security message for Prexu and select **Open Anyway**.
+3. Confirm **Open** and authenticate if macOS asks. This permits that app;
+   do not disable Gatekeeper for all applications.
+
+For a verified download, the terminal alternative removes quarantine only
+from this installed app:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Prexu.app
+open /Applications/Prexu.app
+```
+
+Removing quarantine skips the first-launch warning; do not use it as evidence
+that the Open Anyway flow was tested. No Homebrew installation is needed for
+the bundled player. See [macOS bundles](macos-bundles.md) for source provenance,
+library replacement, verification evidence and acceptance limits.

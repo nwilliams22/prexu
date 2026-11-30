@@ -1,0 +1,85 @@
+name: macOS bundled media
+
+# One packaging path for release tags and manually requested verification.
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      MPV_SOURCE: ${{ github.workspace }}/macos-media-prefix
+      MEDIA_WORK: ${{ github.workspace }}/macos-media-sources
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install repository target and build tools
+        run: |
+          test "$(uname -m)" = arm64
+          rustup target add aarch64-apple-darwin
+          brew install ninja pkg-config
+          python3 -m venv "$RUNNER_TEMP/media-python"
+          "$RUNNER_TEMP/media-python/bin/pip" install meson==1.12.1 Jinja2==3.1.6 MarkupSafe==3.0.3
+          echo "$RUNNER_TEMP/media-python/bin" >> "$GITHUB_PATH"
+      - name: Build pinned LGPL media libraries
+        run: bash scripts/macos/build-media.sh
+      - name: Test bundle dependency checks
+        run: python3 -m unittest discover -s scripts/macos -p 'test_*.py'
+      - name: Stage portable dylib graph
+        run: python3 scripts/macos/prepare_bundle.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Verify playback gate
+        run: npx vitest run src/services/plex-playback.test.ts src/services/plex-playback-prepare-source.test.ts
+      - name: Build ad-hoc signed arm64 app and DMG
+        # No Developer ID, Apple credentials, notarization or updater keys.
+        run: npm run tauri -- build --ci --target aarch64-apple-darwin --bundles app,dmg --config src-tauri/macos-media.conf.json
+      - name: Verify shipped media and signatures
+        run: |
+          set -euo pipefail
+          bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+          python3 scripts/macos/inspect-bundle.py "$bundle/macos/Prexu.app" candidate
+          for dmg in "$bundle"/dmg/*.dmg; do
+            hdiutil verify "$dmg"
+            cp -f "$dmg" candidate/
+          done
+          cp -f docs/macos-bundles.md candidate/README.md
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo 'Apple Silicon only. Ad-hoc signed; NOT notarized.'
+            echo 'Bundled LGPL media; no Homebrew runtime dependency.'
+            sw_vers
+            rustc --version
+          } > candidate/BUILD.txt
+          (cd candidate && shasum -a 256 ./*.dmg > SHA256SUMS.txt)
+      - name: Upload DMG and verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-bundles-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            candidate/
+            macos-media-prefix/provenance/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Attach DMG to existing draft release
+        if: inputs.publish && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" candidate/*.dmg

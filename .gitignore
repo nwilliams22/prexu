@@ -42,3 +42,7 @@ blob-report/
 
 # hw-probe generated report (point-in-time on-hardware run output)
 hw-probe-report.md
+
+# Generated macOS media bundle
+src-tauri/macos-media/
+src-tauri/macos-media.conf.json
