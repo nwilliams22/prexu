@@ -41,19 +41,27 @@ Apple Developer ID certificate. An ad-hoc signature checks bundle integrity;
 it does not establish an Apple-verified publisher. Download only the intended
 Prexu artifact and verify its published SHA-256 before overriding a warning.
 
+### Primary procedure: Terminal
+
 1. Open the downloaded DMG and drag Prexu to Applications. Eject the image.
-2. Try to open Prexu. If macOS blocks it, open **System Settings > Privacy &
-   Security**, scroll to the security message for Prexu and select **Open Anyway**.
-3. Confirm **Open** and authenticate if macOS asks. This permits that app;
-   do not disable Gatekeeper for all applications.
+2. For the verified download, open Terminal and run:
 
-For a verified download, the terminal alternative removes quarantine only
-from this installed app:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Prexu.app
+   open /Applications/Prexu.app
+   ```
 
-```sh
-xattr -dr com.apple.quarantine /Applications/Prexu.app
-open /Applications/Prexu.app
-```
+The `xattr` command removes quarantine recursively only from the installed
+`/Applications/Prexu.app` bundle. It does not disable Gatekeeper for all
+applications or add Developer ID signing or notarization.
+
+### Fallback: Open Anyway
+
+If you cannot use the terminal procedure, try to open Prexu from Applications.
+If macOS blocks it, open **System Settings > Privacy & Security**, scroll to
+the security message for Prexu and select **Open Anyway**. Confirm **Open**
+and authenticate if macOS asks. This permits that app; do not disable
+Gatekeeper for all applications.
 
 Removing quarantine skips the first-launch warning; do not use it as evidence
 that the Open Anyway flow was tested. No Homebrew installation is needed for
