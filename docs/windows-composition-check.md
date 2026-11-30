@@ -134,7 +134,7 @@ Candidate `b9eb6bb` (run `46487567634`) passed 32/32 matrix assertions with
 app log confirmed Radeon rendering. Separate H.264, HEVC8, HEVC10, and AV1
 checks showed advancing frames but `hwdec-current=no`; `prexu-k9rg` tracks
 that explicit software-decode limitation. See the [measured scope and limits](windows-composition-scope.md#radeon-vm-acceptance-2026-11-30)
-for provenance, the fresh software comparison, and pending independent review.
+for provenance, the fresh software comparison, and accepted review scope.
 
 ## Retained acceptance limits
 

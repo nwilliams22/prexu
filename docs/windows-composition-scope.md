@@ -22,12 +22,13 @@ SHA for acceptance; implementation alone is not a passing verdict.
 
 ### Retained limitations (owner-accepted 2026-11-30)
 
-The owner superseded the physical-PC checklist on 2026-11-30. The remaining
-acceptance is one current-main Radeon hardware-decode run (H.264 and HEVC,
+The owner superseded the physical-PC checklist on 2026-11-30. The decision
+required one current-main Radeon hardware-decode run (H.264 and HEVC,
 plus AV1 when supported) and a complete windowed-composition matrix in
-`win11-test`, with the actual render adapter recorded. Independent review must
-precede closing `prexu-0oc3`, `prexu-ga3x.2`, and `prexu-ga3x`. The measured results below are ready for independent review; the three beads
-remain open until that review. The owner decision itself is not runtime evidence.
+`win11-test`, with the actual render adapter recorded, followed by independent
+review before closure. Review accepted the measured results and explicit decoder
+limitation on 2026-11-30; `prexu-0oc3`, `prexu-ga3x.2`, and `prexu-ga3x` are
+closed. The owner decision itself is not runtime evidence.
 
 The accepted limits are:
 
@@ -106,8 +107,11 @@ the original owner-accepted physical-monitor/NVIDIA limits remain separate.
 Original evidence and the independent review are recorded on the composition
 acceptance task. Both test sessions reset the VM and confirmed it off; no test
 server, app process, or tunnel was left running. Full CI and Security scan for
-`b9eb6bb` passed. The three composition beads await independent review of this
-scope and the decoder limitation; hardware-decode acceptance is not claimed.
+`b9eb6bb` passed. Independent review accepted this scope and the decoder
+limitation after reviewing the raw evidence; documentation CI `46494423984`
+passed. The three
+composition beads are closed, with `prexu-k9rg` remaining open. Hardware-decode
+acceptance is not claimed.
 
 ## Historical audit decision
 
