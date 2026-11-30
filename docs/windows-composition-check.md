@@ -127,6 +127,15 @@ attached to the automation task. Radeon was absent; no hardware-GPU verdict is
 claimed. A failed black baseline also prevents certification of downstream
 video-action checks, even when their focus and DPI checks pass.
 
+## Recorded Radeon result (2026-11-30)
+
+Candidate `b9eb6bb` (run `46487567634`) passed 32/32 matrix assertions with
+`PREXU_QA_DXGI_ADAPTER=AMD Radeon(TM) Graphics` in the app environment. The
+app log confirmed Radeon rendering. Separate H.264, HEVC8, HEVC10, and AV1
+checks showed advancing frames but `hwdec-current=no`; `prexu-k9rg` tracks
+that explicit software-decode limitation. See the [measured scope and limits](windows-composition-scope.md#radeon-vm-acceptance-2026-11-30)
+for provenance, the fresh software comparison, and pending independent review.
+
 ## Retained acceptance limits
 
 See the [owner-accepted limitations](windows-composition-scope.md#retained-limitations-owner-accepted-2026-11-30).

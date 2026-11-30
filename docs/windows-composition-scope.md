@@ -26,8 +26,8 @@ The owner superseded the physical-PC checklist on 2026-11-30. The remaining
 acceptance is one current-main Radeon hardware-decode run (H.264 and HEVC,
 plus AV1 when supported) and a complete windowed-composition matrix in
 `win11-test`, with the actual render adapter recorded. Independent review must
-precede closing `prexu-0oc3`, `prexu-ga3x.2`, and `prexu-ga3x`. That acceptance
-is **pending**; the owner decision itself is not runtime evidence.
+precede closing `prexu-0oc3`, `prexu-ga3x.2`, and `prexu-ga3x`. The measured results below are ready for independent review; the three beads
+remain open until that review. The owner decision itself is not runtime evidence.
 
 The accepted limits are:
 
@@ -48,6 +48,66 @@ continues to use its existing default adapter. ANGLE logs the texture adapter
 and LUID; preserve that app log together with `hw-check.ps1`, driver details,
 candidate provenance, and matrix captures. The independent probe describes its
 own device and must not be substituted for the app's adapter log.
+
+## Radeon VM acceptance (2026-11-30)
+
+Candidate `b9eb6bb5355f74d195651376c8700cebf587a263` from
+[Windows candidate run 46487567634](https://github.com/nwilliams22/prexu/actions/runs/46487567634)
+passed **32/32** windowed-composition assertions with the explicit QA adapter
+set to `AMD Radeon(TM) Graphics`. `hw-check.ps1` reported `gpu_status=OK`;
+the AMD driver was `32.0.21030.2001`. The app's ANGLE log identified the texture
+adapter as Radeon, LUID `00000000:00007cbc`. The separate default-device probe
+still selected Microsoft Basic Render Driver; it is not the app-adapter verdict.
+
+The matrix covered live Alt+Tab, keyboard return/Space pause and resume,
+occlusion, minimize/restore, 100% ↔ 150% scaling, moves between both virtual
+monitors, video bounds, and native control hit alignment. Representative moving
+pixel fractions were 12.29% baseline, 17.04% Alt+Tab, 19.04% on monitor 2,
+and 13.53% after returning to monitor 1. Those pairs had valid 1.16–1.37 second
+intervals. This matches the prior 32/32 Basic Render Driver acceptance in the
+November baseline, while exercising Radeon rendering explicitly.
+
+A fresh default-adapter comparison on `75f99c8` from
+[candidate run 46486133757](https://github.com/nwilliams22/prexu/actions/runs/46486133757)
+produced 30 valid passes and
+two timing-invalid samples, not two established product defects: `monitor-2`
+used 3.086 seconds and `controls-monitor-2-resumed` used 5.447 seconds, exceeding
+the unchanged 1–3 second sampling bound. Both had visible changing video.
+The corresponding checks passed in the complete Radeon run. Do not describe
+the fresh software run as a full pass or overwrite the historical baseline.
+
+### Observed decoder limitation: `prexu-k9rg`
+
+**Hardware decoding did not engage.** With Radeon rendering, the real app
+reported `hwdec-current=no` for all four QA fixtures:
+
+| Fixture | Profile / pixels | Playback time observed | Changed native-video pixels |
+| --- | --- | --- | --- |
+| H.264 (ratingKey 2) | High / 8-bit 4:2:0 | 0–41.000 s | 16.44% |
+| HEVC8 (ratingKey 12) | Main / 8-bit 4:2:0 | 0–48.918 s | 4.93% |
+| HEVC10 (ratingKey 15) | Main 10 / 10-bit 4:2:0 | 0.042–40.954 s | 10.05% |
+| AV1 (ratingKey 11) | Main / 10-bit 4:2:0 | 0–43.584 s | 6.17% |
+
+The codec checks used ten stream-copied repetitions of each QA source, without
+re-encoding, to keep short clips playing through screenshot acquisition.
+Source/playback hashes, profiles, time samples, paired original screenshots,
+and app decoder logs are in the evidence. Pixel changes were measured inside
+the final matrix's native-video region; these codec captures are not additional
+matrix assertions or a decode-performance benchmark.
+
+Radeon rendering and advancing frames do **not** establish hardware decoding.
+`prexu-k9rg` tracks investigation of this VM-path fallback: inspect supported
+video-decode profiles and scoped mpv decoder diagnostics, then compare
+`d3d11va` and `d3d11va-copy` before changing production behavior. No root cause,
+physical-PC failure, or AV1 hardware capability is inferred. This is an explicit
+retained limitation under the acceptance task's defect-recording provision;
+the original owner-accepted physical-monitor/NVIDIA limits remain separate.
+
+Original evidence and the independent review are recorded on the composition
+acceptance task. Both test sessions reset the VM and confirmed it off; no test
+server, app process, or tunnel was left running. Full CI and Security scan for
+`b9eb6bb` passed. The three composition beads await independent review of this
+scope and the decoder limitation; hardware-decode acceptance is not claimed.
 
 ## Historical audit decision
 
