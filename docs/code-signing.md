@@ -57,6 +57,8 @@ applications or add Developer ID signing or notarization.
 
 ### Fallback: Open Anyway
 
+This fallback is documented but not verified in the current acceptance run.
+
 If you cannot use the terminal procedure, try to open Prexu from Applications.
 If macOS blocks it, open **System Settings > Privacy & Security**, scroll to
 the security message for Prexu and select **Open Anyway**. Confirm **Open**
