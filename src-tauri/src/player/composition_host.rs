@@ -25,7 +25,7 @@ use webview2_com::{
 };
 use windows::core::{w, HSTRING, Interface, PCWSTR};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, ID3D11Texture2D, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
     D3D11_SDK_VERSION,
@@ -34,7 +34,9 @@ use windows::Win32::Graphics::DirectComposition::{
     DCompositionCreateDevice, IDCompositionDevice, IDCompositionScaleTransform,
     IDCompositionTarget, IDCompositionVisual,
 };
-use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISwapChain1};
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory1, IDXGIAdapter, IDXGIDevice, IDXGIFactory1, IDXGISwapChain1,
+};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
@@ -527,11 +529,53 @@ fn client_size(hwnd: HWND) -> (u32, u32) {
 
 /// Hardware D3D11 device with BGRA support (required by DirectComposition).
 fn create_d3d11_device() -> windows::core::Result<ID3D11Device> {
+    // Explicit QA opt-in only: preserve the default production adapter.
+    // Match an exact DXGI description and fail closed instead of silently testing
+    // software rendering when the requested hardware is absent.
+    let adapter: Option<IDXGIAdapter> = match std::env::var("PREXU_QA_DXGI_ADAPTER") {
+        Err(std::env::VarError::NotPresent) => None,
+        Err(_) => {
+            return Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_INVALIDARG,
+            ))
+        }
+        Ok(requested) => {
+            let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
+            let mut found = None;
+            let mut index = 0;
+            while let Ok(candidate) = unsafe { factory.EnumAdapters(index) } {
+                let desc = unsafe { candidate.GetDesc()? };
+                let end = desc
+                    .Description
+                    .iter()
+                    .position(|c| *c == 0)
+                    .unwrap_or(desc.Description.len());
+                if String::from_utf16_lossy(&desc.Description[..end]) == requested {
+                    found = Some(candidate);
+                    break;
+                }
+                index += 1;
+            }
+            if found.is_none() {
+                log::error!("[player:comp] requested QA DXGI adapter not found");
+                return Err(windows::core::Error::from(
+                    windows::Win32::Foundation::E_FAIL,
+                ));
+            }
+            log::warn!("[player:comp] using explicit QA DXGI adapter override");
+            found
+        }
+    };
+    let driver_type = if adapter.is_some() {
+        D3D_DRIVER_TYPE_UNKNOWN
+    } else {
+        D3D_DRIVER_TYPE_HARDWARE
+    };
     let mut device: Option<ID3D11Device> = None;
     unsafe {
         D3D11CreateDevice(
-            None,
-            D3D_DRIVER_TYPE_HARDWARE,
+            adapter.as_ref(),
+            driver_type,
             Default::default(),
             D3D11_CREATE_DEVICE_BGRA_SUPPORT,
             None,

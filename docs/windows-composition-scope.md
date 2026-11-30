@@ -20,21 +20,34 @@ saves both-monitor screenshots. A virtual-monitor pass does not certify the
 physical-monitor or real-GPU paths below. Consult the run's metrics and candidate
 SHA for acceptance; implementation alone is not a passing verdict.
 
-### Owner checklist
+### Retained limitations (owner-accepted 2026-11-30)
 
-Only these composition checks remain on the owner's GPU PC:
+The owner superseded the physical-PC checklist on 2026-11-30. The remaining
+acceptance is one current-main Radeon hardware-decode run (H.264 and HEVC,
+plus AV1 when supported) and a complete windowed-composition matrix in
+`win11-test`, with the actual render adapter recorded. Independent review must
+precede closing `prexu-0oc3`, `prexu-ga3x.2`, and `prexu-ga3x`. That acceptance
+is **pending**; the owner decision itself is not runtime evidence.
 
-1. **Fullscreen on real GPU hardware:** play moving video, enter/exit fullscreen,
-   Alt+Tab away/back, and check for blank or stale video and capture behavior
-   across independent-flip transitions.
-2. **Hardware decode:** record the active decoder and GPU/driver while playing
-   representative supported media; check visible progression and errors.
-3. **Two physical monitors:** a quick 100% ↔ 150%/200% move in both directions;
-   confirm video/control alignment and continued playback.
+The accepted limits are:
 
-Radeon fullscreen or decode runs are optional extra evidence and do not remove
-this owner checklist. Native menus, drops, and IME have separate task records;
-they are not additional manual requirements for this Alt+Tab/DPI slice.
+- No physical-monitor fullscreen / independent-flip certification.
+- No physical mixed-DPI monitor certification; the VM has virtual monitors.
+- No NVIDIA hardware-decode certification.
+- Radeon evidence is limited to the passed-through iGPU in a Windows VM.
+
+The owner will not run a manual checklist. After the measured VM acceptance and
+review, reopen these epics only for a reported real-world bug. Native menus,
+drops, and IME retain their separate evidence records.
+
+For adapter-specific QA, `PREXU_QA_DXGI_ADAPTER` selects an **exact** DXGI
+adapter description (for this VM, `AMD Radeon(TM) Graphics`). Set it only in
+the test app's environment. An absent or invalid requested adapter fails
+initialization; it never silently falls back. Without the variable, production
+continues to use its existing default adapter. ANGLE logs the texture adapter
+and LUID; preserve that app log together with `hw-check.ps1`, driver details,
+candidate provenance, and matrix captures. The independent probe describes its
+own device and must not be substituted for the app's adapter log.
 
 ## Historical audit decision
 

@@ -127,8 +127,8 @@ attached to the automation task. Radeon was absent; no hardware-GPU verdict is
 claimed. A failed black baseline also prevents certification of downstream
 video-action checks, even when their focus and DPI checks pass.
 
-## Remaining owner checks
+## Retained acceptance limits
 
-See the short [owner checklist](windows-composition-scope.md#owner-checklist).
+See the [owner-accepted limitations](windows-composition-scope.md#retained-limitations-owner-accepted-2026-11-30).
 This harness does not certify fullscreen independent-flip behavior, hardware
 decode, physical-monitor behavior, audible output, or SmartScreen.
