@@ -77,6 +77,43 @@ the unchanged 1–3 second sampling bound. Both had visible changing video.
 The corresponding checks passed in the complete Radeon run. Do not describe
 the fresh software run as a full pass or overwrite the historical baseline.
 
+### Decoder investigation: `prexu-k9rg` (2026-11-30)
+
+The VM's Radeon **does support hardware decoding**. On driver
+`32.0.21030.2001`, a desktop D3D11 probe enumerated 20 decoder profiles,
+including H.264 VLD, HEVC Main and Main10. The three Basic Render Driver
+adapters rejected `ID3D11VideoDevice`; the Radeon accepted it with both
+BGRA-only and BGRA-plus-video-support device flags.
+
+Using the original candidate's exact libmpv DLL, a standalone D3D11 output
+probe decoded H.264 and HEVC with `hwdec-current=d3d11va` and advancing time
+when explicitly selecting Radeon. The default adapter fell back to software.
+`d3d11va-copy` failed to allocate its device context even when the rendering
+adapter was Radeon; copy mode is not an established workaround.
+
+The app's ANGLE path has a separate compatibility failure. With its exact
+ANGLE pair and the same imported Radeon D3D11 device setup, render-API probes
+reported Radeon rendering but rejected `d3d11-egl` and used software decode.
+ANGLE exposes `EGL_EXT_device_query` in its **client** extension list, not its
+display list. Both device-query functions succeeded and returned the original
+D3D11 device. The bundled mpv revision
+[`3f1b23abd0`](https://github.com/mpv-player/mpv/blob/3f1b23abd0/video/out/opengl/hwdec_d3d11egl.c)
+checks only the display list, rejecting interop before querying that device.
+Changing ANGLE device creation to select the same adapter by LUID did not
+resolve this; production adapter selection remains unchanged.
+
+The replacement baseline-x86_64 build
+[`bcde6b93cc`](https://github.com/mpv-player/mpv/blob/bcde6b93cc/video/out/opengl/hwdec_d3d11egl.c)
+checks both extension lists. With only libmpv replaced, the same render-API
+probe selected `d3d11va` for H.264 (6.105 → 18.730 seconds) and HEVC Main
+(6.208 → 18.708 seconds). The archive SHA-256 is
+`273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452`;
+the DLL SHA-256 is
+`88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b`.
+These are diagnostic probes, not final built-app acceptance. The original
+app evidence below remains historical; the replacement still requires a
+named installer candidate, real-app evidence, green CI and independent review.
+
 ### Observed decoder limitation: `prexu-k9rg`
 
 **Hardware decoding did not engage.** With Radeon rendering, the real app

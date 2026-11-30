@@ -22,6 +22,13 @@ The archive's GNU `libmpv.dll.a` is not the MSVC import library.
 the runtime is downloaded, not committed. For Windows Rust tests, place the DLL
 beside the test executable in `target/debug/deps/` as CI does.
 
+The Windows pin uses mpv `bcde6b93cc` (2026-11-11 baseline x86_64 build).
+It includes the D3D11/EGL interop fix that checks `EGL_EXT_device_query` in
+both client and display extension lists. ANGLE advertises the capability on
+the client; the previous `3f1b23abd0` build checked only the display list and
+silently rejected hardware decode even on a decode-capable Radeon device.
+See [the measured investigation](../../docs/windows-composition-scope.md).
+
 ## ANGLE
 
 Provide the workflow-pinned `libEGL.dll` and `libGLESv2.dll` in this directory.

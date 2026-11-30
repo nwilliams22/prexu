@@ -10,8 +10,8 @@ permissions:
 # Keep the vendor URLs/hashes aligned with release.yml and ci.yml (libmpv),
 # and the ANGLE hashes with src-tauri/src/player/angle_loader.rs.
 env:
-  LIBMPV_URL: ${{ vars.LIBMPV_URL || 'https://github.com/nwilliams22/prexu/releases/download/libmpv-vendor/mpv-dev-x86_64-20260629-git-3f1b23abd0.7z' }}
-  LIBMPV_SHA256: ${{ vars.LIBMPV_SHA256 || 'ea0a4aa3bdb1fc225c5fa4f73f7a705e06fae84f99fc8f9946757e99eb5f5a26' }}
+  LIBMPV_URL: ${{ vars.LIBMPV_URL || 'https://github.com/nwilliams22/prexu/releases/download/libmpv-vendor/mpv-dev-x86_64-20261111-git-bcde6b93cc.7z' }}
+  LIBMPV_SHA256: ${{ vars.LIBMPV_SHA256 || '273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452' }}
   # Recover the pinned ANGLE pair from the mirrored v0.7.1 installer.
   # Extract only; never execute the installer. Keep DLL hashes in lockstep with
   # src-tauri/src/player/angle_loader.rs. The vendor tag survives release cleanup.

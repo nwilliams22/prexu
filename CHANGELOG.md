@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Update Windows libmpv to recognize ANGLE's client-side device-query extension,
+  restoring the D3D11 hardware-decoder interop path on the tested Radeon VM.
+
 - Windows IME candidate windows now follow the caret when the app moves during
   composition, including titlebar dragging, without committing or cancelling
   the composed text. Verified with the Japanese IME in the software-rendered VM.

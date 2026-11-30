@@ -201,8 +201,8 @@ jobs:
       - name: Fetch libmpv runtime DLL (pinned + checksummed)
         shell: pwsh
         run: |
-          $asset  = "mpv-dev-x86_64-20260629-git-3f1b23abd0.7z"
-          $sha256 = "ea0a4aa3bdb1fc225c5fa4f73f7a705e06fae84f99fc8f9946757e99eb5f5a26"
+          $asset  = "mpv-dev-x86_64-20261111-git-bcde6b93cc.7z"
+          $sha256 = "273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452"
           $url    = "https://github.com/nwilliams22/prexu/releases/download/libmpv-vendor/$asset"
           Write-Host "Downloading $url"
           Invoke-WebRequest -Uri $url -OutFile $asset
