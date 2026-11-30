@@ -66,8 +66,10 @@ prove package structure and loadability, not video output or Gatekeeper UX.
 Before acceptance, download the DMG through a browser into a freshly reset Mac
 VM. Preserve and record its quarantine attribute; verify SHA-256, mount it and
 copy the app into Applications. Keep Homebrew off the launched app's PATH and
-verify no Homebrew library is loaded. Follow the documented Open Anyway flow
-and capture the real dialogs/app. Sign in only to the QA Plex account and use
+verify no Homebrew library is loaded. Record `xattr -l` before and after the
+primary Terminal procedure in [code signing](code-signing.md), then launch
+and capture the real app. Open Anyway is an unverified fallback, not a required
+acceptance step. Sign in only to the QA Plex account and use
 a QA codec fixture. Record the native backend result and bundled load evidence.
 A release app cannot use the debug-only software GL switch: VM GL limitations
 must be stated explicitly, with real-GPU playback checked under the Mac-host
