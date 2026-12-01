@@ -1,7 +1,7 @@
 name: Release
 
 on:
-  # Build inspectable Linux and macOS candidates without a tag or release.
+  # Build signed candidates on every platform without a tag or release.
   workflow_dispatch:
   push:
     branches: [main]
@@ -62,7 +62,7 @@ jobs:
         # Windows + Linux release targets; macOS uses the shared job below.
         # Ubuntu 24.04 sets a glibc 2.39 compatibility floor. Linux uses
         # pinned LGPL-mode shared libraries, not the distro GPL mpv build.
-        include: ${{ fromJSON((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]' || '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]') }}
+        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))) && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]' || '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]') }}
 
     runs-on: ${{ matrix.os }}
 
@@ -142,7 +142,7 @@ jobs:
           config = {"bundle": {"linux": {"appimage": {"files": {
               "usr/share/doc/prexu/media": os.environ['GITHUB_WORKSPACE'] + '/src-tauri/media-provenance'
           }}}}}
-          if not (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF'].startswith('refs/tags/')):
+          if os.environ['GITHUB_EVENT_NAME'] != 'workflow_dispatch' and not (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF'].startswith('refs/tags/')):
               config['bundle']['createUpdaterArtifacts'] = False
           Path(os.environ['GITHUB_WORKSPACE'], 'src-tauri/bundle-media.conf.json').write_text(json.dumps(config))
           PYCODE
@@ -272,8 +272,46 @@ jobs:
         run: npm ci
 
       - name: Build Linux candidate (no release)
-        if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
+        if: ${{ github.event_name != 'workflow_dispatch' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
         run: npm run tauri build -- --target ${{ matrix.target }} --config src-tauri/bundle-media.conf.json
+
+      - name: Build signed release candidate (no release)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build -- --ci --target ${{ matrix.target }} ${{ runner.os == 'Linux' && '--config src-tauri/bundle-media.conf.json' || '' }}
+
+      - name: Verify candidate updater signatures and record checksums
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          if [ "${{ runner.os }}" = Windows ]; then
+            patterns=('nsis/*.exe' 'msi/*.msi')
+          else
+            patterns=('appimage/*.AppImage')
+          fi
+          for pattern in "${patterns[@]}"; do
+            found=0
+            for artifact in $bundle/$pattern; do
+              test -f "$artifact"
+              test -s "$artifact.sig"
+              found=1
+            done
+            test "$found" = 1
+          done
+          (cd "$bundle" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+
+      - name: Upload signed release candidate
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-${{ matrix.target }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/
 
       - name: Build Tauri app
         if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
@@ -302,9 +340,9 @@ jobs:
             See [macOS first launch](https://github.com/nwilliams22/prexu/blob/main/docs/code-signing.md#macos-first-launch)
             before opening a downloaded copy.
 
-            GPU, audio and window/DPI/fullscreen acceptance on Windows was
-            **waived, not performed** — hosted runners have no graphics card and no
-            audio device. Read **Known untested on Windows** in the
+            Windows composition and Radeon hardware decode have VM evidence.
+            Physical-GPU fullscreen, mixed-DPI hardware, NVIDIA decode and real
+            audio remain unverified. Read the platform limits in the
             [changelog](https://github.com/nwilliams22/prexu/blob/main/CHANGELOG.md)
             before deploying.
           releaseDraft: true

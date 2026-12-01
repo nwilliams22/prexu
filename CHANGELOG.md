@@ -7,32 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+## [0.9.0] - 2026-12-01
 
-- Choose a download folder in Settings. Existing downloads move with progress
-  and byte verification before source removal; transfers stay paused until resumed.
+### macOS — first Apple Silicon distribution
 
-- Opt-in macOS native rendering through libmpv and an AppKit OpenGL view,
-  including HiDPI resizing, ordered teardown and HTML5 fallback on compositor
-  failure. HTML5 remains the default; full on-hardware acceptance is pending.
+- An arm64 DMG now bundles LGPL-mode libmpv and its dependencies; Homebrew is
+  not required. The app is **ad-hoc signed and not notarized**. After copying
+  it to Applications, first launch requires:
+  `xattr -dr com.apple.quarantine /Applications/Prexu.app`.
+- Optional native playback adds an AppKit compositor, HiDPI resizing,
+  fullscreen and minimize controls. HTML5 remains the default player, with
+  improved direct-play codec selection and recovery when native startup fails.
+- The first-launch Terminal procedure is the supported documented path;
+  the System Settings “Open Anyway” fallback remains unverified. VM evidence
+  does not establish native GPU performance or audible output.
 
-### Fixed
+### Windows
 
-- Update Windows libmpv to recognize ANGLE's client-side device-query extension,
-  restoring the D3D11 hardware-decoder interop path on the tested Radeon VM.
+- Updated libmpv restores ANGLE device queries and D3D11 hardware decoding on
+  the tested Radeon VM. Composition, playback transitions and alt-tab have
+  acceptance evidence; restored windows fit the monitor work area.
+- Japanese IME candidate windows follow the caret while the window moves,
+  including titlebar dragging, without cancelling composition.
+- Native multichannel downmix is normalized. Video clicks toggle playback
+  without a double-click delay, and warm loads initialize playback state.
+- **Known limits:** physical-GPU fullscreen and physical mixed-DPI acceptance
+  remain untested; virtual display checks do not establish those results.
+  There is no NVIDIA decode evidence and no real-audio claim. Installer and
+  updater signatures do not imply Windows Authenticode application signing.
 
-- Windows IME candidate windows now follow the caret when the app moves during
-  composition, including titlebar dragging, without committing or cancelling
-  the composed text. Verified with the Japanese IME in the software-rendered VM.
+### Linux — experimental
 
-### Changed
+- Native rendering waits for its render context before loading and paints on
+  mpv notifications, with improved GTK dispatch and playback command parity.
+  Playback speed controls and paused-seek updates are available.
+- AppImage retains bundled LGPL media and the glibc 2.39 compatibility floor.
+  RPM uses system libmpv and requires the distro libraries declared by the
+  package. Debian packaging is included in the release candidate pipeline.
+- Headless codec and composition checks are distinct from real GPU, display
+  and audible-output acceptance; no real-audio claim is made.
 
-- Split relay and invitation settings from About. Relay edits validate addresses,
-  preserve failed drafts, and show actual connection state; invitation sounds now
-  play only through an explicit preview, with custom audio checked before saving.
-- Parental controls now show loading, error and empty states, preserve failed
-  edits, and confirm navigation away from unsaved changes. About sanitizes server
-  addresses and reports support-link failures.
+### All platforms
+
+- Watch Together now starts in a shared item lobby with participant readiness,
+  automatic start and a host Start-now control. Copyable join links and pending
+  invitations survive sign-in; cancelled sessions revoke stale invitations.
+- Shared play, pause and seek controls follow the host clock. Late joiners
+  catch up, reconnecting viewers have visible recovery states, and episode
+  completion advances the group through the next lobby. Deferred leave events
+  no longer end a replacement session (`prexu-5n1`).
+- Downloads gain pause/resume and queue controls, transfer estimates, grouped
+  deletion, storage usage warnings, a selectable folder with verified moves,
+  and optional watched-item cleanup. Saved artwork and playback metadata keep
+  downloads usable when Plex is unavailable.
+- Settings now have categories, accessible search and recoverable save states.
+  Relay and invitation settings are separate from About; parental controls
+  preserve failed edits and warn before discarding changes.
+- Sign-in cancels stale attempts and offers browser recovery. Library alphabet
+  navigation, episode action wrapping, resume state and repeated queue-item
+  playback are corrected. Framework and dependency security updates retain the
+  existing Windows and Linux updater formats.
 
 ## [0.8.2] - 2026-10-29
 

@@ -18,8 +18,11 @@
     ]
   },
   "bundle": {
-    "targets": ["appimage", "rpm"],
+    "targets": ["appimage", "deb", "rpm"],
     "linux": {
+      "deb": {
+        "depends": ["libmpv2", "libssl3t64"]
+      },
       "rpm": {
         "depends": [
           "libmpv.so.2()(64bit)",

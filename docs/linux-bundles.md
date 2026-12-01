@@ -43,10 +43,20 @@ not certify hardware decoding, audio devices or GPU coverage.
 ## Candidate workflow (no release)
 
 Packaging changes on `main` automatically build Linux candidates. You can also
-run the **Release** workflow manually on the intended branch. Non-tag runs
-build only Linux and upload `linux-bundles-<commit>`; they do not create tags,
-GitHub releases or run release cleanup. Tag-triggered runs retain the existing
-Windows/Linux draft release path. Publishing a release remains an owner action.
+run the **Release** workflow manually on the intended branch. Manual runs build
+Windows NSIS/MSI, Linux AppImage/deb/rpm and the macOS arm64 DMG. Windows and
+Linux candidates use the release updater signing keys and retain signatures and
+SHA-256 manifests under `release-candidate-<target>-<commit>`. macOS retains its
+ad-hoc-signed DMG path without an updater. Ordinary packaging pushes build only
+Linux with updater signing disabled. Neither non-tag path creates tags, GitHub
+releases or runs release cleanup. Tag-triggered runs retain the draft release
+path. Publishing a release remains an owner action.
+
+The deb, like the rpm, uses distro media libraries. It declares `libmpv2` and
+Ubuntu 24.04's `libssl3t64` in addition to the desktop dependencies supplied by
+Tauri; it does not bundle AppImage's media libraries. The distro libmpv must
+carry the scaler-padding fix described above. Debian package installation is
+not implied by an AppImage or rpm smoke test.
 
 The workflow extracts its own AppImage and records:
 
