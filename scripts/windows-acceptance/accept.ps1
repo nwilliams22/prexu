@@ -159,8 +159,8 @@ try {
     $candidate = $installers[0].FullName
     # Independently obtain the real libmpv from the archive pinned by production.
     $mpvArchive = Join-Path $env:RUNNER_TEMP 'acceptance-mpv.7z'
-    Invoke-WebRequest 'https://github.com/nwilliams22/prexu/releases/download/libmpv-vendor/mpv-dev-x86_64-20260629-git-3f1b23abd0.7z' -OutFile $mpvArchive
-    if ((Get-FileHash $mpvArchive).Hash.ToLower() -ne 'ea0a4aa3bdb1fc225c5fa4f73f7a705e06fae84f99fc8f9946757e99eb5f5a26') { throw 'libmpv archive hash mismatch' }
+    Invoke-WebRequest 'https://github.com/nwilliams22/prexu/releases/download/libmpv-vendor/mpv-dev-x86_64-20261111-git-bcde6b93cc.7z' -OutFile $mpvArchive
+    if ((Get-FileHash $mpvArchive).Hash.ToLower() -ne '273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452') { throw 'libmpv archive hash mismatch' }
     $mpvDir = Join-Path $env:RUNNER_TEMP 'acceptance-mpv'
     & 7z e -y $mpvArchive 'libmpv-2.dll' "-o$mpvDir"
     if ($LASTEXITCODE -ne 0) { throw 'libmpv extraction failed' }

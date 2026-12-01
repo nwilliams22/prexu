@@ -110,9 +110,24 @@ probe selected `d3d11va` for H.264 (6.105 → 18.730 seconds) and HEVC Main
 `273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452`;
 the DLL SHA-256 is
 `88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b`.
-These are diagnostic probes, not final built-app acceptance. The original
-app evidence below remains historical; the replacement still requires a
-named installer candidate, real-app evidence, green CI and independent review.
+The probes above are diagnostic evidence. Rebuilt candidate acceptance followed
+on 2026-12-01: commit `18834d04fbca04ca3276749525c6baef7437ba01`,
+[Windows candidate run 46741232401](https://github.com/nwilliams22/prexu/actions/runs/46741232401).
+The unmodified installed DLL matched the hash above. On the healthy Radeon
+with the explicit QA adapter override, the real app passed **32/32**
+windowed composition checks. H.264, HEVC Main, HEVC Main10 and AV1 all
+reported `hwdec-current=d3d11va` with advancing playback and changing
+pixels in paired desktop captures. Video-region changed-pixel fractions were
+16.01%, 6.20%, 14.01% and 6.57%, respectively. HEVC Main's raw event trace
+begins with one late sample from the preceding clip; after its load reset,
+168 samples advance from 0.042 to 46.584 seconds. The raw trace is preserved.
+
+[Commit CI 46741222210](https://github.com/nwilliams22/prexu/actions/runs/46741222210)
+passed. The complete capture set, codec traces, fixture hashes, harness and
+cleanup records are retained in the BAD-547 report. The VM was reset and
+confirmed off. This certifies the tested Radeon VM path, not physical-PC
+coverage or default-adapter selection. Independent review remains a task gate.
+The original software-decode evidence below is historical.
 
 ### Observed decoder limitation: `prexu-k9rg`
 
