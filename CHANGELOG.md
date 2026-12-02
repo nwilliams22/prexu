@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native rendering waits for its render context before loading and paints on
   mpv notifications, with improved GTK dispatch and playback command parity.
   Playback speed controls and paused-seek updates are available.
+- Bundled Linux media now enables NVIDIA NVDEC hardware decoding and dav1d
+  software AV1 decoding, including playback on GPUs without AV1 decode support.
 - AppImage retains bundled LGPL media and the glibc 2.39 compatibility floor.
   RPM uses system libmpv and requires the distro libraries declared by the
   package. Debian packaging is included in the release candidate pipeline.
