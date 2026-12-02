@@ -138,23 +138,69 @@ a directory name is only a hint. Debug results retain their numeric verdict
 for diagnostics, but must not be used as a release gate. No relaxed debug
 preset or calibrated debug ceiling is provided.
 
-The existing 15.0% average CPU and 50 MiB RSS-growth limits are **provisional**;
-there is no measured window/content envelope that validates them. For the
-pending comparable baseline, use a 1920×2112 window, 4K video with subtitles,
-steady playback for CPU and repeated seeks for RSS (20 samples, 500 ms interval).
-Record codec, frame rate, subtitle format, hardware decode state, GPU/driver,
-build commit/profile, window size and sample count with the output. Smaller
-windows, idle playback, software decoding and different content are separate
-workloads; do not compare them as equivalent. CPU samples cover only the selected
-app PID, not the WebKit child-process tree; RSS measures growth, not total memory.
+The 15.0% average CPU and 50 MiB RSS-growth limits remain diagnostic defaults.
+The release measurement below supports retaining them for this workload, but
+does not establish a portable acceptance envelope. CPU covers only the selected
+app PID, not the WebKit child-process tree; RSS measures peak growth above the
+first sample, not total memory or a long-term leak rate. The probe labels RSS
+as MB but divides by 1024², so the values below are MiB.
 
-**Release baseline: not measured.** On 2026-11-06 the execution environment had
-no `/dev/dri`, no graphical session (`DISPLAY`/`WAYLAND_DISPLAY` unset), and no
-release executable in either normal target directory. Software-rendered Xvfb
-would not calibrate this hardware workload. Calibration follow-up `prexu-ed30` must
-run both commands above on the GPU dev box, preserve their actual output, and only
-then justify retaining or changing the ceilings. Until then these thresholds
-are diagnostic defaults, not acceptance limits.
+#### Release baseline — RTX 5090, 2026-12-02
+
+Measured the real extracted AppImage from pushed commit
+`a242b766f7d864c1dd529ee6f36e827c31d1b637`, built by
+[candidate workflow 46901619587](https://github.com/nwilliams22/prexu/actions/runs/46901619587).
+AppImage SHA-256:
+`c40c52096b3ec43484c45e42ce38601a19af062472a5ccba94d7cf7d98cb49d0`.
+This is a packaged release-profile candidate, not a published-release claim.
+The probe reports `profile=unknown` because its executable-path heuristic
+does not recognize extracted packages; workflow provenance establishes the profile.
+
+| Workload / environment | Observed value |
+| --- | --- |
+| QA Movies fixture | ratingKey 30, Prexu QA 4K Subtitled 2027 |
+| Video | 3840×2160 HEVC Main 10, 10-bit 4:2:0, 24 fps, 120.023 s; server bitrate 22,203 kbps |
+| Subtitles | Embedded English SRT, mpv track 1; visible cues confirmed in screenshots |
+| Playback | Direct play, `hwdec=auto-safe` selecting `hwdec-current=nvdec` |
+| GPU / driver | NVIDIA GeForce RTX 5090 / 620.70.06 |
+| Desktop / app | Nobara, hidden KWin Wayland session; app uses Xwayland |
+| Actual geometry | 1920×1080 hidden desktop and fullscreen app at +0+0 |
+| Probe runtime | Nushell 0.116.1; explicit app PID 2734363 |
+| CPU, steady playback | **12.2% average**, 20 samples, 500 ms interval — PASS |
+| RSS, repeated seeks | **889.1 MiB baseline, 21.18 MiB peak growth**, 20 samples, 500 ms interval — PASS |
+
+Commands (paths relative to the probe checkout; the remote copy used identical
+`probes.nu`, `lib.nu`, and `verdict.nu`):
+
+```bash
+nu scripts/hw-probe/probes.nu cpu --pid 2734363 --samples 20 --interval 500ms
+nu scripts/hw-probe/probes.nu rss --pid 2734363 --samples 20 --interval 500ms
+```
+
+CPU was sampled after subtitle selection and startup settling, with no seeking.
+During RSS sampling, ten alternating Left/Right pairs were sent through the real
+app's keyboard interface, with 500 ms between keys. The app log records all
+20 seeks between 15:59:34 and 15:59:44 UTC, targeting roughly 65–81 seconds.
+Screenshots show visible SRT cues and advancing burned-in timecode
+(46.375 s before sampling; 81.083 s after the seek loop).
+Raw probe verdicts, sanitized app/renderer logs, screenshots, and commands
+are retained on the hardware baseline task.
+
+**Threshold decision:** retain 15.0% CPU and 50 MiB RSS growth. This run has
+2.8 percentage points of CPU headroom and 28.82 MiB of RSS-growth headroom.
+Neither limit failed; one short run is insufficient evidence to tighten either
+limit or justify a relaxed limit. The observed RSS rise is within the diagnostic
+budget, not proof that memory remains flat over a long session.
+
+**Scope:** this is a synthetic 4K source rendered into a 1920×1080 fullscreen
+window, not the original 1920×2112 debug workload or the owner's physical
+desktop. The hidden display exposes a maximum mode of 1920×1080 in its mode
+list; the taller geometry was not exercised. Content complexity, window size,
+software decode, GPU/driver, subtitle format, and child-process memory can
+change the result. Do not compare the historical 28.3% debug result as an
+equivalent workload or claim universal release acceptance from this baseline.
+Audio was disabled; audible output was not tested. The app, compositor and
+task files were removed after evidence capture.
 
 ### X11-only (run on an X11 session)
 
@@ -232,7 +278,8 @@ differently across the events/compositor sides and across build history.
 
 `prexu-vbb2` / `prexu-331f` track the future in-app driver, screen recording,
 and step-based verdict pipeline; that driver is not implemented. Resource
-ceilings still need release hardware calibration (see the CPU/RSS section above);
+ceilings have one measured NVIDIA workload and remain diagnostic defaults
+(see the CPU/RSS section above);
 build-profile hints and capture cold-start retry are implemented. The saved
 report is not full release acceptance. DOM/allocation timing does not establish when WebKit presents the
 correct pixels (`prexu-41cw` / `prexu-v6pr`).
