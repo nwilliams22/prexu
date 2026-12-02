@@ -22,13 +22,22 @@ successful render calls; this reproduced with Mesa llvmpipe and distro mpv 0.37.
 mpv uses `-Dgpl=false -Dlibmpv=true -Dcplayer=false`; FFmpeg uses
 `--enable-shared --disable-static --disable-gpl --disable-nonfree
 --disable-version3 --disable-autodetect`. OpenSSL, zlib and VAAPI are explicitly
-enabled. Native FFmpeg decoders remain available; GPL-only external codecs are
+enabled. NVIDIA codec headers 12.2.72.0 are SHA-256 pinned and installed into
+the same prefix; FFmpeg explicitly enables ffnvcodec/NVDEC, and mpv requires
+CUDA acceleration and GL interop at configure time. No NVIDIA driver or CUDA
+toolkit is bundled: the host supplies the runtime driver. The build checks
+that HEVC and AV1 NVDEC implementations are enabled.
+
+The Ubuntu dav1d development package enables FFmpeg libdav1d for AV1 software
+fallback; its package version and copyright record travel with the bundle.
+FFmpeg's native AV1 decoder alone does not provide software decoding.
+Native FFmpeg decoders remain available; GPL-only external codecs are
 not enabled. This is a render-API library build, not a standalone mpv player.
 All configure commands and pins are in `.github/workflows/release.yml`.
 
 These choices follow [mpv's LGPL build instructions](https://github.com/mpv-player/mpv/blob/v0.39.0/Copyright)
 and [FFmpeg's shared-library build guidance](https://ffmpeg.org/legal.html).
-The AppImage carries the exact source archives, the applied patch, license texts and configuration
+The AppImage carries the exact mpv, FFmpeg and NVIDIA-header source archives, the applied patch, license texts and configuration
 logs under `usr/share/doc/prexu/media`. Candidate artifacts include the same
 records separately. FFmpeg library license strings and the bundled mpv client
 API are checked after extraction. The rpm links the distro's `libmpv.so.2` at

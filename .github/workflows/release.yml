@@ -86,7 +86,7 @@ jobs:
             libssl-dev \
             rpm xvfb xauth mesa-utils dbus \
             meson ninja-build nasm pkg-config \
-            libass-dev libplacebo-dev libpulse-dev libasound2-dev \
+            libass-dev libplacebo-dev libpulse-dev libasound2-dev libdav1d-dev \
             libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libva-dev \
             zlib1g-dev
           # Never install distro libmpv here: API 1.x cannot initialize, and
@@ -103,6 +103,10 @@ jobs:
           curl --fail --location --retry 3 https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.39.0 -o mpv.tar.gz
           echo 'de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f  ffmpeg.tar.xz' | sha256sum -c -
           echo '2ca92437affb62c2b559b4419ea4785c70d023590500e8a52e95ea3ab4554683  mpv.tar.gz' | sha256sum -c -
+          curl --fail --location --retry 3 https://codeload.github.com/FFmpeg/nv-codec-headers/tar.gz/refs/tags/n12.2.72.0 -o nv-codec-headers.tar.gz
+          echo 'dbeaec433d93b850714760282f1d0992b1254fc3b5a6cb7d76fc1340a1e47563  nv-codec-headers.tar.gz' | sha256sum -c -
+          tar -xf nv-codec-headers.tar.gz
+          make -C nv-codec-headers-n12.2.72.0 PREFIX="$MEDIA_PREFIX" install
           tar -xf ffmpeg.tar.xz
           tar -xf mpv.tar.gz
           export PKG_CONFIG_PATH="$MEDIA_PREFIX/lib/pkgconfig"
@@ -111,7 +115,12 @@ jobs:
           ./configure --prefix="$MEDIA_PREFIX" --libdir="$MEDIA_PREFIX/lib" \
             --enable-shared --disable-static --disable-gpl --disable-nonfree \
             --disable-version3 --disable-autodetect --disable-programs --disable-doc \
-            --enable-openssl --enable-zlib --enable-vaapi
+            --enable-openssl --enable-zlib --enable-vaapi \
+            --enable-ffnvcodec --enable-nvdec --enable-libdav1d
+          # Fail closed: headers alone do not prove the decoders were built.
+          grep -Fx "#define CONFIG_HEVC_NVDEC_HWACCEL 1" config_components.h
+          grep -Fx "#define CONFIG_AV1_NVDEC_HWACCEL 1" config_components.h
+          grep -Fx "#define CONFIG_LIBDAV1D_DECODER 1" config_components.h
           make -j"$(nproc)"
           make install
           cd ../mpv-0.39.0
@@ -120,6 +129,7 @@ jobs:
           meson setup build --prefix="$MEDIA_PREFIX" --libdir=lib \
             --buildtype=release --wrap-mode=nofallback \
             -Dgpl=false -Dlibmpv=true -Dcplayer=false \
+            -Dcuda-hwaccel=enabled -Dcuda-interop=enabled \
             -Dlibarchive=disabled -Dlibbluray=disabled -Ddvdnav=disabled \
             -Dcdda=disabled -Djavascript=disabled -Dlua=disabled
           meson compile -C build
@@ -129,10 +139,12 @@ jobs:
           # Keep exact source, configure output and license texts in the bundle.
           # The rpm uses distro libraries at runtime; it does not carry this set.
           mkdir -p "$GITHUB_WORKSPACE/src-tauri/media-provenance"
-          cp -f ../ffmpeg.tar.xz ../mpv.tar.gz "$GITHUB_WORKSPACE/src-tauri/media-provenance/"
+          cp -f ../ffmpeg.tar.xz ../mpv.tar.gz ../nv-codec-headers.tar.gz "$GITHUB_WORKSPACE/src-tauri/media-provenance/"
           cp -f "$GITHUB_WORKSPACE/scripts/patches/mpv-scaler-lut-padding.patch" "$GITHUB_WORKSPACE/src-tauri/media-provenance/"
           cp -f ../ffmpeg-7.1.5/ffbuild/config.log "$GITHUB_WORKSPACE/src-tauri/media-provenance/ffmpeg-config.log"
           cp -f build/meson-logs/meson-log.txt "$GITHUB_WORKSPACE/src-tauri/media-provenance/mpv-meson-log.txt"
+          cp -f /usr/share/doc/libdav1d-dev/copyright "$GITHUB_WORKSPACE/src-tauri/media-provenance/dav1d-copyright"
+          dpkg-query -W libdav1d-dev > "$GITHUB_WORKSPACE/src-tauri/media-provenance/dav1d-package.txt"
           cp -f LICENSE.LGPL "$GITHUB_WORKSPACE/src-tauri/media-provenance/mpv-LICENSE.LGPL"
           cp -f ../ffmpeg-7.1.5/COPYING.LGPLv2.1 "$GITHUB_WORKSPACE/src-tauri/media-provenance/ffmpeg-COPYING.LGPLv2.1"
           cp -f "$GITHUB_WORKSPACE/docs/linux-bundles.md" "$GITHUB_WORKSPACE/src-tauri/media-provenance/BUILD.md"
