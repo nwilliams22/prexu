@@ -715,20 +715,17 @@ impl VideoRenderThread {
     /// Spawn the render thread. `mpv` is cloned so the thread keeps mpv alive
     /// for as long as its `RenderContext` exists; teardown stops+joins this
     /// thread before the final `Arc<Mpv>` drops.
-    pub fn start(mpv: Arc<Mpv>, surfaces: VideoSurfaces, app: AppHandle) -> Self {
+    pub fn start(mpv: Arc<Mpv>, surfaces: VideoSurfaces, app: AppHandle) -> Result<Self, String> {
         let signal = Arc::new(RenderSignal::new());
         let signal_for_thread = Arc::clone(&signal);
-        let handle = std::thread::Builder::new()
-            .name("prexu-video-render".to_string())
-            .spawn(move || {
-                if let Err(e) = render_loop(mpv, surfaces, signal_for_thread, app) {
-                    log::error!("[player:video] render thread error: {e}");
-                }
-                log::info!("[player:video] render thread exited");
-            })
-            .map_err(|e| log::error!("[player:video] spawn render thread failed: {e}"))
-            .ok();
-        Self { signal, handle }
+        let handle = super::render_startup::spawn_ready("prexu-video-render", move |ready| {
+            if let Err(e) = render_loop(mpv, surfaces, signal_for_thread, app, &ready) {
+                let _ = ready.send(Err(e.clone()));
+                log::error!("[player:video] render thread error: {e}");
+            }
+            log::info!("[player:video] render thread exited");
+        })?;
+        Ok(Self { signal, handle: Some(handle) })
     }
 
     /// Ask the render thread to rebuild its surfaces at the new client size.
@@ -769,6 +766,7 @@ fn render_loop(
     surfaces: VideoSurfaces,
     signal: Arc<RenderSignal>,
     app: AppHandle,
+    ready: &std::sync::mpsc::Sender<Result<(), String>>,
 ) -> Result<(), String> {
     let VideoSurfaces { device, swapchain, mut shared_tex, share_handle, width, height } = surfaces;
     let mut cur_w = width;
@@ -822,6 +820,9 @@ fn render_loop(
         let sig = Arc::clone(&signal);
         render.set_update_callback(move || sig.wake());
     }
+    // loadfile must not reach vo=libmpv until its render context exists.
+    // App warmup hides this race on first play; Stop/replay creates a cold one.
+    ready.send(Ok(())).map_err(|_| "render startup caller disconnected")?;
     log::info!("[player:video] render thread up ({width}x{height}, fbo={fbo})");
 
     // prexu-3fxj: after the first frame is presented, post a one-shot DComp commit

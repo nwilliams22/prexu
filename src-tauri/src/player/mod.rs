@@ -32,6 +32,8 @@ pub mod angle_loader;
 
 #[cfg(target_os = "windows")]
 pub mod video_render;
+#[cfg(any(target_os = "windows", test))]
+mod render_startup;
 
 // Linux render-API compositor: reparents wry's webview under a GtkOverlay with
 // an mpv-render GtkGLArea beneath, and owns the render context + frame loop.
@@ -616,17 +618,9 @@ impl PlayerState {
         #[cfg(target_os = "macos")]
         macos_compositor::attach_mpv(app, Arc::clone(&mpv))?;
 
-        let event_pump_stop = Arc::new(AtomicBool::new(false));
-        let event_pump = events::spawn_event_pump(
-            Arc::clone(&mpv),
-            app.clone(),
-            Arc::clone(&event_pump_stop),
-        )?;
-
         // Claim the GPU surfaces published by `composition_host::install` and
-        // spawn the mpv render thread. If the surfaces are missing (install
-        // failed/didn't run) we log and continue with no video output rather
-        // than failing init.
+        // wait for its render context before publishing Inner or loading media.
+        // Fail initialization if composition hosting has no output target.
         #[cfg(target_os = "windows")]
         let video_render = match video_render::claim_surfaces() {
             Some(surfaces) => {
@@ -638,16 +632,19 @@ impl PlayerState {
                 if let Ok(mut g) = self.geom.lock() {
                     g.last_geometry = None;
                 }
-                Some(video_render::VideoRenderThread::start(Arc::clone(&mpv), surfaces, app.clone()))
+                Some(video_render::VideoRenderThread::start(Arc::clone(&mpv), surfaces, app.clone())?)
             }
-            None => {
-                log::error!(
-                    "[player] no GPU surfaces published; video will not render \
-                     (composition_host::install did not run?)"
-                );
-                None
-            }
+            None => return Err("No GPU surfaces published for native playback".into()),
         };
+
+        // Do not start an event pump until renderer startup succeeds: an early
+        // failure must not leave a pump retaining an otherwise unused mpv handle.
+        let event_pump_stop = Arc::new(AtomicBool::new(false));
+        let event_pump = events::spawn_event_pump(
+            Arc::clone(&mpv),
+            app.clone(),
+            Arc::clone(&event_pump_stop),
+        )?;
 
         // Linux (prexu-axj4.3): hand the live mpv handle to the compositor so it
         // creates the mpv render context on the GTK main thread and binds it to
