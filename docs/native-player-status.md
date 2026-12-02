@@ -44,6 +44,11 @@ archived for historical context; its resume instructions are obsolete.
 
 ## Validation and remaining acceptance
 
+The [Linux hardware-decode matrix](linux-hardware-decode.md) records the
+2026-12-02 AppImage candidate measurement: RTX 5090 NVDEC passes for HEVC
+Main 10 and AV1, with both software fallbacks verified under llvmpipe.
+Intel/AMD VAAPI and audio output remain untested; see the matrix limits.
+
 The automation epic `prexu-pd1x` is closed. See
 [validation coverage](test-automation-plan.md) and the
 [hardware runbook](hw-probe-runbook.md). A green unit suite does not establish
