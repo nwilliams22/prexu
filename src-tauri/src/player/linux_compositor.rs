@@ -65,6 +65,10 @@ use crate::player::PlayerState;
 /// framebuffer. NOT `0x8CA9` (`GL_DRAW_FRAMEBUFFER`, a bind target), which
 /// `glGetIntegerv` rejects with `GL_INVALID_ENUM`, leaving fbo=0 → mpv renders
 /// into a framebuffer GtkGLArea discards → black video. (spike gotcha #1)
+/// `--bg-primary` of the default dark theme (`src/styles.css`, #1a1a2e) as
+/// cairo RGB. Painted under the webview while browsing (prexu-41cw).
+const BROWSING_BACKDROP_RGB: (f64, f64, f64) = (26.0 / 255.0, 26.0 / 255.0, 46.0 / 255.0);
+
 const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
 const GL_FRAMEBUFFER: u32 = 0x8D40;
 const GL_COLOR_BUFFER_BIT: u32 = 0x0000_4000;
@@ -563,6 +567,29 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
     // webview (a GLArea requests ~0px), so this cannot re-trigger the
     // prexu-jlqt boot-shrink class.
     gl_area.hide();
+
+    // prexu-41cw / prexu-v6pr: browsing backdrop. While browsing the GLArea is
+    // hidden, so nothing opaque sits under the transparent webview. During an
+    // interactive resize the overlay is allocated the new size at once, but
+    // WebKit keeps presenting its old-size buffer until the page re-lays out
+    // and commits (measured 0.6–2 s at 4K), leaving the exposed strip as the
+    // window's cleared (black) pixels. Paint the app's default background
+    // there instead. Runs before the overlay's class handler draws its
+    // children, and is skipped while the GLArea is visible so playback keeps
+    // its black letterbox.
+    {
+        let gl_area = gl_area.clone();
+        overlay.connect_draw(move |_, cr| {
+            if !gl_area.is_visible() {
+                let (r, g, b) = BROWSING_BACKDROP_RGB;
+                cr.set_source_rgb(r, g, b);
+                if let Err(e) = cr.paint() {
+                    log::debug!("[player:linux] browsing backdrop paint failed: {e:?}");
+                }
+            }
+            glib::Propagation::Proceed
+        });
+    }
 
     // Fix B (belt-and-braces on top of the creation-time transparency): clear
     // the webview GdkWindow's opaque region so GDK/the compositor never treat
