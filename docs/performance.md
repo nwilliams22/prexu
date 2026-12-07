@@ -1,0 +1,284 @@
+# Static footprint (BAD-642, bead `prexu-wl3b.3`)
+
+Audited 2026-12-07 from `main` @ `22f73c2` (CI run
+[47759153950](https://github.com/nwilliams22/prexu/actions/runs/47759153950), Linux
+bundle artifact `linux-bundles-22f73c2751e29b98cd6dabeb75c81cdfd92a6958`). Build host:
+bd-server, node v26.3.1, cargo 1.94.1. All sizes in bytes unless noted. No application
+code was changed; this is measurement.
+
+## 1. JS/CSS bundle
+
+`npm run build` on the audited commit: 52 files in `dist/assets`,
+1,828,677 B raw (1.74 MiB), 579,089 B gzip (0.55 MiB).
+
+| chunk | raw B | gzip B | share (raw) |
+| --- | ---: | ---: | ---: |
+| `hls-D02re3bK.js` (hls.js, dynamic `import` from `useHlsLoader.ts:43`) | 521,929 | 160,901 | 29% |
+| `index-DeRUMDlf.js` (entry: App shell, routes, shared context/hooks) | 505,188 | 154,916 | 28% |
+| `Player-DBOCGMg_.js` (lazy chunk, loaded via `lazy(() => import("../pages/Player"))` in `src/components/PlayerOverlay.tsx:38`) | 175,581 | 51,115 | 10% |
+| `vendor-react-BD-vx4DW.js` (react + router + query) | 106,631 | 35,982 | 6% |
+| `ItemDetail-BpMByxWx.js` | 60,483 | 17,278 | 3% |
+| `Settings-CvPx_IBV.js` | 55,677 | 17,834 | 3% |
+| `LibraryView-CegsrbKP.js` | 42,721 | 14,283 | 2% |
+| `usePlayAction--6fkQ4pG.js` (shared hook chunk) | 34,001 | 10,300 | 2% |
+| `Dashboard-CTFPBdG6.js` | 32,529 | 10,738 | 2% |
+| `Requests-BO16bDEs.js` | 30,784 | 9,816 | 2% |
+| 42 remaining files (incl. 4 CSS) | 403,690 | 71,190 | 22% |
+
+**Verified chunk placement** (each string literal mapped to the chunk that defines
+it, at the audited commit):
+
+| module | chunk |
+| --- | --- |
+| `src/App.tsx`, `src/components/PlayerOverlay.tsx` | `index` |
+|     `src/hooks/player/useNativePlayer.ts` (47,491 B source), `src/hooks/usePlayer.ts` (30,365 B), `src/pages/Player.tsx` (44,819 B), `src/components/player/ControlsBottomBar.tsx`, `src/services/plex-playback.ts`, `src/services/tauri-loader.ts` (via `useHlsLoader`) | `Player-DBOCGMg_.js` |
+| `src/services/api-cache.ts`, `src/utils/dashboardPrefetch.ts`, `src/services/plex-api.ts`, `src/hooks/usePreferences.ts`, `src/services/logger.ts`, `src/contexts/PlayerContext.tsx` | `index` |
+| `src/hooks/usePlayAction.tsx` (9,172 B source) | own chunk `usePlayAction--6fkQ4pG.js` (34,001 B compiled; Vite auto-split; imported by LibraryView, Dashboard, CollectionDetail, PlaylistDetail, WatchHistory) |
+| `hls.js` | own chunk `hls-D02re3bK.js`, only loaded by `await import("hls.js")` at `src/hooks/player/useHlsLoader.ts:43` |
+| react/react-dom, react-router-dom, @tanstack/react-query | `vendor-react-BD-vx4DW.js` |
+
+Consequently the critical path (`index` 505 KB + `vendor-react` 107 KB) does **not**
+contain the player engine, and hls.js only loads when the HTML5 branch is actually
+used. `usePlayAction.tsx` is already isolated in its own chunk because it is shared
+between the lazy page chunks and the entry.
+
+**Code-split candidates (ordered by saving):**
+
+1. **Split the `Player-DBOCGMg_.js` subgraph into two chunks** —
+    `src/pages/Player.tsx` (44,819 B source) currently ships both the native-mpv engine
+    path and the HTML5 fallback path (`useNativePlayer.ts` 47,491 B source,
+    `usePlayer.ts` 30,365 B source) in one lazy chunk (175,581 B compiled). The HTML5
+   branch is a runtime fallback and never runs on native-capable sessions; putting
+   `useHlsLoader`-dependent code behind a second dynamic import would save
+   ~40–60 KB raw out of the lazy `Player` chunk.
+ 2. **Largest modules in the critical `index` chunk** (verified placement in the
+    table above; largest raw source size first): `src/services/plex-api.ts` (28.5 KB),
+    `src/hooks/useDownloads.ts` (20.6 KB), `src/contexts/PlayerContext.tsx` (18.7 KB),
+    `src/services/api-cache.ts` (7.2 KB), `src/hooks/usePreferences.ts` (1.5 KB).
+    `src/hooks/usePlayAction.tsx` (9,172 B source) is already auto-split into its own chunk
+    and `src/pages/Settings.tsx` into the `Settings` page chunk. A `manualChunks`
+    split of `plex-api.ts` (+ its `api-cache.ts` helper) into a `vendor-plex` chunk
+    would not change first-paint weight but would isolate the largest single API
+    surface from entry churn (cache-stability gain on every plex-api edit).
+ 3. **`zod`** appears in the entry graph (used by `src/types/preferences.ts` and the
+    settings schema). A `manualChunks: { "vendor-zod": ["zod"] }` split would not
+    change the critical-path size but would isolate it from future entry churn.
+ 4. **Not candidates (already optimal):** `hls.js` (521,929 B) loads only via
+    `await import("hls.js")` at `src/hooks/player/useHlsLoader.ts:43` on the HTML5
+    path; the 4 Tauri plugins all use dynamic `import` and land in
+    `vendor-tauri-Dly70u2_.js` (17,484 B);     `usePlayAction.tsx` is already auto-split
+    into its own 34,001 B chunk; react/react-router/react-query are already in
+    `vendor-react-BD-vx4DW.js` (106,631 B).
+
+## 2. Linux installers (CI artifact, commit 22f73c2)
+
+| artifact | size B |
+| --- | ---: |
+| `Prexu_0.9.0_amd64.AppImage` | 118,262,264 |
+| `Prexu_0.9.0_amd64.deb` | 10,430,834 |
+| `Prexu-0.9.0-1.x86_64.rpm` | 10,431,592 |
+| artifact total (incl. `evidence/` + docs) | 153,136,512 |
+
+Windows (NSIS/MSI) and macOS artifacts are not built by the CI run for this commit
+(`release.yml` currently uploads `linux-bundles-*` only); the Windows candidate comes
+from the separate `windows-candidate.yml` workflow — see `docs/windows-candidate.md`.
+
+### AppImage largest contents (uncompressed: 339,811,517 B = 323.6 MiB)
+
+| path | bytes | % of AppImage |
+| --- | ---: | ---: |
+| `usr/lib/libwebkit2gtk-4.1.so.0` | 95,183,864 | 28.0% |
+| `usr/lib/libjavascriptcoregtk-4.1.so.0` | 32,503,928 | 9.6% |
+| `usr/lib/libicudata.so.74` | 30,798,984 | 9.1% |
+| `usr/bin/prexu` | 30,500,752 | 9.0% |
+| `usr/share/doc/prexu/media/ffmpeg.tar.xz` | 11,050,340 | 3.3% |
+| `usr/lib/libavcodec.so.61` | 15,335,008 | 4.5% |
+| `usr/lib/libplacebo.so.338` | 8,849,520 | 2.6% |
+| `usr/lib/libgtk-3.so.0` | 8,349,408 | 2.5% |
+| `usr/lib/librsvg-2.so.2.50.0` (+ `.so.2`, `.so` symlinks) | 6,714,296 × 3 | 6.0% |
+| `usr/lib/libcrypto.so.3` | 5,426,480 | 1.6% |
+| `usr/lib/libmpv.so.2` | 2,272,869 | 0.7% |
+| `usr/share/doc/prexu/media/mpv.tar.gz` | 3,494,313 | 1.0% |
+| `usr/share/doc/prexu/media/*` total | 15,292,177 | 4.5% |
+| `usr/lib` total | 293,442,812 | 86.4% |
+| `usr/share` total | 15,769,081 | 4.6% |
+| `.` (squashfs) | 339,754,771 | 100% |
+
+Bundled libraries (per `BUILD.txt`): LGPL-mode libmpv2 (mpv 2.50 / FFmpeg 7.1.5),
+GTK3, WebKitGTK 4.1, ICU 74, dav1d/libaom/libdav1d decoder stack, glibc-compatible
+libstdc++, libvulkan/va. No proprietary codecs.
+
+**Debug symbols**: the shipped binary is **not stripped**. Measured with
+`strip --strip-all` on a copy: 30,500,752 B → 22,589,896 B, a **saving of
+7,910,856 B (7.54 MiB, 26%)** of symbol/dynamic-table overhead. Bundled shared
+libraries (.so) *are* already stripped (`mpv`, `webkit2gtk`, `avcodec` all report
+`stripped`). See §4 for the release-profile gap.
+
+**Dead weight in the AppImage**: `usr/share/doc/prexu/media/` (15,292,177 B
+uncompressed ≈ 15 MB) holds mpv + ffmpeg source tarballs, meson/config logs, and
+LICENSE files. It is not runtime data. The `.deb` (verified: no `usr/share/doc` in its
+file list) does **not** ship this tree, so the saving is AppImage-only — roughly
+13–15 MB of the 118 MB AppImage, the largest single AppImage saving outside the
+95 MB WebKitGTK stack. It is kept in the AppImage for LGPL compliance documentation;
+a license-only README can replace the source tarballs if a smaller AppImage is wanted.
+
+### `.deb` content (10,430,834 B, 17 files)
+
+The `.deb` ships `usr/bin/prexu` (30,478,584 B, same unstripped binary) plus the
+desktop-entry and 6 icon PNGs — 17 file-entries, 10,430,834 B compressed.
+`libmpv`, `libavcodec`, and WebKit are *not* bundled — the deb's `Depends`
+(`libmpv2, libssl3t64, libwebkit2gtk-4.1-0, libgtk-3-0`) resolve to distro
+packages. The AppImage ships the full media stack bundled (339,811,517 B
+uncompressed, dominated by the 95 MB WebKitGTK library), which is why it is
+11× the .deb.
+
+## 3. Dependencies
+
+### npm (`npx depcheck`, commit 22f73c2)
+
+| finding | package | note |
+| --- | --- | --- |
+| unused devDependency | `babel-plugin-react-compiler` | not imported anywhere in `src/`; still on the `@vitejs/plugin-react` babel pipeline config, so it *is* active at build time — depcheck's static-analysis verdict is a false positive. **Leave as-is.** |
+| missing dependency | `playwright` (via `@playwright/test`) | imported by `scripts/real-journeys/relay.mjs`; covered by the `@playwright/test` peer-dep already in devDependencies. False positive. **Leave as-is.** |
+
+Total genuine unused: **0**. 15 production packages, 10 dev packages, 192 node_modules
+tree. No orphan transitive packages at the top level.
+
+### `src-tauri` (21 direct crates at commit 22f73c2)
+
+All 10 `tauri-plugin-*` plugins listed in `Cargo.toml` are referenced from
+`src-tauri/src/` (each appears in at least one source file). `base64 = "0.22"` is
+declared as a dependency but **no source file in `src-tauri/src/` imports it** —
+flag for removal after re-checking the Windows-only `libmpv2`/`libmpv2-sys` paths
+(they resolve base64 internally through their own dep, not this crate).
+
+### `relay-server` (20 direct crates at commit 22f73c2)
+
+| finding | crate | note |
+| --- | --- | --- |
+| unused dependency | `uuid = { version = "1", features = ["v4"] }` | not imported anywhere in `relay-server/src/` or `relay-server/tests/` at the audited commit (grep for `uuid`: 0 hits). **Candidate for removal** — no saving in a shipped binary (relay isn't shipped as a user artifact), it only reduces build deps and supply-chain surface. |
+| used, keep | `urlencoding = "2"` | used 3× in `relay-server/src/tmdb_proxy.rs` (lines 109, 127, 145). Not a candidate. |
+
+Relay builds in CI (`cargo clippy --all-targets -- -D warnings` + `cargo test`) but is
+not shipped as a user artifact.
+
+## 4. Release profile
+
+**Neither Cargo manifest declares a `[profile.release]` section.** `grep -n profile
+src-tauri/Cargo.toml relay-server/Cargo.toml` returns no match; `cargo build --release`
+falls back to the Cargo defaults:
+
+| setting | default | in-repo value today | effect when missing |
+| --- | --- | --- | --- |
+| `opt-level` | `3` | 3 (default) | n/a |
+| `lto` | `false` | **false** | no cross-crate inlining / DCE; binary is 10–30% larger and 5–20% slower for the Tauri + wry + tokio graph |
+| `codegen-units` | `16` | 16 | more, smaller .o outputs; each module inlined independently — larger final binary |
+| `strip` | `false` | **false** | **7.91 MB (measured: `strip --strip-all` on the shipped 30.5 MB binary §2)** |
+| `panic` | `unwind` | unwind | `panic="abort"` removes unwind tables (~5–10% for tokio-heavy crates); Tauri panics are fatal either way |
+| `overflow-checks` | `false` (release) | off (default) | n/a |
+| `debug` | `false` | `false` for release | CI builds the installer with `cargo build --release` (via `tauri build`), so `cfg(debug_assertions)` dev-only branches are NOT in the shipped binary — confirmed by the app-data dir's `logs/` holding only Info-level output |
+
+**The shipped `usr/bin/prexu` is 30.5 MB and unstripped.** `strip --strip-all` of a
+copy removes 7,910,856 B (7.54 MiB, 26%) — symbol tables plus the non-dynamic
+strtab (measured §2).
+
+**Concrete size-effect estimates of adding `[profile.release]` to `src-tauri/Cargo.toml`:**
+
+| added setting | saving on the 30.5 MB binary | notes |
+| --- | ---: | --- |
+| `strip = "symbols"` | **7.91 MB (measured)** | smallest change, biggest single saving, zero behavioral change |
+| `lto = "thin"` | est. ~1–3 MB | `lto = "fat"` gives slightly more at 2–5× longer link time |
+| `codegen-units = 1` | est. ~0.5–1 MB | only worth enabling together with LTO |
+| `panic = "abort"` | est. ~1–2 MB (unwind tables removed) | review Tauri's panic-handler path first |
+| `opt-level = "z"` | est. ~0.5–1.5 MB, slower runtime | use only if AppImage size matters more than speed |
+
+A strip-only change would take the 30.5 MB binary to **22.6 MB** and the AppImage
+from 118 MB to ~110 MB. Strip + LTO-thin + codegen-units=1 together would
+plausibly reach ~18–20 MB.
+
+## 5. Storage growth (real `com.prexu.client` app-data dir on Linux)
+
+App-data root per this install: `~/.local/share/com.prexu.client/`.
+
+| path | size | cap / rotation | bounded? |
+| --- | ---: | --- | --- |
+| `logs/` (tauri-plugin-log) | 20,480 B (1 log + .prev) | `max_file_size(20,000,000)` + `RotationStrategy::KeepOne` (`src-tauri/src/lib.rs:704-716`) | **Yes** — hard 20 MB cap, 1-file rotation |
+| `localstorage/*.localstorage` (Webkit2gtk SQLite KV) | 65,536 B on this install | WebKit SQLite table `kv`; app writes ~20 keys below | **No — key set grows per server / per library section** |
+| `WebKitCache/Version 17/` (blob + record cache) | **15,728,640 B (15 MB)** on this install | WebKit's own cache policy (LRU by HTTP-cache headers, no in-repo cap) | **No — HTTP response body cache; unbounded in practice without `max-file-size`** |
+| `CacheStorage/salt` | 8 B | — | n/a (placeholder) |
+| `storage/salt` (plugin-store salt) | 8 B | — | n/a |
+| `secure-store.json` (plugin-store — auth tokens) | 2 B on this install | plugin-store, no size cap | **No — but keys are stable, bounded by login count** |
+| `download-artwork.json` (plugin-store) | not present on this install | per-entry cap 256 KB (`MAX_BYTES`, `src/services/download-artwork.ts:32`); no cap on entry *count* | **No — one entry per (server, ratingKey) pair; grows with the Downloads list** |
+| `hsts-storage.sqlite` | 12,288 B | WebKit-managed | bounded |
+| `mediakeys/v1/` | ~4 KB | CDM-managed | bounded |
+
+### localStorage keys written by this app (per `src/services/storage/backends.ts`)
+
+`STORAGE_KEYS` (non-secure, `localStore`):
+
+| key | purpose | bounded? |
+| --- | --- | --- |
+| `server_data` | remembered Plex server | yes (1 entry) |
+| `client_identifier` | per-user UUID | yes |
+| `prexu_relay_url` | relay URL override | yes |
+| `prexu_preferences` | per-user prefs | yes (stable shape) |
+| **`prexu_preferences_${userId}`** | per-user prefs (one key per user id) | **grows with the count of logged-in user ids** |
+| `prexu_content_requests` | recent request list | **unbounded — append-only list** |
+| `prexu_requests_last_read` | last read timestamp | yes |
+| `prexu_dismissed_recommendations` | dismissed recs | **unbounded — append-only set** |
+| `prexu_recent_searches` | search history | **unbounded — list, no max size** |
+| `prexu_section_last_seen` | last-seen per section id | **unbounded — 1 entry per section id** |
+| `prexu_app_last_launch` | last launch ts | yes |
+| `prexu_parental` | parental controls | yes |
+| **`prexu_downloads`** | **full DownloadItem[] list (artwork excluded)** | **unbounded — one entry per file downloaded, per server** |
+| `prexu_pending_watch_sync` | outstanding watch-state syncs | **unbounded — grows if syncs fail and are not ack'd** |
+| `prexu_invite_notification_volume` | volume | yes |
+| `prexu_invite_notification_sound` | sound setting | yes |
+| **`prexu_library_filters:${sectionId}`** | **playback position / filter state per section** | **unbounded — one entry per library section ever opened** |
+| `prexu_secure_migration_done` | one-shot flag | yes |
+| `prexu.lastNonPlayerRoute` | last non-player route | yes |
+
+`STORAGE_KEYS.AUTH`, `ADMIN_AUTH`, `ACTIVE_USER` are **secure** (in `secure-store.json`)
+per the `SECURE_KEYS` set in the same file.
+
+`prexu_cache:${key}` (from `src/services/api-cache.ts:15` and
+`src/utils/dashboardPrefetch.ts`):
+- **per-server × per-section TTL cache** — `prexu_cache:dashboard:${uri}:${section}`
+  (movies / shows / deck)
+- `prexu_cache:library-sections:${uri}` (30 min TTL)
+- `prexu_cache:item-detail:${uri}:${ratingKey}` (60 min TTL — unbounded across items)
+- `prexu_cache:previews:${uri}:${ratingKey}` (60 min TTL — unbounded)
+
+`prexu_scroll_<route>` (from `src/hooks/useScrollRestoration.ts:4`): one entry per
+distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
+`/library/:id/:section` style paths).
+
+`prexu.volume` / `prexu_volume` (from `src/services/plex-playback.ts:375`): yes, bounded.
+
+`mini-player.rect` (from `src/utils/mini-rect.ts:195`): yes, bounded.
+
+### Unbounded / semi-unbounded stores (concrete list for bead filing)
+
+1. **`WebKitCache/Version 17/`** — **15 MB on this install** (one 13 MB record set
+   `35B92BE3.../Resource/*` holding 984 KB blobs × N + 1.6 MB blob store). HTTP response
+   body cache. **Unbounded** — WebKit has no hard cap in-app.
+2. **`prexu_downloads`** — the full `DownloadItem[]` array with all fields except
+   `artworkDataUrl`. **Unbounded** — one row per download per server.
+3. **`prexu_cache:item-detail:*`** and **`prexu_cache:previews:*`** — 60-min TTL
+   localStorage entries. **Unbounded in key count** — a 1000-item browse creates 1000
+   entries that expire in 1 h but are *not* proactively deleted on expiry (only on
+    read). `cacheSet` (`src/services/api-cache.ts:95`) writes to localStorage
+    but `cacheInvalidate` is the only delete path.
+4. **`prexu_recent_searches`** — unbounded append-only list.
+5. **`prexu_dismissed_recommendations`** — unbounded append-only set.
+6. **`prexu_library_filters:${sectionId}`** — 1 entry per section id ever opened.
+7. **`prexu_preferences_${userId}`** — 1 entry per user id ever used.
+8. **`prexu_scroll_<route>`** — 1 entry per distinct route.
+9. **`prexu_content_requests`** — unbounded append-only list.
+10. **`prexu_pending_watch_sync`** — unbounded if ack/sync fails silently.
+11. **`download-artwork.json`** (plugin-store) — one base64 data-URL entry per
+    (server, ratingKey). **Unbounded in entry count** — each entry is capped at
+    256 KB by `MAX_BYTES` (`src/services/download-artwork.ts:32`), but nothing
+    evicts stale entries as the Downloads list grows.
+
+Bounded: logs (20 MB cap), `secure-store.json` (bounded by login count), HSTS, mediakeys.
