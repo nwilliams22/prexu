@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Linux
+
+- A hung web view now recovers by itself. WebKitGTK 2.54 can deadlock its web
+  process (seen while scrolling or opening a large library), which used to
+  leave a window that never responded again. Prexu now checks the page every
+  2 s. If the page gives no answer for 10 s, Prexu restarts the web process and
+  reloads to Home, not to the page that froze. Set
+  `PREXU_NO_WEBVIEW_WATCHDOG=1` to turn this off.
+
 ## [0.9.0] - 2026-12-01
 
 ### macOS — first Apple Silicon distribution
