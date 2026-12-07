@@ -146,6 +146,8 @@ class wsService {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private maxReconnectDelay = 30000;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 3;
   private shouldReconnect = false;
   private authenticated = false;
   private pingInterval: ReturnType<typeof setInterval> | null = null;
@@ -173,7 +175,16 @@ class wsService {
     if (sameUrl && this.ws &&
       (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
     this.authenticated = false;
+    this.reconnectAttempts = 0;
+    this.reconnectDelay = 1000;
     this.createConnection();
+  }
+
+  /** A user-requested retry starts a fresh, bounded reconnect cycle. */
+  retryConnection(): void {
+    if (!this.authPayload) return;
+    const { plexToken, plexUsername, plexThumb } = this.authPayload;
+    this.connect(this.url, plexToken, plexUsername, plexThumb);
   }
 
   /** Disconnect from the relay server. Stops auto-reconnect. */
@@ -263,6 +274,7 @@ class wsService {
       this.ws = new WebSocket(this.url);
     } catch {
       logger.error("watch:sync", "Failed to create WebSocket");
+      this.emit("disconnected", null);
       this.scheduleReconnect();
       return;
     }
@@ -330,7 +342,10 @@ class wsService {
       logger.warn("watch:sync", "Message missing type");
       return;
     }
-    if (type === "auth_ok") this.authenticated = true;
+    if (type === "auth_ok") {
+      this.authenticated = true;
+      this.reconnectAttempts = 0;
+    }
     if (type === "auth_error") this.authenticated = false;
     const event = WIRE_TO_EVENT[type];
     if (event) this.emit(event, data);
@@ -351,7 +366,13 @@ class wsService {
   }
 
   private scheduleReconnect(): void {
-    if (this.reconnectTimer) return;
+    if (this.reconnectTimer || !this.shouldReconnect) return;
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.shouldReconnect = false;
+      logger.warn("watch:sync", "Relay reconnect limit reached; reconnect explicitly to retry");
+      return;
+    }
+    this.reconnectAttempts++;
 
     logger.info("watch:sync", `Reconnecting in ${this.reconnectDelay / 1000}s`);
     this.reconnectTimer = setTimeout(() => {

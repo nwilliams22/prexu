@@ -35,6 +35,24 @@ function SessionCreator({
   const modalRef = useRef<HTMLDivElement>(null);
   useFocusTrap(modalRef, true);
 
+  const [relayUnavailable, setRelayUnavailable] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const update = async () => {
+      if (watchSync.isConnected) { setRelayUnavailable(null); return; }
+      try {
+        const relay = new URL(await getRelayUrl(server?.uri));
+        if (active) setRelayUnavailable(`Relay not reachable at ${relay.origin}. Check the relay URL in Settings.`);
+      } catch {
+        if (active) setRelayUnavailable("Check the relay URL in Settings.");
+      }
+    };
+    void update();
+    const offConnected = watchSync.on("connected", () => { setRelayUnavailable(null); });
+    const offDisconnected = watchSync.on("disconnected", () => { void update(); });
+    return () => { active = false; offConnected(); offDisconnected(); };
+  }, [server?.uri]);
+
   // Fetch friends on mount
   useEffect(() => {
     if (!authToken) return;
@@ -92,8 +110,10 @@ function SessionCreator({
 
       // Ensure relay is connected
       if (!watchSync.isConnected) {
+        // Display only the endpoint origin: overrides may contain credentials.
+        const relay = new URL(await getRelayUrl(server?.uri));
         throw new Error(
-          "Not connected to relay server. Check your relay URL in settings."
+          `Relay not reachable at ${relay.origin}. Check the relay URL in Settings, then try again.`
         );
       }
 
@@ -271,6 +291,10 @@ function SessionCreator({
           })}
         </div>
 
+        {relayUnavailable && <div role="status">
+          <p style={styles.errorText}>{relayUnavailable}</p>
+          <button onClick={() => watchSync.retryConnection()}>Retry connection</button>
+        </div>}
         {/* Error */}
         {error && <p style={styles.errorText}>{error}</p>}
 

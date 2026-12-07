@@ -426,6 +426,20 @@ describe("WatchSyncService", () => {
       expect(mockWsInstance).not.toBe(firstInstance);
     });
 
+    it("bounds failed reconnects and lets an explicit connect retry", async () => {
+      watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
+      await vi.advanceTimersByTimeAsync(0);
+      const before = mockSockets.length;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        mockWsInstance!.simulateClose();
+        await vi.advanceTimersByTimeAsync(31000);
+      }
+      expect(mockSockets.length - before).toBe(3);
+      watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockSockets.length - before).toBe(4);
+    });
+
     it("does not reconnect after explicit disconnect", async () => {
       watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
       await vi.advanceTimersByTimeAsync(0);
