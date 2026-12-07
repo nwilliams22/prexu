@@ -21,9 +21,11 @@
     "targets": ["appimage", "deb", "rpm"],
     "linux": {
       "deb": {
+        "desktopTemplate": "linux/Prexu.desktop.hbs",
         "depends": ["libmpv2", "libssl3t64"]
       },
       "rpm": {
+        "desktopTemplate": "linux/Prexu.desktop.hbs",
         "depends": [
           "libmpv.so.2()(64bit)",
           "libssl.so.3()(64bit)",

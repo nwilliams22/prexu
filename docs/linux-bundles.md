@@ -7,6 +7,29 @@ AppImage does not make a newer glibc-linked executable portable to older glibc.
 The rpm declares the same baseline. A compatible distro must also supply the
 named WebKitGTK 4.1, GTK 3, OpenSSL 3 and libmpv API 2 runtime capabilities.
 
+## Desktop identity
+
+Linux startup sets GTK's program name to `Prexu` before GTK initializes. With
+Tauri's GTK application-ID registration disabled (the default), GTK uses this
+name for the Wayland `app_id` and X11 WM_CLASS instance; its default class is
+also `Prexu`. The deb and rpm desktop templates set `StartupWMClass=Prexu`.
+AppImage uses the deb desktop template while constructing its AppDir.
+
+The launcher remains `Prexu.desktop`, which is the filename Tauri derives from
+`productName`. This uses explicit window identity instead of renaming the
+launcher: package upgrades replace the existing file and do not introduce a
+second launcher. `Icon=prexu` deliberately names the existing installed hicolor
+icon, while the executable remains `prexu`. No icon artwork changes are needed.
+Keep these names synchronized when changing the product name or packaging.
+
+For a native Wayland check, capture `WAYLAND_DEBUG=client` and inspect
+`xdg_toplevel.set_app_id`. The AppImage GTK hook currently selects X11; testing
+its native Wayland path requires overriding `GDK_BACKEND=wayland` after sourcing
+the hook. Treat that as a diagnostic launch, separate from normal `AppRun`.
+On X11, inspect `WM_CLASS` with `xprop`; both values must be `Prexu` and resolve
+to the installed `Prexu.desktop` entry. Check the packaged entry and its icon,
+not just the source template or a development executable.
+
 ## Media provenance
 
 Do not substitute Ubuntu's `libmpv-dev` in this workflow. The old Ubuntu 22.04

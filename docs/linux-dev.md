@@ -121,7 +121,7 @@ Workaround — a KWin **window rule** pins it where you want:
 1. Right-click the Prexu titlebar → **More Actions → Configure Special
    Application Settings…** (or System Settings → Window Management → Window
    Rules → New).
-2. **Window matching:** Window class (application) → **Exact Match** → `prexu`.
+2. **Window matching:** Window class (application) → **Exact Match** → `Prexu` (older builds used `prexu`).
 3. **Size & Position → Add property → Position** → set mode **Apply Initially**
    and the `x y` of the target monitor's top-left corner.
 4. **OK**, then relaunch Prexu.

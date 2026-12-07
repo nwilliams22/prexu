@@ -530,6 +530,11 @@ fn write_error(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // GTK uses the program name as the Wayland app_id and X11 WM_CLASS.
+    // Match Tauri's product-name-based Prexu.desktop before GTK initializes.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some("Prexu"));
+
     let probe_paths = probe_environment::paths(probe_environment::KEYS.map(std::env::var_os))
         .unwrap_or_else(|code| {
             eprintln!("{code}");
