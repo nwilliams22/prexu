@@ -14,7 +14,7 @@ import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { usePreferences } from "../hooks/usePreferences";
 import { useParentalControls } from "../hooks/useParentalControls";
 import { useScrollRestoration, type ScrollAnchorAdapter } from "../hooks/useScrollRestoration";
-import { getImageUrl, getPlaceholderUrl, getImageSrcSet } from "../services/plex-library";
+import { getImageUrl, getImageSrcSet } from "../services/plex-library";
 import VirtualizedLibraryGrid from "../components/VirtualizedLibraryGrid";
 import type { LibraryGridHandle } from "../components/VirtualizedLibraryGrid";
 import FilterBar from "../components/FilterBar";
@@ -39,6 +39,8 @@ import {
 } from "../utils/library-sort";
 import { useFirstCharacter, computeLetterOffsets } from "../hooks/useFirstCharacter";
 import { logger } from "../services/logger";
+
+const LIBRARY_POSTER_WIDTH = 190;
 
 interface PersistedLibraryState {
   sort?: string;
@@ -584,19 +586,13 @@ function LibraryView() {
 
   const posterUrl = useCallback(
     (thumb: string) =>
-      server ? getImageUrl(server.uri, server.accessToken, thumb, 300, 450) : "",
-    [server],
-  );
-
-  const placeholderForPoster = useCallback(
-    (thumb: string) =>
-      server ? getPlaceholderUrl(server.uri, server.accessToken, thumb) : "",
+      server ? getImageUrl(server.uri, server.accessToken, thumb, LIBRARY_POSTER_WIDTH, LIBRARY_POSTER_WIDTH * 1.5) : "",
     [server],
   );
 
   const srcSetForPoster = useCallback(
     (thumb: string) =>
-      server ? getImageSrcSet(server.uri, server.accessToken, thumb, 300) : "",
+      server ? getImageSrcSet(server.uri, server.accessToken, thumb, LIBRARY_POSTER_WIDTH) : "",
     [server],
   );
 
@@ -621,9 +617,10 @@ function LibraryView() {
   const renderLibraryItem = useCallback(
     (item: PlexMediaItem) => (
       <PosterCard
+        width={LIBRARY_POSTER_WIDTH}
+        animateEntrance={false}
         ratingKey={item.ratingKey}
         imageUrl={posterUrl(item.thumb)}
-        placeholderUrl={placeholderForPoster(item.thumb)}
         srcSet={srcSetForPoster(item.thumb)}
         title={item.title}
         subtitle={getMediaSubtitle(item, { showEpisodeCount: true })}
@@ -661,7 +658,6 @@ function LibraryView() {
       openContextMenu,
       getPlayHandler,
       posterUrl,
-      placeholderForPoster,
       srcSetForPoster,
       prefetchDetail,
       stableNavigate,

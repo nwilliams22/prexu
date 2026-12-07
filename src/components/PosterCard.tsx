@@ -46,6 +46,8 @@ interface PosterCardProps {
    *  call sites that aren't in a horizontal row (single-poster
    *  contexts like hero) so the default 0ms delay is preserved. */
   index?: number;
+  /** Disable mount/image entrance effects in grids that remount while scrolling. */
+  animateEntrance?: boolean;
   /** Called with `ratingKey` after sustained (~150ms) hover or keyboard
    *  focus — the hover-intent prefetch hook (prexu-0szx.15). Only wire
    *  this at call sites whose onClick routes to the /item/ detail page;
@@ -87,6 +89,7 @@ function PosterCard({
   ratingKey,
   mediaBadges,
   index,
+  animateEntrance = true,
   onHoverIntent,
 }: PosterCardProps) {
   const deferOffscreenPaint = useContext(PosterOffscreenPaintContext);
@@ -190,7 +193,7 @@ function PosterCard({
     // thrashes re-rendering. role + tabIndex + onKeyDown preserve
     // keyboard activation and accessibility tree presence. (prexu-9l3)
     <div
-      className="card-enter"
+      className={animateEntrance ? "card-enter" : undefined}
       role="button"
       tabIndex={0}
       onClick={onClick}
@@ -230,7 +233,7 @@ function PosterCard({
           ? "scale(1.0)"
           : hovered
             ? "translateY(var(--card-lift)) scale(var(--card-hover-scale))"
-            : "scale(1)",
+            : undefined,
         border: isExpanded
           ? "2px solid var(--accent)"
           : onExpand
@@ -239,7 +242,7 @@ function PosterCard({
         // animation-delay layers onto the .card-enter keyframe defined
         // in styles.css. 0ms when no index given so legacy call sites
         // are unchanged.
-        animationDelay: staggerDelayMs > 0 ? `${staggerDelayMs}ms` : undefined,
+        animationDelay: animateEntrance && staggerDelayMs > 0 ? `${staggerDelayMs}ms` : undefined,
       }}
     >
       {/* Image container */}
@@ -275,6 +278,7 @@ function PosterCard({
             onError={onLazyError}
             style={{
               ...styles.image,
+              transition: animateEntrance ? "opacity 0.3s ease" : undefined,
               opacity: loaded ? 1 : 0,
             }}
           />
@@ -313,6 +317,7 @@ function PosterCard({
             onMouseLeave={() => setPlayHovered(false)}
             style={{
               ...styles.playOverlay,
+              backdropFilter: hovered ? "blur(4px)" : undefined,
               opacity: hovered ? 1 : 0,
               pointerEvents: hovered ? "auto" : "none",
               transform: playHovered
@@ -468,6 +473,7 @@ const COMPARED_PROP_KEYS: Record<keyof PosterCardProps, true> = {
   ratingKey: true,
   mediaBadges: true,
   index: true,
+  animateEntrance: true,
   onHoverIntent: true,
 };
 const COMPARED_KEYS = Object.keys(COMPARED_PROP_KEYS) as (keyof PosterCardProps)[];
@@ -536,7 +542,6 @@ const styles: Record<string, React.CSSProperties> = {
     border: "none",
     cursor: "pointer",
     transition: "opacity 0.15s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease",
-    backdropFilter: "blur(4px)",
   },
   moreButton: {
     position: "absolute",

@@ -8,6 +8,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("can disable entrance effects without losing image loading or hover actions", () => {
+  const onPlay = vi.fn();
+  const { container, getByRole, rerender } = render(
+    <PosterCard title="Poster" imageUrl="/full.jpg" onPlay={onPlay} />,
+  );
+  const card = getByRole("button", { name: "Poster" });
+  expect(card).toHaveClass("card-enter");
+  rerender(<PosterCard title="Poster" imageUrl="/full.jpg" onPlay={onPlay} animateEntrance={false} />);
+  expect(card).not.toHaveClass("card-enter");
+  expect(card.style.transform).toBe("");
+  expect(card.style.willChange).toBe("");
+  const image = container.querySelector("img")!;
+  expect(image.style.transition).toBe("");
+  fireEvent.load(image);
+  expect(image.style.opacity).toBe("1");
+  expect(container.querySelector(".shimmer")).toBeNull();
+  const play = getByRole("button", { name: "Play", exact: true });
+  expect(play.style.backdropFilter).toBe("");
+  fireEvent.mouseEnter(card);
+  expect(card.style.transform).toContain("scale(var(--card-hover-scale))");
+  expect(play.style.opacity).toBe("1");
+  fireEvent.click(play);
+  expect(onPlay).toHaveBeenCalledOnce();
+  fireEvent.mouseLeave(card);
+  expect(card.style.transform).toBe("");
+  expect(play.style.backdropFilter).toBe("");
+});
+
 it("paints a skeleton without image requests until the card intersects", () => {
   _resetSharedObserversForTesting();
   let notify!: IntersectionObserverCallback;

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import LibraryView from "./LibraryView";
+import { getImageUrl, getImageSrcSet, getPlaceholderUrl } from "../services/plex-library";
 
 const mockUseParams = vi.fn(() => ({ sectionId: "1" }));
 const mockSetSearchParams = vi.fn();
@@ -206,12 +207,18 @@ vi.mock("../components/PosterCard", () => ({
     onPlay?: unknown;
     onContextMenu?: unknown;
     onMoreClick?: unknown;
+    width?: number;
+    animateEntrance?: boolean;
+    placeholderUrl?: string;
   }) => {
     (mockCapturedPosterProps[props.ratingKey] ??= []).push({
       onClick: props.onClick,
       onPlay: props.onPlay,
       onContextMenu: props.onContextMenu,
       onMoreClick: props.onMoreClick,
+      width: props.width,
+      animateEntrance: props.animateEntrance,
+      placeholderUrl: props.placeholderUrl,
     });
     return <div data-testid="poster-card">{props.title}</div>;
   },
@@ -1238,6 +1245,12 @@ describe("LibraryView — PosterCard callback identity stability (prexu-9f4s.1)"
     expect(snaps.length).toBeGreaterThanOrEqual(3);
 
     const first = snaps[0]!;
+    expect(first.width).toBe(190);
+    expect(first.animateEntrance).toBe(false);
+    expect(first.placeholderUrl).toBeUndefined();
+    expect(getPlaceholderUrl).not.toHaveBeenCalled();
+    expect(getImageUrl).toHaveBeenCalledWith(expect.any(String), expect.any(String), "/t1", 190, 285);
+    expect(getImageSrcSet).toHaveBeenCalledWith(expect.any(String), expect.any(String), "/t1", 190);
     expect(typeof first.onClick).toBe("function");
     expect(typeof first.onPlay).toBe("function");
     expect(typeof first.onContextMenu).toBe("function");
