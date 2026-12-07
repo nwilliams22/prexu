@@ -3,7 +3,6 @@
  */
 
 import { fetchMetadata } from "./base";
-import { getLibraryItems as getItems } from "./filter";
 import { logger } from "../logger";
 import type { LibrarySection, PlexMediaItem } from "../../types/library";
 
@@ -35,19 +34,29 @@ export async function getRecentlyAddedBySection(
   serverUri: string,
   serverToken: string,
   sections: LibrarySection[],
-  limitPerSection: number = 30
+  limitPerSection: number = 30,
+  onProgress?: (items: PlexMediaItem[]) => void,
 ): Promise<PlexMediaItem[]> {
+  const startedAt = performance.now();
+  const completed: PlexMediaItem[] = [];
   const fetches = sections
     .filter((s) => s.type === "movie" || s.type === "show")
     .map(async (section) => {
+      const requestStartedAt = performance.now();
       // type=1 for movies, type=4 for episodes
       const plexType = section.type === "movie" ? 1 : 4;
-      const result = await getItems(serverUri, serverToken, section.key, {
-        sort: "addedAt:desc",
-        type: plexType,
-        size: limitPerSection,
+      const items = await fetchMetadata(
+        serverUri, serverToken,
+        `/library/sections/${section.key}/recentlyAdded?type=${plexType}&X-Plex-Container-Start=0&X-Plex-Container-Size=${limitPerSection}`,
+        "getRecentlyAddedBySection",
+      );
+      completed.push(...items);
+      onProgress?.([...completed].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)));
+      logger.info("dashboard", "recent section request complete", {
+        type: section.type, ms: Math.round(performance.now() - requestStartedAt),
+        count: items.length, limit: limitPerSection,
       });
-      return result.items;
+      return items;
     });
 
   const results = await Promise.all(fetches);
@@ -56,6 +65,9 @@ export async function getRecentlyAddedBySection(
   // Sort by addedAt descending (most recent first)
   merged.sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0));
 
+  logger.info("dashboard", "recent aggregation complete", {
+    requests: fetches.length, ms: Math.round(performance.now() - startedAt), count: merged.length,
+  });
   return merged;
 }
 

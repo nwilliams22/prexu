@@ -87,6 +87,25 @@ export function useDashboard(): UseDashboardResult {
     movies: null, shows: null, deck: null,
   });
 
+  const mountedAt = useRef(performance.now());
+  const paintedRows = useRef(new Set<DashboardSection>());
+  useEffect(() => {
+    const frames: number[] = [];
+    for (const row of ["movies", "shows", "deck"] as const) {
+      if (loading[row] || paintedRows.current.has(row)) continue;
+      // Two frames give the committed row a paint opportunity before reporting.
+      frames.push(requestAnimationFrame(() => {
+        frames.push(requestAnimationFrame(() => {
+          paintedRows.current.add(row);
+          logger.info("dashboard", "row first paint opportunity", {
+            row, ms: Math.round(performance.now() - mountedAt.current),
+          });
+        }));
+      }));
+    }
+    return () => frames.forEach(cancelAnimationFrame);
+  }, [loading]);
+
   const [refreshTriggers, setRefreshTriggers] = useState<Record<DashboardSection, number>>({
     movies: 0, shows: 0, deck: 0,
   });
@@ -171,7 +190,11 @@ export function useDashboard(): UseDashboardResult {
     async (cancel: { cancelled: boolean }, tvSections: LibrarySection[], uri: string, token: string) => {
       const startedAt = performance.now();
       try {
-        const items = await getRecentlyAddedBySection(uri, token, tvSections, 30);
+        const items = await getRecentlyAddedBySection(uri, token, tvSections, 30, (partial) => {
+          if (cancel.cancelled || partial.length === 0) return;
+          setRecentShowsIfChanged(groupRecentlyAdded(partial));
+          setLoading(prev => prev.shows ? { ...prev, shows: false } : prev);
+        });
         if (cancel.cancelled) return;
         const grouped = groupRecentlyAdded(items.sort((a, b) => b.addedAt - a.addedAt));
         setRecentShowsIfChanged(grouped);

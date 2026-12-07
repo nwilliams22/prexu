@@ -104,3 +104,24 @@ describe("getOnDeck", () => {
     );
   });
 });
+
+describe('recent section requests', () => {
+  it('paints one library before a slower library finishes and merges newest first', async () => {
+    const { getRecentlyAddedBySection } = await import('./items');
+    let finishSlow!: (response: Response) => void;
+    mockServerFetch.mockReset();
+    mockServerFetch.mockImplementation((_uri, _token, path) => path.includes('/slow/')
+      ? new Promise(resolve => { finishSlow = resolve; })
+      : Promise.resolve(jsonResponse({ MediaContainer: { Metadata: [{ ratingKey: '1', type: 'episode', addedAt: 10 }] } })));
+    const progress = vi.fn();
+    const result = getRecentlyAddedBySection(SERVER, TOKEN, [
+      { key: 'fast', type: 'show', title: 'QA fast' },
+      { key: 'slow', type: 'show', title: 'QA slow' },
+    ] as import('../../types/library').LibrarySection[], 30, progress);
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+    expect(progress.mock.calls[0]![0].map((x: {ratingKey: string}) => x.ratingKey)).toEqual(['1']);
+    finishSlow(jsonResponse({ MediaContainer: { Metadata: [{ ratingKey: '2', type: 'episode', addedAt: 20 }] } }));
+    expect((await result).map(x => x.ratingKey)).toEqual(['2', '1']);
+    expect(mockServerFetch.mock.calls[0]![2]).toContain('/recentlyAdded?type=4&X-Plex-Container-Start=0&X-Plex-Container-Size=30');
+  });
+});

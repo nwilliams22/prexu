@@ -104,7 +104,7 @@ describe("useDashboard", () => {
     expect(mockGetRecentlyAddedBySection).toHaveBeenCalledWith(
       "https://plex.test", "token",
       [{ key: "2", title: "TV Shows", type: "show", updatedAt: 0 }],
-      30,
+      30, expect.any(Function),
     );
     expect(mockGetOnDeck).toHaveBeenCalledWith("https://plex.test", "token");
     for (const section of ["movies", "shows", "deck"]) {
