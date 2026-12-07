@@ -53,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
-          python3 scripts/macos/inspect-bundle.py "$bundle/macos/Prexu.app" candidate
+          python3 scripts/macos/inspect-bundle.py "$bundle/macos/Prexu.app" candidate/evidence
           for dmg in "$bundle"/dmg/*.dmg; do
             hdiutil verify "$dmg"
             cp -f "$dmg" candidate/
@@ -68,14 +68,22 @@ jobs:
             rustc --version
           } > candidate/BUILD.txt
           (cd candidate && shasum -a 256 ./*.dmg > SHA256SUMS.txt)
+      - name: Collect media provenance
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p candidate/evidence
+          if [ -d macos-media-prefix/provenance ]; then
+            rm -rf candidate/evidence/media-provenance
+            cp -R macos-media-prefix/provenance candidate/evidence/media-provenance
+          fi
       - name: Upload DMG and verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: macos-bundles-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            candidate/
-            macos-media-prefix/provenance/
+          # One staging folder: DMG at the top, evidence/ beside it.
+          path: candidate/
           if-no-files-found: error
           retention-days: 30
       - name: Attach DMG to existing draft release

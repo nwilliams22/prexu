@@ -61,6 +61,13 @@ Linux with updater signing disabled. Neither non-tag path creates tags, GitHub
 releases or runs release cleanup. Tag-triggered runs retain the draft release
 path. Publishing a release remains an owner action.
 
+Every candidate artifact zip is flat: the installers (AppImage, deb and rpm on
+Linux; NSIS `.exe` and `.msi` on Windows; the DMG on macOS), their `.sig` files
+where signed, `SHA256SUMS.txt`, a README and `BUILD.txt` (commit and run URL)
+sit at the top level. `linux-bundles-<commit>` and `macos-bundles-<commit>-<attempt>`
+also carry one `evidence/` folder with the bundle inspection and launch logs
+and the media provenance.
+
 The deb, like the rpm, uses distro media libraries. It declares `libmpv2` and
 Ubuntu 24.04's `libssl3t64` in addition to the desktop dependencies supplied by
 Tauri; it does not bundle AppImage's media libraries. The distro libmpv must

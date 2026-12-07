@@ -55,11 +55,14 @@ Homebrew pkg-config; release builds require the staged libraries.
 ## Verification and acceptance
 
 Download `macos-bundles-<commit>-<attempt>` from the manual **Release** run.
+The DMG, `README.md`, `BUILD.txt` and `SHA256SUMS.txt` sit at the top of the
+zip; all verification output is under `evidence/`.
 `BUILD.txt` identifies its commit and run; `SHA256SUMS.txt` records the DMG.
-`dependencies-signatures.txt` records `otool -L` and ad-hoc signatures for the
+`evidence/media-provenance/` holds the media build provenance.
+`evidence/dependencies-signatures.txt` records `otool -L` and ad-hoc signatures for the
 executable and all bundled libraries. Inspection rejects non-system absolute
 library paths, missing dependencies, external rpaths and non-arm64 Mach-O files.
-`media-runtime.txt` records the bundled FFmpeg libraries' runtime license and
+`evidence/media-runtime.txt` records the bundled FFmpeg libraries' runtime license and
 configure strings, plus successful libmpv API 2 initialization with null audio/video. These checks
 prove package structure and loadability, not video output or Gatekeeper UX.
 

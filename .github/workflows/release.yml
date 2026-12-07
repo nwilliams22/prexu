@@ -294,27 +294,53 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build -- --ci --target ${{ matrix.target }} ${{ runner.os == 'Linux' && '--config src-tauri/bundle-media.conf.json' || '' }}
 
-      - name: Verify candidate updater signatures and record checksums
+      - name: Verify candidate updater signatures and stage installers
         if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
           bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          stage=release-candidate
+          rm -rf "$stage"
+          mkdir -p "$stage"
           if [ "${{ runner.os }}" = Windows ]; then
-            patterns=('nsis/*.exe' 'msi/*.msi')
+            signed=('nsis/*.exe' 'msi/*.msi')
+            unsigned=()
           else
-            patterns=('appimage/*.AppImage')
+            signed=('appimage/*.AppImage')
+            unsigned=('deb/*.deb' 'rpm/*.rpm')
           fi
-          for pattern in "${patterns[@]}"; do
+          for pattern in "${signed[@]}" "${unsigned[@]}"; do
             found=0
             for artifact in $bundle/$pattern; do
               test -f "$artifact"
-              test -s "$artifact.sig"
+              cp -f "$artifact" "$stage/"
               found=1
             done
             test "$found" = 1
           done
-          (cd "$bundle" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          for pattern in "${signed[@]}"; do
+            for artifact in $bundle/$pattern; do
+              test -s "$artifact.sig"
+              cp -f "$artifact.sig" "$stage/"
+            done
+          done
+          # Installers sit at the top of the artifact zip; nothing else is staged.
+          (cd "$stage" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          {
+            echo "Prexu signed release candidate (${{ matrix.target }}). Not a release."
+            echo 'Installers and their updater signatures (.sig) are at the top level.'
+            echo 'SHA256SUMS.txt covers every installer and signature in this folder.'
+            echo 'Build details: BUILD.txt.'
+          } > "$stage/README.txt"
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Target: ${{ matrix.target }}"
+            echo 'Updater signatures verified present; no tag or GitHub release created.'
+          } > "$stage/BUILD.txt"
+          ls -la "$stage"
 
       - name: Upload signed release candidate
         if: github.event_name == 'workflow_dispatch'
@@ -323,7 +349,7 @@ jobs:
           name: release-candidate-${{ matrix.target }}-${{ github.sha }}
           if-no-files-found: error
           retention-days: 30
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/
+          path: release-candidate/
 
       - name: Build Tauri app
         if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
@@ -429,6 +455,40 @@ jobs:
           grep -F '[player:linux] compositor installed' native-startup.log
           ! grep -Ei 'VersionMismatch|falling back|fallback to HTML5' native-startup.log
 
+      - name: Stage Linux candidates and evidence
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          stage=linux-candidate
+          rm -rf "$stage"
+          mkdir -p "$stage/evidence/bundle-check"
+          shopt -s nullglob
+          installers=("$bundle"/appimage/*.AppImage "$bundle"/deb/*.deb "$bundle"/rpm/*.rpm)
+          for artifact in "${installers[@]}"; do
+            cp -f "$artifact" "$stage/"
+            if [ -f "$artifact.sig" ]; then cp -f "$artifact.sig" "$stage/"; fi
+          done
+          logs=("$RUNNER_TEMP"/bundle-check/*.log)
+          if [ "${#logs[@]}" -gt 0 ]; then cp -f "${logs[@]}" "$stage/evidence/bundle-check/"; fi
+          if [ -d src-tauri/media-provenance ]; then
+            cp -rf src-tauri/media-provenance "$stage/evidence/media-provenance"
+          fi
+          cp -f docs/linux-bundles.md "$stage/README.md"
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Target: ${{ matrix.target }}"
+            echo 'AppImage bundles LGPL-mode libmpv/FFmpeg; deb and rpm use distro media libraries.'
+            echo 'Evidence: evidence/bundle-check (inspection and launch logs), evidence/media-provenance.'
+          } > "$stage/BUILD.txt"
+          (cd "$stage" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt ! -name README.md ! -name BUILD.txt -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
+          find "$stage" -maxdepth 2 | sort
+          # Keep the evidence upload on failure, but fail this step when an installer is missing.
+          ls "$stage"/*.AppImage "$stage"/*.rpm > /dev/null
+
       - name: Upload Linux candidates and evidence
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v7
@@ -436,11 +496,8 @@ jobs:
           name: linux-bundles-${{ github.sha }}
           if-no-files-found: error
           retention-days: 14
-          path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
-            src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
-            ${{ runner.temp }}/bundle-check/*.log
-            src-tauri/media-provenance/
+          # One staging folder: installers at the top, evidence/ beside them.
+          path: linux-candidate/
 
   macos:
     # Never spend macOS runner minutes on ordinary pushes or pull requests.
