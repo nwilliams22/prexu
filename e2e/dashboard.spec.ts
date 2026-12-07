@@ -15,9 +15,9 @@ test.describe("Dashboard", () => {
 
   test("shows empty state when no content available", async ({ page }) => {
     // Must stub ALL content sources empty: onDeck, recentlyAdded, AND library sections
-    // (useDashboard uses getRecentlyAddedBySection → /library/sections/*/all, not the
+    // (useDashboard uses getRecentlyAddedBySection → /library/sections/*/recentlyAdded, not the
     // global /library/recentlyAdded endpoint, so the global stub alone is not enough).
-    await page.route("**/library/sections/*/all*", (route) =>
+    await page.route("**/library/sections/*/recentlyAdded*", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -43,9 +43,8 @@ test.describe("Dashboard", () => {
   });
 
   test("shows Recently Added in Movies section", async ({ page }) => {
-    // Override recentlyAdded — the dashboard hook calls /library/recentlyAdded
-    // (not per-section), then filters by type on the client side
-    await page.route("**/library/recentlyAdded*", (route) =>
+    // Override the movie section endpoint used by the dashboard.
+    await page.route("**/library/sections/1/recentlyAdded*", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",

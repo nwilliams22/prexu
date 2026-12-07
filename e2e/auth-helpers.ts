@@ -164,6 +164,15 @@ export async function setupAuthenticatedState(page: Page) {
     }),
   );
 
+  await page.route("**/library/sections/*/recentlyAdded*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(new URL(route.request().url()).searchParams.get("type") === "4"
+        ? mockPlexData.emptyLibrary : mockPlexData.libraryItems),
+    }),
+  );
+
   await page.route("**/library/onDeck*", (route) =>
     route.fulfill({
       status: 200,

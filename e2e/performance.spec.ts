@@ -25,8 +25,8 @@ test.describe("Performance: Dashboard", () => {
         body: JSON.stringify(mockPlexData.onDeckWithItems),
       })
     );
-    // Override recentlyAdded — the dashboard calls /library/recentlyAdded (global)
-    await page.route("**/library/recentlyAdded*", route =>
+    // Override the movie section endpoint used by the dashboard.
+    await page.route("**/library/sections/1/recentlyAdded*", route =>
       route.fulfill({
         status: 200,
         contentType: "application/json",

@@ -484,7 +484,7 @@ test.describe("fix §6 — poster cards have staggered animation-delay", () => {
   test("Recently Added in Movies poster cards also have staggered animation-delay", async ({
     page,
   }) => {
-    await page.route("**/library/recentlyAdded*", (route) =>
+    await page.route("**/library/sections/1/recentlyAdded*", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",

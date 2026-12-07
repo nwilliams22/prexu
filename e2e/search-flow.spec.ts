@@ -37,7 +37,7 @@ test.describe("Search: with results", () => {
 
   test("shows Movies hub with results", async ({ page }) => {
     await page.goto("/search?q=test");
-    await expect(page.getByText("Movies")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Movies", exact: true })).toBeVisible();
     await expect(page.getByText("Test Movie 1")).toBeVisible();
   });
 
