@@ -65,10 +65,6 @@ use crate::player::PlayerState;
 /// framebuffer. NOT `0x8CA9` (`GL_DRAW_FRAMEBUFFER`, a bind target), which
 /// `glGetIntegerv` rejects with `GL_INVALID_ENUM`, leaving fbo=0 → mpv renders
 /// into a framebuffer GtkGLArea discards → black video. (spike gotcha #1)
-/// `--bg-primary` of the default dark theme (`src/styles.css`, #1a1a2e) as
-/// cairo RGB. Painted under the webview while browsing (prexu-41cw).
-const BROWSING_BACKDROP_RGB: (f64, f64, f64) = (26.0 / 255.0, 26.0 / 255.0, 46.0 / 255.0);
-
 const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
 const GL_FRAMEBUFFER: u32 = 0x8D40;
 const GL_COLOR_BUFFER_BIT: u32 = 0x0000_4000;
@@ -426,6 +422,8 @@ thread_local! {
 
 struct Compositor {
     app: AppHandle,
+    /// The window's child; the GLArea joins it as main child on first playback.
+    overlay: gtk::Overlay,
     gl_area: gtk::GLArea,
     /// The mpv render context — created on first `realize`+`attach_mpv`, freed on
     /// `unrealize`/`detach_mpv`. `None` until both the GL context and mpv exist.
@@ -539,7 +537,6 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
 
     vbox.remove(&webview_widget); // webview out of wry's vbox
     gtk_window.remove(&vbox); // empty vbox out of the window (left unparented)
-    overlay.add(&gl_area); // base child = video
     // PREXU_NO_WEBVIEW=1: diagnostic isolation — render mpv only, no webview
     // (discriminates GL-layer bugs from webview-compositing bugs on hardware).
     let webview_composited = std::env::var_os("PREXU_NO_WEBVIEW").is_none();
@@ -549,47 +546,28 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         overlay.add_overlay(&webview_widget); // overlay child = webview (transparent bg)
     } else {
         log::warn!("[player:linux] PREXU_NO_WEBVIEW set — webview NOT composited (diagnostic mode)");
+        overlay.add(&gl_area); // nothing else to show — keep the boot-time video layer
     }
     gtk_window.add(&overlay); // overlay is now the window's child
     // Show the overlay subtree (GLArea + webview). Does NOT show the toplevel —
     // window visibility stays `visible:false` until the frontend calls app_ready.
     overlay.show_all();
     log::info!(
-        "[player:linux] reparent done — webview (direct overlay child) over GtkGLArea; UI subtree shown"
+        "[player:linux] reparent done — webview direct overlay child; GtkGLArea deferred until playback"
     );
-    // prexu-ertt Phase 1: start quiescent — hidden, GTK skips the GLArea's
-    // per-damage buffer realloc + blit entirely while browsing. The
-    // idle-active=false edge shows it (set_overlay_active). The GLArea still
-    // REALIZES during show_all above (tao pre-realizes the toplevel —
-    // verified in the 2026-07-15 boot log), which is harmless: realized ≠
-    // drawn, and render-context creation correctly waits for attach_mpv.
-    // Size negotiation is unaffected: the overlay's request is driven by the
-    // webview (a GLArea requests ~0px), so this cannot re-trigger the
-    // prexu-jlqt boot-shrink class.
+    // prexu-41cw / prexu-v6pr: the GLArea is NOT parented at boot. Realizing
+    // any GtkGLArea gives the toplevel's GdkWindow a paint GL context, and
+    // GTK3 then composites every frame of the whole window through GL for the
+    // rest of the window's life (gdk_window_begin_paint → use_gl). At 4K that
+    // delayed buffer commits during an interactive drag-resize: KWin drew the
+    // new frame ~3 motion steps (144 px) ahead of the client, exposing black,
+    // while the stock webview and PREXU_NO_COMPOSITOR=1 showed none (BAD-622,
+    // RTX 5090 KWin 3840x2160). `ensure_gl_area_attached` adds it as the
+    // overlay's main (bottom) child on the first playback request. It stays
+    // hidden until the idle-active=false edge shows it (set_overlay_active,
+    // prexu-ertt Phase 1). Size negotiation is unaffected: a GLArea requests
+    // ~0px, so the overlay's request never depended on it (prexu-jlqt).
     gl_area.hide();
-
-    // prexu-41cw / prexu-v6pr: browsing backdrop. While browsing the GLArea is
-    // hidden, so nothing opaque sits under the transparent webview. During an
-    // interactive resize the overlay is allocated the new size at once, but
-    // WebKit keeps presenting its old-size buffer until the page re-lays out
-    // and commits (measured 0.6–2 s at 4K), leaving the exposed strip as the
-    // window's cleared (black) pixels. Paint the app's default background
-    // there instead. Runs before the overlay's class handler draws its
-    // children, and is skipped while the GLArea is visible so playback keeps
-    // its black letterbox.
-    {
-        let gl_area = gl_area.clone();
-        overlay.connect_draw(move |_, cr| {
-            if !gl_area.is_visible() {
-                let (r, g, b) = BROWSING_BACKDROP_RGB;
-                cr.set_source_rgb(r, g, b);
-                if let Err(e) = cr.paint() {
-                    log::debug!("[player:linux] browsing backdrop paint failed: {e:?}");
-                }
-            }
-            glib::Propagation::Proceed
-        });
-    }
 
     // Fix B (belt-and-braces on top of the creation-time transparency): clear
     // the webview GdkWindow's opaque region so GDK/the compositor never treat
@@ -642,6 +620,7 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         .map(|d| d.join(".window-state.json"));
     let comp = Rc::new(Compositor {
         app,
+        overlay,
         gl_area,
         render: RefCell::new(None),
         mpv: RefCell::new(None),
@@ -789,6 +768,7 @@ pub(crate) async fn prepare_for_load(app: &AppHandle) -> Result<(), String> {
         let result = (|| {
             let comp = COMPOSITOR.with(|c| c.try_borrow().ok().and_then(|g| g.clone()))
                 .ok_or("Native compositor is not installed")?;
+            ensure_gl_area_attached(&comp);
             // Realize a hidden GLArea without waking the overlay. Its parent
             // is already realized when playback is requested from the UI.
             if !comp.gl_area.is_realized() {
@@ -806,6 +786,22 @@ pub(crate) async fn prepare_for_load(app: &AppHandle) -> Result<(), String> {
         let _ = tx.send(result);
     }).map_err(|e| format!("Cannot prepare native render context: {e}"))?;
     rx.await.map_err(|_| "Native render preparation was cancelled".to_string())?
+}
+
+/// Parent the GLArea under the overlay as its main (bottom) child, once.
+/// Deferred from `install` so browsing never puts the toplevel into GTK's
+/// GL paint path (prexu-41cw). Adding to the realized overlay realizes the
+/// GLArea, which runs the realize handler; it stays hidden (not drawn).
+fn ensure_gl_area_attached(comp: &Compositor) {
+    if comp.gl_area.parent().is_some() {
+        return;
+    }
+    comp.gl_area.hide();
+    comp.overlay.add(&comp.gl_area);
+    log::info!(
+        "[player:linux] GtkGLArea attached under the webview (first playback) realized={}",
+        comp.gl_area.is_realized()
+    );
 }
 
 /// Edge-triggered overlay wake/sleep (prexu-ertt Phase 1). Called from the
@@ -829,6 +825,7 @@ pub(crate) fn set_overlay_active(app: &AppHandle, active: bool) {
             return;
         };
         if active {
+            ensure_gl_area_attached(&comp);
             // Show first: on a mapped toplevel this realizes the GLArea
             // synchronously, so the realize handler's render-context create
             // runs before the first frame is due.
