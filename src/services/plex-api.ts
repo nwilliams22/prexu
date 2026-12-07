@@ -6,6 +6,7 @@ import type { PlexResource, PlexServer, PlexConnection } from "../types/plex";
 import { logger, redactUrl } from "./logger";
 import type { HomeUser } from "../types/home-user";
 import { getClientIdentifier } from "./storage";
+import { localStore } from "./storage/backends";
 import { cacheGet, cacheSet } from "./api-cache";
 import {
   validateResponse,
@@ -322,12 +323,14 @@ export async function getServerHeaders(
 }
 
 /** Test if a server connection URI is reachable */
-async function testConnection(uri: string, token: string): Promise<boolean> {
+async function testConnection(uri: string, token: string, signal: AbortSignal): Promise<boolean> {
   try {
     const headers = await getServerHeaders(token);
     const response = await timedFetch(`${uri}/identity`, {
       headers,
       timeoutMs: CONNECTIVITY_TIMEOUT_MS,
+      retries: 0,
+      signal,
     });
     return response.ok;
   } catch {
@@ -335,32 +338,60 @@ async function testConnection(uri: string, token: string): Promise<boolean> {
   }
 }
 
-/** Pick the best connection for a resource (prefer local, non-relay) */
-async function findBestConnection(
+/** Race peers, retaining local > direct remote > relay preference. */
+export async function findBestConnection(
   connections: PlexConnection[],
-  accessToken: string
+  accessToken: string,
+  clientIdentifier?: string,
 ): Promise<{ uri: string; local: boolean } | null> {
-  // Sort: local first, then remote, relay last
-  const sorted = [...connections].sort((a, b) => {
-    if (a.local && !b.local) return -1;
-    if (!a.local && b.local) return 1;
-    if (!a.relay && b.relay) return -1;
-    if (a.relay && !b.relay) return 1;
-    return 0;
+  if (!connections.length) return null;
+  const startedAt = performance.now();
+  const key = clientIdentifier ? `prexu_connection:${clientIdentifier}` : null;
+  const remembered = key ? await localStore.get<string>(key) : null;
+  // Only reuse an address still advertised by the authenticated resource.
+  const sorted = [...connections].sort((a, b) =>
+    Number(b.uri === remembered) - Number(a.uri === remembered));
+  const rank = (conn: PlexConnection) => conn.relay ? 2 : conn.local ? 0 : 1;
+  const pending = [0, 0, 0];
+  const winners: (PlexConnection | undefined)[] = [];
+  sorted.forEach(conn => pending[rank(conn)]!++);
+  const controller = new AbortController();
+  const best = await new Promise<PlexConnection | null>(resolve => {
+    let settled = false;
+    const check = () => {
+      if (settled) return;
+      for (let tier = 0; tier < pending.length; tier++) {
+        const winner = winners[tier];
+        if (winner) {
+          settled = true;
+          resolve(winner);
+          controller.abort();
+          return;
+        }
+        if (pending[tier]! > 0) return;
+      }
+      settled = true;
+      resolve(null);
+    };
+    for (const conn of sorted) {
+      void testConnection(conn.uri, accessToken, controller.signal).then(ok => {
+        if (settled) return;
+        const tier = rank(conn);
+        pending[tier]!--;
+        if (ok && !winners[tier]) winners[tier] = conn;
+        check();
+      });
+    }
   });
-
-  // Test connections in parallel, but prefer the sorted order
-  const results = await Promise.all(
-    sorted.map(async (conn) => ({
-      uri: conn.uri,
-      local: conn.local,
-      ok: await testConnection(conn.uri, accessToken),
-    }))
-  );
-
-  // Return the first one that works (in priority order)
-  const working = results.find((r) => r.ok);
-  return working ? { uri: working.uri, local: working.local } : null;
+  if (key && best) {
+    try { await localStore.set(key, best.uri); }
+    catch { /* A full/unavailable preference store must not prevent sign-in. */ }
+  }
+  logger.info("api", "connection selection complete", {
+    ms: Math.round(performance.now() - startedAt), candidates: connections.length,
+    online: !!best, tier: best ? rank(best) : null, remembered: best?.uri === remembered,
+  });
+  return best ? { uri: best.uri, local: best.local } : null;
 }
 
 /** Discover all available Plex servers for the authenticated user */
@@ -394,7 +425,8 @@ export async function discoverServers(
     serverResources.map(async (resource) => {
       const best = await findBestConnection(
         resource.connections,
-        resource.accessToken
+        resource.accessToken,
+        resource.clientIdentifier,
       );
 
       return {
