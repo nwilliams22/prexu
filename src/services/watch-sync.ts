@@ -143,6 +143,7 @@ class wsService {
   private url = "";
   private listeners: Map<SyncEventType, Set<Listener>> = new Map();
   private sessionIntent: string | null = null;
+  private connectionTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private maxReconnectDelay = 30000;
@@ -255,6 +256,10 @@ class wsService {
   // ── Private ──
 
   private discardSocket(): void {
+    if (this.connectionTimer) {
+      clearTimeout(this.connectionTimer);
+      this.connectionTimer = null;
+    }
     const old = this.ws;
     this.ws = null;
     if (old) {
@@ -280,8 +285,17 @@ class wsService {
     }
 
     const socket = this.ws;
+    this.connectionTimer = setTimeout(() => {
+      if (this.ws !== socket) return;
+      this.discardSocket();
+      this.authenticated = false;
+      this.emit("disconnected", null);
+      this.scheduleReconnect();
+    }, 5000);
     socket.onopen = () => {
       if (this.ws !== socket) return;
+      if (this.connectionTimer) clearTimeout(this.connectionTimer);
+      this.connectionTimer = null;
       logger.info("watch:sync", "Connected to relay");
       this.reconnectDelay = 1000; // Reset backoff on success
       this.emit("connected", null);
@@ -309,6 +323,8 @@ class wsService {
 
     socket.onclose = () => {
       if (this.ws !== socket) return;
+      if (this.connectionTimer) clearTimeout(this.connectionTimer);
+      this.connectionTimer = null;
       logger.info("watch:sync", "Disconnected from relay");
       this.authenticated = false;
       if (this.pingInterval) {

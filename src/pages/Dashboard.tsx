@@ -242,6 +242,24 @@ function Dashboard() {
   const dashData = useDashboard();
   const { loading, errors, refresh } = dashData;
 
+  // A row is paintable only after BOTH its data and staged shelf are ready.
+  const paintedRows = useRef(new Set<string>());
+  useEffect(() => {
+    const frames: number[] = [];
+    for (const [row, ready] of [["deck", deckReady], ["movies", moviesReady], ["shows", showsReady]] as const) {
+      if (!ready || loading[row] || paintedRows.current.has(row)) continue;
+      frames.push(requestAnimationFrame(() => {
+        frames.push(requestAnimationFrame(() => {
+          paintedRows.current.add(row);
+          logger.info("dashboard", "row first paint opportunity", {
+            row, ms: Math.round(performance.now() - (mountStartRef.current ?? performance.now())),
+          });
+        }));
+      }));
+    }
+    return () => frames.forEach(cancelAnimationFrame);
+  }, [deckReady, moviesReady, showsReady, loading]);
+
   // Apply parental controls to dashboard data
   const onDeck = useMemo(
     () => filterByRating(dashData.onDeck as (PlexMediaItem & { contentRating?: string })[]),

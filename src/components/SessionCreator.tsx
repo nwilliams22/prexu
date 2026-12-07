@@ -293,7 +293,7 @@ function SessionCreator({
 
         {relayUnavailable && <div role="status">
           <p style={styles.errorText}>{relayUnavailable}</p>
-          <button onClick={() => watchSync.retryConnection()}>Retry connection</button>
+          <button style={{ ...styles.startButton, margin: "0.75rem 1.25rem" }} onClick={() => watchSync.retryConnection()}>Retry connection</button>
         </div>}
         {/* Error */}
         {error && <p style={styles.errorText}>{error}</p>}

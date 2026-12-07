@@ -426,6 +426,22 @@ describe("WatchSyncService", () => {
       expect(mockWsInstance).not.toBe(firstInstance);
     });
 
+    it("times out a blackholed handshake and cancels the deadline on disconnect", async () => {
+      const open = vi.spyOn(MockWebSocket.prototype, "simulateOpen").mockImplementation(() => {});
+      watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
+      await vi.advanceTimersByTimeAsync(0);
+      const first = mockWsInstance;
+      const before = mockSockets.length;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(first!.readyState).toBe(MockWebSocket.CLOSED);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mockSockets.length).toBe(before + 1);
+      watchSync.disconnect();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(mockSockets.length).toBe(before + 1);
+      open.mockRestore();
+    });
+
     it("bounds failed reconnects and lets an explicit connect retry", async () => {
       watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
       await vi.advanceTimersByTimeAsync(0);
