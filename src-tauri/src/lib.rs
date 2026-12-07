@@ -22,6 +22,8 @@ mod player;
 mod util;
 #[cfg(target_os = "linux")]
 mod webkit_stability;
+#[cfg(any(target_os = "linux", test))]
+mod webview_watchdog;
 
 use tauri_plugin_log::{Target, TargetKind};
 use tauri::{AppHandle, Manager};
@@ -946,6 +948,12 @@ pub fn run() {
                     } else {
                         player::linux_compositor::install(&window, app.handle().clone());
                     }
+
+                    // Hung web-process watchdog (prexu-eokk): WebKitGTK 2.54
+                    // can deadlock the WebProcess main thread; this pings the
+                    // page and reloads it to Home when it stops answering.
+                    // After the compositor install so it sees the final view.
+                    webview_watchdog::install(&window);
 
                     // Close-time Plex timeline report (prexu-50f), same as the
                     // Windows path: on window close mid-playback the JS unmount
