@@ -119,6 +119,78 @@ describe("ControlsBottomBar responsive compaction (prexu-52ky)", () => {
     expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5);
   });
 
+  describe("speed select pin (BAD-624)", () => {
+    function lastPin(fn: ReturnType<typeof vi.fn>) {
+      return fn.mock.calls[fn.mock.calls.length - 1]?.[0];
+    }
+
+    it("does not pin the chrome merely because the select has focus", () => {
+      const onPanelPinChange = vi.fn();
+      render(<ControlsBottomBar {...baseProps({ onPanelPinChange })} />);
+      const select = screen.getByRole("combobox", { name: "Playback speed" });
+      fireEvent.focus(select);
+      expect(lastPin(onPanelPinChange)).toBe(false);
+    });
+
+    it("pins while the popup is open and releases after a mouse pick, keeping focus", () => {
+      const onPanelPinChange = vi.fn();
+      const onActivity = vi.fn();
+      render(<ControlsBottomBar {...baseProps({ onPanelPinChange, onActivity })} />);
+      const select = screen.getByRole("combobox", { name: "Playback speed" });
+      select.focus();
+      fireEvent.mouseDown(select, { button: 0, clientX: 10, clientY: 10 });
+      expect(lastPin(onPanelPinChange)).toBe(true);
+      fireEvent.change(select, { target: { value: "1.25" } });
+      fireEvent.change(select, { target: { value: "1" } });
+      expect(lastPin(onPanelPinChange)).toBe(false);
+      expect(document.activeElement).toBe(select);
+      expect(onActivity).toHaveBeenCalled();
+    });
+
+    it("releases after a keyboard-opened pick", () => {
+      const onPanelPinChange = vi.fn();
+      render(<ControlsBottomBar {...baseProps({ onPanelPinChange })} />);
+      const select = screen.getByRole("combobox", { name: "Playback speed" });
+      fireEvent.keyDown(select, { key: "ArrowDown", altKey: true });
+      expect(lastPin(onPanelPinChange)).toBe(true);
+      fireEvent.keyDown(select, { key: "Enter" });
+      expect(lastPin(onPanelPinChange)).toBe(false);
+    });
+
+    it("releases when the app loses focus or the pointer moves/leaves", () => {
+      const onPanelPinChange = vi.fn();
+      render(<ControlsBottomBar {...baseProps({ onPanelPinChange })} />);
+      const select = screen.getByRole("combobox", { name: "Playback speed" });
+
+      fireEvent.mouseDown(select, { button: 0, clientX: 10, clientY: 10 });
+      expect(lastPin(onPanelPinChange)).toBe(true);
+      act(() => { window.dispatchEvent(new Event("blur")); });
+      expect(lastPin(onPanelPinChange)).toBe(false);
+
+      fireEvent.mouseDown(select, { button: 0, clientX: 10, clientY: 10 });
+      expect(lastPin(onPanelPinChange)).toBe(true);
+      // Sub-threshold jitter at the click point does not release.
+      fireEvent.mouseMove(document, { clientX: 11, clientY: 11 });
+      expect(lastPin(onPanelPinChange)).toBe(true);
+      fireEvent.mouseMove(document, { clientX: 300, clientY: 200 });
+      expect(lastPin(onPanelPinChange)).toBe(false);
+
+      fireEvent.mouseDown(select, { button: 0, clientX: 10, clientY: 10 });
+      expect(lastPin(onPanelPinChange)).toBe(true);
+      fireEvent.mouseLeave(document.documentElement);
+      expect(lastPin(onPanelPinChange)).toBe(false);
+    });
+
+    it("a second mousedown on the select (closing the popup with no change) releases", () => {
+      const onPanelPinChange = vi.fn();
+      render(<ControlsBottomBar {...baseProps({ onPanelPinChange })} />);
+      const select = screen.getByRole("combobox", { name: "Playback speed" });
+      fireEvent.mouseDown(select, { button: 0 });
+      fireEvent.mouseDown(select, { button: 0 });
+      expect(lastPin(onPanelPinChange)).toBe(false);
+    });
+  });
+
   function renderAtWidth(width: number, overrides?: Record<string, unknown>) {
     const utils = render(<ControlsBottomBar {...baseProps(overrides)} />);
     act(() => {

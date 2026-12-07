@@ -37,6 +37,10 @@ function SeekBar({ seekBar, currentTime, duration, mobile }: SeekBarProps) {
         onTouchMove={seekBar.handleTouchMove}
         onTouchEnd={seekBar.handleTouchEnd}
       >
+        {/* Full-length track (BAD-624): without it only the buffered and
+            played ranges are painted, so the bar looked like it spanned
+            just the readahead window instead of the whole row. */}
+        <div data-testid="seek-track" style={styles.seekBarTrack} />
         {/* Buffered range */}
         <div
           style={{
@@ -109,6 +113,17 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     cursor: "pointer",
     flex: 1,
+  },
+  seekBarTrack: {
+    position: "absolute",
+    top: "50%",
+    left: 0,
+    right: 0,
+    height: "4px",
+    marginTop: "-2px",
+    background: "rgba(255,255,255,0.12)",
+    borderRadius: "2px",
+    pointerEvents: "none",
   },
   seekBarBuffered: {
     position: "absolute",

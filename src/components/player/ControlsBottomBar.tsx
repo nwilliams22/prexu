@@ -138,9 +138,47 @@ function ControlsBottomBar({
   const [enhancementsOpen, setEnhancementsOpen] = useState(false);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  // True only while the native speed <select> popup is believed open
+  // (BAD-624). The pin used to follow focus, but a native select keeps
+  // focus after a pick, and neither window blur nor the pointer leaving
+  // the window moves element focus — so the chrome stayed up for good.
+  // The popup emits no page events, so "open" is inferred: set on the
+  // opening mousedown / keyboard-open key, cleared on change, blur,
+  // Escape/Enter, window blur, or the next genuine pointer movement over
+  // the page (which only arrives once the popup has released the pointer).
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  const speedOpenPointRef = useRef<{ x: number; y: number } | null>(null);
 
   const anyPanelOpen =
-    subtitleMenuOpen || audioMenuOpen || enhancementsOpen || subtitleSearchOpen;
+    subtitleMenuOpen ||
+    audioMenuOpen ||
+    enhancementsOpen ||
+    subtitleSearchOpen ||
+    speedMenuOpen;
+
+  useEffect(() => {
+    if (!speedMenuOpen) return;
+    const release = (reason: string) => {
+      logger.debug("player", "speed menu pin released", { reason });
+      speedOpenPointRef.current = null;
+      setSpeedMenuOpen(false);
+    };
+    const onWindowBlur = () => release("window-blur");
+    const onPointerMove = (e: MouseEvent) => {
+      const origin = speedOpenPointRef.current;
+      if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 5) return;
+      release("pointer-move");
+    };
+    const onLeave = () => release("pointer-left-window");
+    window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("mousemove", onPointerMove);
+    document.documentElement.addEventListener("mouseleave", onLeave);
+    return () => {
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("mousemove", onPointerMove);
+      document.documentElement.removeEventListener("mouseleave", onLeave);
+    };
+  }, [speedMenuOpen]);
   useEffect(() => {
     onPanelPinChange?.(anyPanelOpen);
     return () => onPanelPinChange?.(false);
@@ -420,9 +458,33 @@ function ControlsBottomBar({
             {!compaction.rightOverflow && <select
               aria-label="Playback speed"
               value={player.playbackRate}
-              onChange={(event) => player.setPlaybackRate(Number(event.target.value))}
-              onFocus={() => onPanelPinChange?.(true)}
-              onBlur={() => onPanelPinChange?.(false)}
+              onChange={(event) => {
+                player.setPlaybackRate(Number(event.target.value));
+                setSpeedMenuOpen(false);
+                // Restart the normal idle countdown from the pick.
+                onActivity?.();
+              }}
+              onMouseDown={(event) => {
+                if (event.button !== 0) return;
+                speedOpenPointRef.current = { x: event.clientX, y: event.clientY };
+                // A mousedown on an open select closes its popup.
+                setSpeedMenuOpen((open) => !open);
+                onActivity?.();
+              }}
+              onKeyDown={(event) => {
+                const opens =
+                  (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) ||
+                  event.key === "F4" ||
+                  event.key === " ";
+                if (opens) {
+                  speedOpenPointRef.current = null;
+                  setSpeedMenuOpen(true);
+                } else if (event.key === "Escape" || event.key === "Enter" || event.key === "Tab") {
+                  setSpeedMenuOpen(false);
+                }
+                onActivity?.();
+              }}
+              onBlur={() => setSpeedMenuOpen(false)}
               style={{ background: "#14141e", color: "white", border: 0, borderRadius: 4, padding: 4 }}
             >
               {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
