@@ -516,6 +516,12 @@ function useStackedLayout(): boolean {
   return stacked;
 }
 
+// Post-play is a dark, cinematic surface in both themes (like the player
+// chrome), so its text colours are fixed rather than theme variables — the
+// light theme's dark text is unreadable over the blurred backdrop.
+const TEXT_PRIMARY = "#ffffff";
+const TEXT_SECONDARY = "rgba(255,255,255,0.72)";
+
 const styles: Record<string, React.CSSProperties> = {
   container: {
     // Full-screen overlay. A blurred, dimmed copy of the next item's art
@@ -524,7 +530,7 @@ const styles: Record<string, React.CSSProperties> = {
     // past EOF still works.
     position: "absolute",
     inset: 0,
-    background: "var(--bg-primary)",
+    background: "#07090d",
     zIndex: 30,
     animation: "fadeIn 0.3s ease-out",
     overflow: "hidden",
@@ -535,14 +541,14 @@ const styles: Record<string, React.CSSProperties> = {
     backgroundSize: "cover",
     backgroundPosition: "center",
     filter: "blur(36px) saturate(1.15)",
-    opacity: 0.55,
+    opacity: 0.5,
     transform: "scale(1.08)",
   },
   scrim: {
     position: "absolute",
     inset: 0,
     background:
-      "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.25) 40%, rgba(0,0,0,0.75) 100%)",
+      "linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,0.85) 100%)",
   },
   content: {
     position: "relative",
@@ -573,7 +579,7 @@ const styles: Record<string, React.CSSProperties> = {
   headerLabel: {
     fontSize: "clamp(0.8rem, 0.9vw, 1.2rem)",
     fontWeight: 700,
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
     letterSpacing: "0.12em",
   },
   hero: {
@@ -621,7 +627,7 @@ const styles: Record<string, React.CSSProperties> = {
     top: "0.75rem",
     left: "0.75rem",
     background: "rgba(0,0,0,0.75)",
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     fontSize: "clamp(0.65rem, 0.7vw, 0.95rem)",
     fontWeight: 700,
     letterSpacing: "0.08em",
@@ -654,28 +660,28 @@ const styles: Record<string, React.CSSProperties> = {
   progressLine: {
     fontSize: "clamp(0.8rem, 0.85vw, 1.15rem)",
     fontWeight: 600,
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
     letterSpacing: "0.02em",
   },
   eyebrow: {
     fontSize: "clamp(0.95rem, 1.1vw, 1.6rem)",
     fontWeight: 600,
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
   },
   title: {
     fontSize: "clamp(1.75rem, 2.6vw, 4rem)",
     fontWeight: 700,
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     margin: 0,
     lineHeight: 1.15,
   },
   subtitle: {
     fontSize: "clamp(1rem, 1.1vw, 1.6rem)",
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
   },
   synopsis: {
     fontSize: "clamp(0.95rem, 1vw, 1.45rem)",
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     opacity: 0.85,
     lineHeight: 1.55,
     margin: 0,
@@ -688,7 +694,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     gap: "0.4rem",
     fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
     alignItems: "center",
   },
   metaDot: {
@@ -696,14 +702,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
   creditLine: {
     fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   creditLabel: {
     fontWeight: 600,
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     opacity: 0.7,
   },
   countdownSection: {
@@ -715,7 +721,7 @@ const styles: Record<string, React.CSSProperties> = {
   countdownLabel: {
     fontSize: "clamp(0.85rem, 0.95vw, 1.3rem)",
     fontWeight: 600,
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     letterSpacing: "0.03em",
   },
   countdownTrack: {
@@ -748,7 +754,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   stopButton: {
     background: "rgba(255,255,255,0.12)",
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     fontSize: "clamp(1rem, 1.05vw, 1.5rem)",
     fontWeight: 500,
     padding: "0.7em 1.8em",
@@ -774,7 +780,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   shortcutHint: {
     fontSize: "clamp(0.75rem, 0.8vw, 1.1rem)",
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
     letterSpacing: "0.04em",
     opacity: 0.8,
   },
@@ -784,7 +790,7 @@ const styles: Record<string, React.CSSProperties> = {
   upNextLabel: {
     fontSize: "clamp(0.75rem, 0.85vw, 1.15rem)",
     fontWeight: 700,
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
     letterSpacing: "0.12em",
     marginBottom: "0.75rem",
   },
@@ -856,12 +862,12 @@ const styles: Record<string, React.CSSProperties> = {
   },
   upNextRuntime: {
     fontSize: "clamp(0.7rem, 0.75vw, 1rem)",
-    color: "var(--text-secondary)",
+    color: TEXT_SECONDARY,
   },
   upNextTitle: {
     fontSize: "clamp(0.85rem, 0.95vw, 1.3rem)",
     fontWeight: 600,
-    color: "var(--text-primary)",
+    color: TEXT_PRIMARY,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
