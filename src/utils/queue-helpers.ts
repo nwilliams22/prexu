@@ -16,6 +16,9 @@ export function buildQueueFromItems(items: PlexMediaItem[]): QueueItem[] {
           title: ep.grandparentTitle || ep.title,
           subtitle: `S${String(ep.parentIndex).padStart(2, "0")}E${String(ep.index).padStart(2, "0")} · ${ep.title}`,
           thumb: ep.grandparentThumb || ep.thumb,
+          episodeThumb: ep.thumb || undefined,
+          art: ep.art || ep.grandparentArt || undefined,
+          viewed: (ep.viewCount ?? 0) > 0,
           duration: ep.duration ?? 0,
           type: "episode" as const,
         };
@@ -27,6 +30,7 @@ export function buildQueueFromItems(items: PlexMediaItem[]): QueueItem[] {
           ? String((item as { year?: number }).year)
           : "",
         thumb: item.thumb,
+        art: item.art || undefined,
         duration: (item as { duration?: number }).duration ?? 0,
         type: "movie" as const,
       };

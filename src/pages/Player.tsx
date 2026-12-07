@@ -696,9 +696,9 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
   // QueuePanel memo boundaries aren't pierced by inline lambdas or fresh
   // object references on every render. (prexu-bgz.35)
   const postPlayPosterUrl = useCallback(
-    (path: string) =>
+    (path: string, width = 480, height = 270) =>
       server
-        ? getImageUrl(server.uri, server.accessToken, path, 480, 270)
+        ? getImageUrl(server.uri, server.accessToken, path, width, height)
         : "",
     [server?.uri, server?.accessToken],
   );

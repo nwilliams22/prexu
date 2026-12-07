@@ -59,6 +59,11 @@ describe("buildQueueFromItems", () => {
       title: "Breaking Bad",
       subtitle: "S01E01 · Pilot",
       thumb: "/thumb/show",
+      // The episode's own still rides along for PostPlay; the queue panel
+      // keeps showing the show poster in `thumb`.
+      episodeThumb: "/thumb/2",
+      art: undefined,
+      viewed: false,
       duration: 3480000,
       type: "episode",
     });

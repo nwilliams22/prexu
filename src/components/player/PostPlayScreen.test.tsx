@@ -376,4 +376,134 @@ describe("PostPlayScreen", () => {
     expect(screen.queryByText(/Directed by/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Starring/i)).not.toBeInTheDocument();
   });
+
+  describe("artwork and titles (BAD-626)", () => {
+    const showEp = (n: number, extra: Partial<QueueItem> = {}): QueueItem => ({
+      ratingKey: `ep-${n}`,
+      title: "Prexu QA Seasons",
+      subtitle: `S01E${String(n).padStart(2, "0")} · Episode Title ${n}`,
+      thumb: "/library/metadata/17/thumb",
+      duration: 1320000,
+      type: "episode",
+      ...extra,
+    });
+
+    it("uses the episode still for the hero, not the show poster", () => {
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={showEp(19, { episodeThumb: "/library/metadata/119/thumb" })}
+        />,
+      );
+      const hero = screen.getByTestId("postplay-hero-image");
+      expect(hero).toHaveAttribute(
+        "src",
+        "https://plex.example/img/library/metadata/119/thumb",
+      );
+      expect(hero).toHaveAttribute("data-fallback", "false");
+    });
+
+    it("falls back to the show poster when the episode has no still", () => {
+      render(<PostPlayScreen {...baseProps} nextItem={showEp(19)} />);
+      const hero = screen.getByTestId("postplay-hero-image");
+      expect(hero).toHaveAttribute(
+        "src",
+        "https://plex.example/img/library/metadata/17/thumb",
+      );
+      expect(hero).toHaveAttribute("data-fallback", "true");
+    });
+
+    it("uses the episode title as the headline with the show name above it", () => {
+      render(
+        <PostPlayScreen {...baseProps} nextItem={showEp(19)} />,
+      );
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Episode Title 19" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Prexu QA Seasons")).toBeInTheDocument();
+    });
+
+    it("renders the blurred backdrop from art, else from the hero image", () => {
+      const { unmount } = render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={showEp(19, { art: "/library/metadata/17/art" })}
+        />,
+      );
+      expect(
+        screen.getByTestId("postplay-backdrop").style.backgroundImage,
+      ).toContain("/library/metadata/17/art");
+      unmount();
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={showEp(19, { episodeThumb: "/library/metadata/119/thumb" })}
+        />,
+      );
+      expect(
+        screen.getByTestId("postplay-backdrop").style.backgroundImage,
+      ).toContain("/library/metadata/119/thumb");
+    });
+
+    it("labels Coming up tiles with episode titles and per-episode stills", () => {
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={showEp(19)}
+          upNext={[
+            showEp(20, { episodeThumb: "/library/metadata/120/thumb", viewed: true }),
+            showEp(21),
+          ]}
+        />,
+      );
+      const tiles = screen.getAllByTestId("postplay-upnext-tile");
+      expect(tiles).toHaveLength(2);
+      expect(tiles[0]).toHaveTextContent("Episode Title 20");
+      expect(tiles[0]).toHaveTextContent("S1 E20");
+      expect(tiles[0]).toHaveTextContent("22 min");
+      expect(tiles[0]).not.toHaveTextContent("Prexu QA Seasons");
+      expect(tiles[0].querySelector("img")).toHaveAttribute(
+        "src",
+        "https://plex.example/img/library/metadata/120/thumb",
+      );
+      expect(tiles[0].querySelector('[aria-label="Watched"]')).not.toBeNull();
+      // No still → show poster fallback, still labelled with the episode title.
+      expect(tiles[1]).toHaveTextContent("Episode Title 21");
+      expect(tiles[1].querySelector("img")).toHaveAttribute(
+        "data-fallback",
+        "true",
+      );
+      expect(tiles[1].querySelector('[aria-label="Watched"]')).toBeNull();
+    });
+
+    it("prefers landscape art for a movie hero and keeps the movie title", () => {
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={{ ...movieItem, art: "/library/metadata/7/art" }}
+        />,
+      );
+      expect(screen.getByTestId("postplay-hero-image")).toHaveAttribute(
+        "src",
+        "https://plex.example/img/library/metadata/7/art",
+      );
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Inception" }),
+      ).toBeInTheDocument();
+    });
+
+    it("passes larger size hints for the hero than for tiles", () => {
+      const posterUrl = vi.fn((p: string) => p);
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          posterUrl={posterUrl}
+          nextItem={showEp(19, { episodeThumb: "/h" })}
+          upNext={[showEp(20, { episodeThumb: "/t" })]}
+        />,
+      );
+      expect(posterUrl).toHaveBeenCalledWith("/h", 1280, 720);
+      expect(posterUrl).toHaveBeenCalledWith("/t", 480, 270);
+    });
+  });
 });

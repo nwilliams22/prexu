@@ -31,7 +31,8 @@ interface PostPlayScreenProps {
   nextItem: QueueItem;
   onPlayNext: () => void;
   onStop: () => void;
-  posterUrl: (path: string) => string;
+  /** Build an image URL; width/height are a size hint for the transcoder. */
+  posterUrl: (path: string, width?: number, height?: number) => string;
   countdownSeconds?: number;
   /** Persisted preference: when true, countdown auto-fires onPlayNext. */
   autoPlayEnabled: boolean;
@@ -250,6 +251,19 @@ export default function PostPlayScreen({
   }, [episodeProgress, playlistContext]);
 
   const durationMin = Math.round(nextItem.duration / 60000);
+  const heroImage = pickHeroImage(nextItem);
+  const backdropPath = nextItem.art || heroImage.path;
+  const stacked = useStackedLayout();
+
+  // Episodes: the episode title is the headline and the show name sits above
+  // it. Movies keep their own title as the headline.
+  const headline =
+    nextItem.type === "episode" ? cleanSubtitle || nextItem.title : nextItem.title;
+  const eyebrow =
+    nextItem.type === "episode" && headline !== nextItem.title
+      ? nextItem.title
+      : null;
+  const movieSubtitle = nextItem.type === "episode" ? null : cleanSubtitle;
 
   return (
     <div
@@ -258,29 +272,62 @@ export default function PostPlayScreen({
       aria-modal="true"
       aria-label="Playing next"
     >
+      {backdropPath && (
+        <div
+          data-testid="postplay-backdrop"
+          aria-hidden="true"
+          style={{
+            ...styles.backdrop,
+            backgroundImage: `url("${posterUrl(backdropPath, 960, 540)}")`,
+          }}
+        />
+      )}
+      <div style={styles.scrim} aria-hidden="true" />
+
       <div style={styles.content}>
-        {transitionBanner && (
-          <div style={styles.transitionBanner}>{transitionBanner}</div>
-        )}
+        <div style={styles.header}>
+          {transitionBanner && (
+            <div style={styles.transitionBanner}>{transitionBanner}</div>
+          )}
+          <div style={styles.headerLabel}>PLAYING NEXT</div>
+        </div>
 
-        <div style={styles.headerLabel}>PLAYING NEXT</div>
-
-        <div style={styles.mainRow}>
-          {/* Hero thumbnail with watched chip */}
-          <div style={styles.thumbContainer}>
+        <div
+          style={{
+            ...styles.hero,
+            ...(stacked ? styles.heroStacked : null),
+          }}
+        >
+          <div
+            style={{
+              ...styles.heroArtWrap,
+              ...(stacked ? styles.heroArtWrapStacked : null),
+            }}
+          >
             <img
-              src={posterUrl(nextItem.thumb)}
+              src={posterUrl(heroImage.path, 1280, 720)}
               alt=""
-              style={styles.thumb}
+              data-testid="postplay-hero-image"
+              data-fallback={heroImage.fallback ? "true" : "false"}
+              style={{
+                ...styles.heroArt,
+                objectFit: heroImage.fallback ? "contain" : "cover",
+              }}
             />
             {watched && (
               <div style={styles.watchedChip} aria-label="Already watched">
                 WATCHED
               </div>
             )}
+            {autoPlayEnabled && (
+              <div style={styles.heroCountdownTrack} aria-hidden="true">
+                <div
+                  style={{ ...styles.countdownFill, width: `${progressPct}%` }}
+                />
+              </div>
+            )}
           </div>
 
-          {/* Item details */}
           <div style={styles.details}>
             <div style={styles.badgeRow}>
               {badge && nextItem.type === "episode" && (
@@ -290,16 +337,15 @@ export default function PostPlayScreen({
                 <span style={styles.progressLine}>{progressLine}</span>
               )}
             </div>
-            <h2 style={styles.title}>{nextItem.title}</h2>
-            {cleanSubtitle && (
-              <div style={styles.subtitle}>{cleanSubtitle}</div>
-            )}
-            {synopsis && <p style={styles.synopsis}>{synopsis}</p>}
+            {eyebrow && <div style={styles.eyebrow}>{eyebrow}</div>}
+            <h2 style={styles.title}>{headline}</h2>
+            {movieSubtitle && <div style={styles.subtitle}>{movieSubtitle}</div>}
             <div style={styles.metaRow}>
               {durationMin > 0 && <span>{durationMin} min</span>}
-              {airDate && <span style={styles.metaDot}>·</span>}
+              {airDate && durationMin > 0 && <span style={styles.metaDot}>·</span>}
               {airDate && <span>{airDate}</span>}
             </div>
+            {synopsis && <p style={styles.synopsis}>{synopsis}</p>}
             {directors && directors.length > 0 && (
               <div style={styles.creditLine}>
                 <span style={styles.creditLabel}>Directed by</span>{" "}
@@ -312,168 +358,271 @@ export default function PostPlayScreen({
                 {cast.join(", ")}
               </div>
             )}
+
+            {autoPlayEnabled && (
+              <div style={styles.countdownSection} aria-live="polite">
+                <span style={styles.countdownLabel}>
+                  Auto-playing in {countdown}s
+                </span>
+                <div style={styles.countdownTrack}>
+                  <div
+                    style={{ ...styles.countdownFill, width: `${progressPct}%` }}
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={countdownSeconds}
+                    aria-valuenow={countdownSeconds - countdown}
+                    aria-label="Auto-play countdown"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div style={styles.buttonRow}>
+              <button
+                type="button"
+                onClick={onPlayNext}
+                style={styles.playNowButton}
+              >
+                Play Now
+              </button>
+              <button type="button" onClick={onStop} style={styles.stopButton}>
+                Stop
+              </button>
+            </div>
+            <div style={styles.actionsFooter}>
+              <label style={styles.autoPlayToggle}>
+                <input
+                  type="checkbox"
+                  checked={autoPlayEnabled}
+                  onChange={handleToggleAutoPlay}
+                  style={{ accentColor: "var(--accent)" }}
+                />
+                AUTO PLAY ON
+              </label>
+              <span style={styles.shortcutHint}>
+                Enter to play · Esc to stop
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Coming up — small horizontal strip of the next 2-4 queue items
-            after `nextItem`. Helps fill the larger overlay area without
-            making the screen feel sparse. */}
+        {/* Coming up — full-width grid. Column count follows the window
+            width; rows past the first collapse to zero height, so the
+            number of tiles shown grows with the space available. */}
         {upNext && upNext.length > 0 && (
-          <div style={styles.upNextSection}>
+          <section style={styles.upNextSection} aria-label="Coming up">
             <div style={styles.upNextLabel}>COMING UP</div>
-            <div style={styles.upNextRow}>
+            <ul style={styles.upNextGrid}>
               {upNext.map((item) => {
                 const itemBadge =
                   item.type === "episode"
                     ? parseSeasonEpisodeBadge(item.subtitle)
                     : null;
+                const tileImage = pickTileImage(item);
+                const tileMin = Math.round(item.duration / 60000);
                 return (
-                  <div key={item.ratingKey} style={styles.upNextCard}>
-                    <img
-                      src={posterUrl(item.thumb)}
-                      alt=""
-                      style={styles.upNextThumb}
-                      loading="lazy"
-                    />
-                    <div style={styles.upNextInfo}>
-                      {itemBadge && (
-                        <span style={styles.upNextBadge}>{itemBadge}</span>
+                  <li
+                    key={item.ratingKey}
+                    style={styles.upNextCard}
+                    data-testid="postplay-upnext-tile"
+                  >
+                    <div style={styles.upNextThumbWrap}>
+                      <img
+                        src={posterUrl(tileImage.path, 480, 270)}
+                        alt=""
+                        style={{
+                          ...styles.upNextThumb,
+                          objectFit: tileImage.fallback ? "contain" : "cover",
+                        }}
+                        data-fallback={tileImage.fallback ? "true" : "false"}
+                        loading="lazy"
+                      />
+                      {item.viewed && (
+                        <span style={styles.upNextWatched} aria-label="Watched">
+                          ✓
+                        </span>
                       )}
-                      <span style={styles.upNextTitle}>{item.title}</span>
                     </div>
-                  </div>
+                    <div style={styles.upNextInfo}>
+                      <div style={styles.upNextMetaRow}>
+                        {itemBadge && (
+                          <span style={styles.upNextBadge}>{itemBadge}</span>
+                        )}
+                        {tileMin > 0 && (
+                          <span style={styles.upNextRuntime}>{tileMin} min</span>
+                        )}
+                      </div>
+                      <span style={styles.upNextTitle}>{tileTitle(item)}</span>
+                    </div>
+                  </li>
                 );
               })}
-            </div>
-          </div>
+            </ul>
+          </section>
         )}
-
-        {/* Countdown progress bar — full-width, more visible than the old 48x48 ring */}
-        {autoPlayEnabled && (
-          <div style={styles.countdownSection} aria-live="polite">
-            <div style={styles.countdownLabelRow}>
-              <span style={styles.countdownLabel}>
-                Auto-playing in {countdown}s
-              </span>
-            </div>
-            <div style={styles.countdownTrack}>
-              <div
-                style={{ ...styles.countdownFill, width: `${progressPct}%` }}
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={countdownSeconds}
-                aria-valuenow={countdownSeconds - countdown}
-                aria-label="Auto-play countdown"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Actions */}
-        <div style={styles.actions}>
-          <label style={styles.autoPlayToggle}>
-            <input
-              type="checkbox"
-              checked={autoPlayEnabled}
-              onChange={handleToggleAutoPlay}
-              style={{ accentColor: "var(--accent)" }}
-            />
-            AUTO PLAY ON
-          </label>
-          <div style={styles.buttonRow}>
-            <button
-              type="button"
-              onClick={onPlayNext}
-              style={styles.playNowButton}
-            >
-              Play Now
-            </button>
-            <button
-              type="button"
-              onClick={onStop}
-              style={styles.stopButton}
-            >
-              Stop
-            </button>
-          </div>
-        </div>
-
-        <div style={styles.shortcutHint}>
-          Enter to play · Esc to stop
-        </div>
       </div>
     </div>
   );
 }
 
+/**
+ * Hero image for the next item. Episodes use their own still and fall back
+ * to the show poster (`thumb`) only when the still is missing. Movies prefer
+ * landscape `art` over the portrait poster.
+ */
+export function pickHeroImage(item: QueueItem): { path: string; fallback: boolean } {
+  if (item.type === "episode") {
+    if (item.episodeThumb) return { path: item.episodeThumb, fallback: false };
+    return { path: item.thumb, fallback: true };
+  }
+  if (item.art) return { path: item.art, fallback: false };
+  return { path: item.thumb, fallback: true };
+}
+
+/** Tile image: episode still, else the queue thumb (show/movie poster). */
+export function pickTileImage(item: QueueItem): { path: string; fallback: boolean } {
+  if (item.type === "episode" && item.episodeThumb) {
+    return { path: item.episodeThumb, fallback: false };
+  }
+  if (item.type === "movie" && item.art) return { path: item.art, fallback: false };
+  return { path: item.thumb, fallback: true };
+}
+
+/** Tile label: the episode title for episodes, the item title otherwise. */
+export function tileTitle(item: QueueItem): string {
+  if (item.type !== "episode") return item.title;
+  return stripBadgePrefix(item.subtitle) || item.title;
+}
+
+/**
+ * Tall windows (portrait or near-square, e.g. 1780×2000) stack the hero art
+ * above the details so the art can use the full width; landscape windows
+ * place them side by side.
+ */
+function useStackedLayout(): boolean {
+  const query = "(max-aspect-ratio: 11/10)";
+  const get = () =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(query).matches
+      : false;
+  const [stacked, setStacked] = useState(get);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(query);
+    const onChange = () => setStacked(mql.matches);
+    mql.addEventListener?.("change", onChange);
+    return () => mql.removeEventListener?.("change", onChange);
+  }, []);
+  return stacked;
+}
+
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    // Full-screen overlay in opaque Prexu navy. The paused video frame
-    // underneath is fully covered so the user sees a clean transition
-    // card. Player chrome (seek bar, transport controls) remains visible
-    // above this layer's z-index so scrubbing past EOF still works.
+    // Full-screen overlay. A blurred, dimmed copy of the next item's art
+    // fills the window behind the content. Player chrome (seek bar,
+    // transport controls) remains above this layer's z-index so scrubbing
+    // past EOF still works.
     position: "absolute",
     inset: 0,
     background: "var(--bg-primary)",
     zIndex: 30,
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "flex-start",
-    padding: "2.5rem 3rem",
     animation: "fadeIn 0.3s ease-out",
     overflow: "hidden",
   },
+  backdrop: {
+    position: "absolute",
+    inset: "-60px",
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    filter: "blur(36px) saturate(1.15)",
+    opacity: 0.55,
+    transform: "scale(1.08)",
+  },
+  scrim: {
+    position: "absolute",
+    inset: 0,
+    background:
+      "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.25) 40%, rgba(0,0,0,0.75) 100%)",
+  },
   content: {
-    width: "100%",
+    position: "relative",
     height: "100%",
+    boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
-    gap: "1.25rem",
+    gap: "clamp(1rem, 2.5vh, 2.5rem)",
+    padding: "clamp(1.5rem, 3.5vw, 5rem)",
+    overflow: "hidden",
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    gap: "1rem",
+    flexShrink: 0,
   },
   transitionBanner: {
-    display: "inline-block",
     background: "var(--accent)",
     color: "#000",
-    fontSize: "0.7rem",
+    fontSize: "clamp(0.7rem, 0.8vw, 1rem)",
     fontWeight: 700,
     letterSpacing: "0.1em",
     padding: "0.3rem 0.65rem",
     borderRadius: "999px",
-    marginBottom: "0.85rem",
     textTransform: "uppercase",
   },
   headerLabel: {
-    fontSize: "0.8rem",
+    fontSize: "clamp(0.8rem, 0.9vw, 1.2rem)",
     fontWeight: 700,
     color: "var(--text-secondary)",
-    letterSpacing: "0.1em",
-    marginBottom: "1.25rem",
+    letterSpacing: "0.12em",
   },
-  mainRow: {
+  hero: {
+    flex: "1 1 auto",
+    minHeight: 0,
     display: "flex",
-    gap: "2rem",
-    alignItems: "flex-start",
-    flex: 1,
+    alignItems: "center",
+    gap: "clamp(1.5rem, 3.5vw, 5rem)",
+  },
+  heroStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    justifyContent: "center",
+  },
+  heroArtWrap: {
+    position: "relative",
+    flex: "0 0 48%",
+    maxHeight: "100%",
+    aspectRatio: "16 / 9",
+    borderRadius: "clamp(8px, 0.8vw, 16px)",
+    overflow: "hidden",
+    background: "rgba(0,0,0,0.35)",
+    boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
+  },
+  heroArtWrapStacked: {
+    flex: "0 1 auto",
+    width: "100%",
     minHeight: 0,
   },
-  thumbContainer: {
-    position: "relative",
-    flexShrink: 0,
+  heroArt: {
+    display: "block",
+    width: "100%",
+    height: "100%",
   },
-  thumb: {
-    width: "360px",
-    height: "203px",
-    borderRadius: "10px",
-    objectFit: "cover",
-    boxShadow: "0 10px 30px rgba(0,0,0,0.5)",
+  heroCountdownTrack: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: "5px",
+    background: "rgba(255,255,255,0.15)",
   },
   watchedChip: {
     position: "absolute",
-    top: "0.6rem",
-    left: "0.6rem",
+    top: "0.75rem",
+    left: "0.75rem",
     background: "rgba(0,0,0,0.75)",
     color: "var(--text-primary)",
-    fontSize: "0.65rem",
+    fontSize: "clamp(0.65rem, 0.7vw, 0.95rem)",
     fontWeight: 700,
     letterSpacing: "0.08em",
     padding: "0.25rem 0.55rem",
@@ -482,47 +631,54 @@ const styles: Record<string, React.CSSProperties> = {
   details: {
     display: "flex",
     flexDirection: "column",
-    gap: "0.4rem",
-    flex: 1,
+    gap: "clamp(0.4rem, 0.8vh, 0.9rem)",
+    flex: "1 1 0",
     minWidth: 0,
+    maxWidth: "70ch",
   },
   badgeRow: {
     display: "flex",
     alignItems: "center",
     gap: "0.75rem",
-    marginBottom: "0.15rem",
+    flexWrap: "wrap",
   },
   seasonEpisodeBadge: {
     background: "var(--accent)",
     color: "#000",
-    fontSize: "0.85rem",
+    fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
     fontWeight: 700,
     padding: "0.2rem 0.55rem",
     borderRadius: "4px",
     letterSpacing: "0.02em",
   },
   progressLine: {
-    fontSize: "0.8rem",
+    fontSize: "clamp(0.8rem, 0.85vw, 1.15rem)",
     fontWeight: 600,
     color: "var(--text-secondary)",
     letterSpacing: "0.02em",
   },
+  eyebrow: {
+    fontSize: "clamp(0.95rem, 1.1vw, 1.6rem)",
+    fontWeight: 600,
+    color: "var(--text-secondary)",
+  },
   title: {
-    fontSize: "1.75rem",
+    fontSize: "clamp(1.75rem, 2.6vw, 4rem)",
     fontWeight: 700,
     color: "var(--text-primary)",
     margin: 0,
-    lineHeight: 1.2,
+    lineHeight: 1.15,
   },
   subtitle: {
-    fontSize: "1rem",
+    fontSize: "clamp(1rem, 1.1vw, 1.6rem)",
     color: "var(--text-secondary)",
   },
   synopsis: {
-    fontSize: "0.95rem",
-    color: "var(--text-secondary)",
+    fontSize: "clamp(0.95rem, 1vw, 1.45rem)",
+    color: "var(--text-primary)",
+    opacity: 0.85,
     lineHeight: 1.55,
-    margin: "0.5rem 0 0 0",
+    margin: 0,
     display: "-webkit-box",
     WebkitLineClamp: 4,
     WebkitBoxOrient: "vertical",
@@ -531,18 +687,16 @@ const styles: Record<string, React.CSSProperties> = {
   metaRow: {
     display: "flex",
     gap: "0.4rem",
-    fontSize: "0.85rem",
+    fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
     color: "var(--text-secondary)",
-    marginTop: "0.6rem",
     alignItems: "center",
   },
   metaDot: {
     opacity: 0.6,
   },
   creditLine: {
-    fontSize: "0.85rem",
+    fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
     color: "var(--text-secondary)",
-    marginTop: "0.35rem",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -552,130 +706,164 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--text-primary)",
     opacity: 0.7,
   },
-  upNextSection: {
-    marginTop: "1.25rem",
-  },
-  upNextLabel: {
-    fontSize: "0.75rem",
-    fontWeight: 700,
-    color: "var(--text-secondary)",
-    letterSpacing: "0.1em",
-    marginBottom: "0.6rem",
-  },
-  upNextRow: {
-    display: "flex",
-    gap: "0.85rem",
-    overflow: "hidden",
-  },
-  upNextCard: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.4rem",
-    flex: "0 0 200px",
-    minWidth: 0,
-  },
-  upNextThumb: {
-    width: "200px",
-    height: "112px",
-    borderRadius: "6px",
-    objectFit: "cover",
-    background: "var(--bg-card)",
-  },
-  upNextInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.25rem",
-    minWidth: 0,
-  },
-  upNextBadge: {
-    alignSelf: "flex-start",
-    background: "rgba(229, 160, 13, 0.15)",
-    color: "var(--accent)",
-    fontSize: "0.65rem",
-    fontWeight: 700,
-    padding: "0.1rem 0.4rem",
-    borderRadius: "3px",
-    letterSpacing: "0.04em",
-  },
-  upNextTitle: {
-    fontSize: "0.85rem",
-    color: "var(--text-primary)",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
   countdownSection: {
-    marginTop: "1.5rem",
-  },
-  countdownLabelRow: {
+    marginTop: "clamp(0.5rem, 1.5vh, 1.5rem)",
     display: "flex",
-    justifyContent: "space-between",
-    marginBottom: "0.4rem",
+    flexDirection: "column",
+    gap: "0.45rem",
   },
   countdownLabel: {
-    fontSize: "0.75rem",
+    fontSize: "clamp(0.85rem, 0.95vw, 1.3rem)",
     fontWeight: 600,
-    color: "var(--text-secondary)",
-    letterSpacing: "0.05em",
+    color: "var(--text-primary)",
+    letterSpacing: "0.03em",
   },
   countdownTrack: {
     width: "100%",
-    height: "4px",
-    background: "rgba(255,255,255,0.12)",
-    borderRadius: "2px",
+    height: "6px",
+    background: "rgba(255,255,255,0.15)",
+    borderRadius: "3px",
     overflow: "hidden",
   },
   countdownFill: {
     height: "100%",
     background: "var(--accent)",
-    borderRadius: "2px",
+    borderRadius: "3px",
     transition: "width 1s linear",
-  },
-  actions: {
-    marginTop: "1.5rem",
-    display: "flex",
-    flexDirection: "column",
-    gap: "1rem",
-  },
-  autoPlayToggle: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.5rem",
-    fontSize: "0.75rem",
-    fontWeight: 700,
-    color: "var(--accent)",
-    letterSpacing: "0.05em",
-    cursor: "pointer",
   },
   buttonRow: {
     display: "flex",
     gap: "0.75rem",
+    marginTop: "clamp(0.4rem, 1vh, 1rem)",
   },
   playNowButton: {
     background: "var(--accent)",
     color: "#000",
-    fontSize: "0.95rem",
-    fontWeight: 600,
-    padding: "0.6rem 1.5rem",
+    fontSize: "clamp(1rem, 1.05vw, 1.5rem)",
+    fontWeight: 700,
+    padding: "0.7em 1.8em",
     borderRadius: "8px",
     border: "none",
     cursor: "pointer",
   },
   stopButton: {
-    background: "rgba(255,255,255,0.1)",
+    background: "rgba(255,255,255,0.12)",
     color: "var(--text-primary)",
-    fontSize: "0.95rem",
+    fontSize: "clamp(1rem, 1.05vw, 1.5rem)",
     fontWeight: 500,
-    padding: "0.6rem 1.5rem",
+    padding: "0.7em 1.8em",
     borderRadius: "8px",
-    border: "1px solid rgba(255,255,255,0.15)",
+    border: "1px solid rgba(255,255,255,0.2)",
+    cursor: "pointer",
+  },
+  actionsFooter: {
+    display: "flex",
+    alignItems: "center",
+    gap: "1.5rem",
+    flexWrap: "wrap",
+  },
+  autoPlayToggle: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    fontSize: "clamp(0.75rem, 0.8vw, 1.1rem)",
+    fontWeight: 700,
+    color: "var(--accent)",
+    letterSpacing: "0.05em",
     cursor: "pointer",
   },
   shortcutHint: {
-    marginTop: "1.25rem",
-    fontSize: "0.75rem",
+    fontSize: "clamp(0.75rem, 0.8vw, 1.1rem)",
     color: "var(--text-secondary)",
     letterSpacing: "0.04em",
-    opacity: 0.7,
+    opacity: 0.8,
+  },
+  upNextSection: {
+    flexShrink: 0,
+  },
+  upNextLabel: {
+    fontSize: "clamp(0.75rem, 0.85vw, 1.15rem)",
+    fontWeight: 700,
+    color: "var(--text-secondary)",
+    letterSpacing: "0.12em",
+    marginBottom: "0.75rem",
+  },
+  upNextGrid: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(clamp(200px, 15vw, 520px), 1fr))",
+    gridTemplateRows: "auto",
+    gridAutoRows: 0,
+    columnGap: "clamp(0.75rem, 1.2vw, 1.75rem)",
+    rowGap: 0,
+    overflow: "hidden",
+  },
+  upNextCard: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5rem",
+    minWidth: 0,
+    overflow: "hidden",
+  },
+  upNextThumbWrap: {
+    position: "relative",
+    aspectRatio: "16 / 9",
+    borderRadius: "8px",
+    overflow: "hidden",
+    background: "rgba(0,0,0,0.35)",
+  },
+  upNextThumb: {
+    display: "block",
+    width: "100%",
+    height: "100%",
+  },
+  upNextWatched: {
+    position: "absolute",
+    top: "0.4rem",
+    right: "0.4rem",
+    width: "1.5rem",
+    height: "1.5rem",
+    borderRadius: "50%",
+    background: "var(--accent)",
+    color: "#000",
+    fontSize: "0.8rem",
+    fontWeight: 700,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  upNextInfo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.3rem",
+    minWidth: 0,
+  },
+  upNextMetaRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+  },
+  upNextBadge: {
+    background: "rgba(229, 160, 13, 0.18)",
+    color: "var(--accent)",
+    fontSize: "clamp(0.65rem, 0.7vw, 0.95rem)",
+    fontWeight: 700,
+    padding: "0.1rem 0.4rem",
+    borderRadius: "3px",
+    letterSpacing: "0.04em",
+  },
+  upNextRuntime: {
+    fontSize: "clamp(0.7rem, 0.75vw, 1rem)",
+    color: "var(--text-secondary)",
+  },
+  upNextTitle: {
+    fontSize: "clamp(0.85rem, 0.95vw, 1.3rem)",
+    fontWeight: 600,
+    color: "var(--text-primary)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
 };

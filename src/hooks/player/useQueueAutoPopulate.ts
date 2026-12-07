@@ -73,6 +73,9 @@ export function useQueueAutoPopulate(
           title: e.grandparentTitle || e.title,
           subtitle: `S${String(e.parentIndex).padStart(2, "0")}E${String(e.index).padStart(2, "0")} · ${e.title}`,
           thumb: e.grandparentThumb || e.thumb,
+          episodeThumb: e.thumb || undefined,
+          art: e.art || e.grandparentArt || undefined,
+          viewed: (e.viewCount ?? 0) > 0,
           duration: e.duration,
           type: "episode" as const,
         });

@@ -59,18 +59,22 @@ export function derivePostPlayDetailProps(
 }
 
 /**
- * "Coming up" strip for PostPlayScreen — items after the next one in the
- * queue, capped at 4 so the strip stays short. The next item itself is
+ * "Coming up" row for PostPlayScreen — items after the next one in the
+ * queue, capped at UP_NEXT_MAX. PostPlay shows as many as fit one row at
+ * the current window width (4K fits more than 1280×800). The next item itself is
  * the hero card so we skip currentIndex+1 and start at +2.
  *
  * Returns undefined when there's nothing left to show — PostPlayScreen
  * checks that to decide whether to render the strip at all. Empty array
  * would force the section to mount with no children.
  */
+/** Most tiles the Coming up row can show (one row at 4K fullscreen). */
+export const UP_NEXT_MAX = 8;
+
 export function deriveUpNextSlice(
   queue: PlaybackQueue,
 ): QueueItem[] | undefined {
   const start = queue.currentIndex + 2;
-  const slice = queue.items.slice(start, start + 4);
+  const slice = queue.items.slice(start, start + UP_NEXT_MAX);
   return slice.length > 0 ? slice : undefined;
 }

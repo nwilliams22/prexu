@@ -3,6 +3,15 @@ export interface QueueItem {
   title: string;
   subtitle: string; // e.g., "S01E02 · Episode Title"
   thumb: string;
+  /**
+   * Episode still (the episode's own `thumb`). `thumb` stays the show poster
+   * for the queue panel; PostPlay prefers this and falls back to `thumb`.
+   */
+  episodeThumb?: string;
+  /** Backdrop art (episode/movie `art`, else show `grandparentArt`). */
+  art?: string;
+  /** True when Plex reported the item as watched when the queue was built. */
+  viewed?: boolean;
   duration: number; // milliseconds
   type: "movie" | "episode";
 }

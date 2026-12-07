@@ -145,13 +145,15 @@ describe("deriveUpNextSlice", () => {
     expect(result?.[1].ratingKey).toBe("4");
   });
 
-  it("caps the slice at 4 items", () => {
-    const items = Array.from({ length: 10 }, (_, i) =>
+  it("caps the slice at 8 items", () => {
+    const items = Array.from({ length: 14 }, (_, i) =>
       makeQueueItem(String(i + 1)),
     );
-    // currentIndex=0, slice starts at index 2 — should return items 3,4,5,6.
+    // currentIndex=0, slice starts at index 2 — should return items 3..10.
     const result = deriveUpNextSlice(makeQueue(items, 0));
-    expect(result).toHaveLength(4);
-    expect(result?.map((it) => it.ratingKey)).toEqual(["3", "4", "5", "6"]);
+    expect(result).toHaveLength(8);
+    expect(result?.map((it) => it.ratingKey)).toEqual([
+      "3", "4", "5", "6", "7", "8", "9", "10",
+    ]);
   });
 });
