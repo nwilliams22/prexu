@@ -315,6 +315,8 @@ jobs:
             for artifact in $bundle/$pattern; do
               test -f "$artifact"
               cp -f "$artifact" "$stage/"
+              # Tauri also signs deb/rpm; keep every signature that exists.
+              if [ -f "$artifact.sig" ]; then cp -f "$artifact.sig" "$stage/"; fi
               found=1
             done
             test "$found" = 1
@@ -322,7 +324,6 @@ jobs:
           for pattern in "${signed[@]}"; do
             for artifact in $bundle/$pattern; do
               test -s "$artifact.sig"
-              cp -f "$artifact.sig" "$stage/"
             done
           done
           # Installers sit at the top of the artifact zip; nothing else is staged.
