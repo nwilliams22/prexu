@@ -10,7 +10,7 @@ const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
@@ -20,7 +20,7 @@ try {
   // 1. sign in once so the profile persists, then relaunch = real cold start with a stored session.
   await s.windowId();
   await sleep(2500);
-  s.x('xdotool', 'mousemove', '800', '553', 'click', '1');
+  s.x('xdotool', 'mousemove', '800', '596', 'click', '1');
   for (let i = 0; i < 60 && !s.linked; i++) await sleep(500);
   if (!s.linked) throw new Error('PIN never linked');
   await sleep(8000); // let the app persist the token
@@ -41,7 +41,12 @@ try {
   const result = { scenario: name, app: s.appPath, window_ms: tWin, app_ready_ms: tReady, home_settled_ms: tHome,
     note: 'home_settled = first frame stable x3 polls (~1.5 s granularity). Xvfb/llvmpipe software rendering.' };
   if (name === 'cold-start') { writeFileSync(`${outDir}/cold-start.json`, JSON.stringify(result, null, 2)); console.log(result); }
-  else {
+  else if (name === 'idle-threads') {
+    await sleep(20000);
+    const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
+    const r = spawnSync('node', ['scripts/perf/threads.mjs', '--root-pid', String(pid), '--duration', String(duration), '--out', `${outDir}/idle-threads.json`], { stdio: 'inherit' });
+    code = r.status ?? 1;
+  } else {
     await sleep(5000);
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
     const r = spawnSync('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
