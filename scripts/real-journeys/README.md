@@ -69,6 +69,17 @@ slice reports as well as the required-row verdict. Attach it to the task;
   page, although the DOM checks still pass. QA
   fixtures carry no cast tags, so the role-tag `actor=` filter is not
   exercised with a real person here.
+- `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_SEASON_CAST=1 node scripts/real-journeys/native.mjs`
+  (driver `season-cast-driver.js`): season pages against the cast fixture
+  written by `python3 -I scripts/qa/seed-cast-fixture.py` (run it first; it
+  only edits the QA server's "Prexu QA Seasons" and "Prexu QA Show"). With
+  "Skip seasons page" on, the one-season show opens on its season page with
+  the show's title, year, rating, genres, summary, full cast with photos and
+  character names, and studio; Back leaves the show. Anthology seasons 2 and 3
+  list only their own people, and a person with no photo shows initials. With
+  the setting turned off in Settings, the show page stays and its season page
+  still carries the show's information. The fixture has no ratings or extras, so
+  those are not checked here.
 - `relay.mjs`: an isolated browser host and a real PIN-authenticated Tauri guest use
   the two identities and a fresh loopback production relay. Plain browser
   playback invokes native APIs, so the guest uses the supported native path. Session creation and invite dispatch use
