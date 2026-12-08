@@ -13,7 +13,7 @@ import { useSectionCollections } from "../hooks/useCollections";
 import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { usePreferences } from "../hooks/usePreferences";
 import { useParentalControls } from "../hooks/useParentalControls";
-import { useScrollRestoration } from "../hooks/useScrollRestoration";
+import { useScrollRestoration, type ScrollAnchorAdapter } from "../hooks/useScrollRestoration";
 import { getImageUrl, getPlaceholderUrl, getImageSrcSet } from "../services/plex-library";
 import VirtualizedLibraryGrid from "../components/VirtualizedLibraryGrid";
 import type { LibraryGridHandle } from "../components/VirtualizedLibraryGrid";
@@ -349,12 +349,35 @@ function LibraryView() {
   // entry -> first commit -> sparse store ready -> scroll restoration
   // applied -> (if the alpha jump bar is subsequently used) scroll
   // convergence settled, logged separately in VirtualizedLibraryGrid.
+  // Back restores by item anchor, not pixel offset (BAD-638): the grid's
+  // unmeasured rows use estimated heights, so a saved pixel value lands rows
+  // away from the item that was actually at the top of the viewport.
+  const itemsRef = useRef(filteredItems);
+  itemsRef.current = filteredItems;
+  const scrollAnchor = useMemo<ScrollAnchorAdapter>(
+    () => ({
+      capture: () => {
+        const top = gridApiRef.current?.getTopAnchor();
+        if (!top) return null;
+        return {
+          index: top.index,
+          offset: top.offset,
+          key: itemsRef.current[top.index]?.ratingKey,
+        };
+      },
+      restore: (anchor) =>
+        gridApiRef.current?.restoreAnchor(anchor.index, anchor.offset ?? 0) ?? false,
+    }),
+    [],
+  );
   useScrollRestoration({
-    onRestore: ({ restoredTo }) => {
+    anchor: scrollAnchor,
+    onRestore: ({ restoredTo, anchor }) => {
       logger.debug("library", "scroll restoration applied", {
         action: navigationType,
         ms: elapsedMs(),
         restoredTo,
+        anchorKey: anchor?.key,
       });
     },
   });

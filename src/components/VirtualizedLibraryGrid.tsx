@@ -51,6 +51,20 @@ import { logger } from "../services/logger";
 export interface LibraryGridHandle {
   /** Smoothly scroll the grid to the item at the given index. */
   scrollToIndex: (index: number) => void;
+  /**
+   * The first item of the top visible row, and how far (px, <= 0) that
+   * item's top sits from the scroll viewport's top edge. `null` when the
+   * grid's first row is still fully below the viewport top (nothing has
+   * scrolled past, so a pixel offset is exact) or nothing is rendered.
+   */
+  getTopAnchor: () => { index: number; offset: number } | null;
+  /**
+   * Scroll so item `index` sits `offset` px from the viewport top, landing
+   * on the measured DOM position rather than estimated row heights
+   * (BAD-638). Returns `false` if the grid can't take the jump yet (item
+   * count not loaded); the caller retries.
+   */
+  restoreAnchor: (index: number, offset: number) => boolean;
 }
 
 /**
@@ -151,6 +165,8 @@ export const CONVERGENCE_EPSILON_PX = 2;
  *  prexu-b2dz: the previous, shorter budget existed only to bound estimate
  *  refinement, not to wait out a network fetch). */
 export const CONVERGENCE_MAX_FRAMES = 30;
+/** Frames (~0.5 s) a restored scroll anchor is held while landed rows measure. */
+const ANCHOR_HOLD_FRAMES = 30;
 
 /**
  * Runs the convergence loop described above. Call once per `scrollToIndex`
@@ -465,6 +481,114 @@ function VirtualizedLibraryGrid<T>({
   useImperativeHandle(
     ref,
     (): LibraryGridHandle => ({
+      getTopAnchor: () => {
+        const parent = parentRef.current;
+        if (!parent) return null;
+        const viewportTop = getScrollElement().getBoundingClientRect().top;
+        const cells = parent.querySelectorAll<HTMLElement>("[data-grid-index]");
+        if (cells.length === 0) return null;
+        let best: { index: number; offset: number } | null = null;
+        for (const cell of cells) {
+          const rect = cell.getBoundingClientRect();
+          // First cell (in index order) whose bottom is below the viewport top.
+          if (rect.bottom <= viewportTop + 1) continue;
+          const index = Number(cell.dataset.gridIndex);
+          if (!Number.isFinite(index)) continue;
+          if (!best || index < best.index) best = { index, offset: rect.top - viewportTop };
+        }
+        if (!best) return null;
+        // Header still on screen above row 0: the plain pixel offset is exact.
+        if (best.index === 0 && best.offset >= 0) return null;
+        const rowStart = best.index - (best.index % Math.max(1, cols));
+        if (rowStart !== best.index) {
+          const rowCell = parent.querySelector<HTMLElement>(`[data-grid-index="${rowStart}"]`);
+          if (rowCell) best = { index: rowStart, offset: rowCell.getBoundingClientRect().top - viewportTop };
+        }
+        return best;
+      },
+      restoreAnchor: (index: number, offset: number) => {
+        if (index < 0 || totalCount === 0 || index >= totalCount) return false;
+        convergenceCancelRef.current?.();
+        convergenceCancelRef.current = null;
+        clearHighlight();
+        const scrollElement = getScrollElement();
+        let cancelled = false;
+        // Pixel correction against the item's real, measured position.
+        const correct = () => {
+          const cell = parentRef.current?.querySelector<HTMLElement>(`[data-grid-index="${index}"]`);
+          if (!cell) return 0;
+          const delta =
+            cell.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top - offset;
+          if (Math.abs(delta) >= 1) scrollElement.scrollTop += delta;
+          return delta;
+        };
+        // Rows mounted around the landing spot are measured over the next
+        // frames and can shift it; hold the anchor for a short window, and
+        // let go the moment the user scrolls.
+        const settle = () => {
+          let frames = 0;
+          let firstCorrection = 0;
+          const userEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+          const stop = () => {
+            cancelled = true;
+          };
+          const release = () => {
+            for (const type of userEvents) scrollElement.removeEventListener(type, stop);
+          };
+          for (const type of userEvents) {
+            scrollElement.addEventListener(type, stop, { passive: true });
+          }
+          const tick = () => {
+            if (cancelled) {
+              release();
+              return;
+            }
+            const delta = correct();
+            if (frames === 0) firstCorrection = delta;
+            if (++frames < ANCHOR_HOLD_FRAMES) {
+              requestAnimationFrame(tick);
+            } else {
+              release();
+              logger.debug("library", "scroll anchor restored", {
+                index,
+                offset,
+                correction: Math.round(firstCorrection),
+              });
+            }
+          };
+          tick();
+        };
+        if (!virtualize) {
+          settle();
+          return true;
+        }
+        const rowIndex = Math.floor(index / Math.max(1, cols));
+        virtualizerRef.current.scrollToIndex(rowIndex, { align: "start", behavior: "auto" });
+        const cancelConvergence = runScrollConvergence({
+          onSettled: () => {
+            // One more frame so the landed rows are mounted and measured.
+            requestAnimationFrame(() => {
+              if (!cancelled) settle();
+            });
+          },
+          getExpectedStart: () => virtualizerRef.current.getOffsetForIndex(rowIndex, "start")?.[0],
+          getScrollTop: () => scrollElement.scrollTop,
+          getScrollHeight: () => scrollElement.scrollHeight,
+          getMaxScroll: () => scrollElement.scrollHeight - scrollElement.clientHeight,
+          issueScroll: () => {
+            virtualizerRef.current.scrollToIndex(rowIndex, { align: "start", behavior: "auto" });
+          },
+          scrollTo: (top) => {
+            scrollElement.scrollTop = top;
+          },
+          isTargetPopulated: () => true,
+        });
+        convergenceCancelRef.current = () => {
+          cancelled = true;
+          cancelConvergence();
+        };
+        return true;
+      },
       scrollToIndex: (index: number) => {
         if (index < 0) return;
         // A new jump (e.g. rapid alphabet-bar clicks) must supersede any
@@ -538,7 +662,7 @@ function VirtualizedLibraryGrid<T>({
         convergenceCancelRef.current = () => { cancelled = true; };
       },
     }),
-    [virtualize, cols, getScrollElement, clearHighlight, highlightLanding],
+    [virtualize, cols, totalCount, getScrollElement, clearHighlight, highlightLanding],
   );
 
   // For small item counts, use a simple CSS grid (no virtualization overhead).
