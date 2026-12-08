@@ -6,14 +6,15 @@ import path from 'node:path';
 const dir = process.argv[2];
 const outI = process.argv.indexOf('--out');
 const runs = fs.readdirSync(dir).filter((f) => /^run\d+\.json$/.test(f)).sort().map((f) => ({ f, r: JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) }));
-const valid = runs.filter((x) => x.r.valid);
+const cls = process.argv.includes('--timing') ? 'timing' : 'resources'; // resources: steal<=10%; timing: strict PSI+steal<=5%
+const valid = runs.filter((x) => (cls === 'timing' ? x.r.valid : (x.r.validResources ?? (x.r.machine.stealPct <= 10))));
 const med = (a) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
 const metrics = {
   'rssMb.avg': (r) => r.rssMb.avg, 'rssMb.peak': (r) => r.rssMb.peak, 'procs.peak': (r) => r.procs.peak,
   'cpuPct.avg': (r) => r.cpuPct.avg, 'cpuPct.peak': (r) => r.cpuPct.peak, 'wakeupsPerS.avg': (r) => r.wakeupsPerS.avg,
   'io.rchar': (r) => r.ioDelta.rchar, 'io.wchar': (r) => r.ioDelta.wchar, 'fds.peak': (r) => r.fds.peak,
 };
-const out = { dir, runs: runs.map((x) => ({ file: x.f, valid: x.r.valid, invalidReason: x.r.invalidReason })), nValid: valid.length, metrics: {} };
+const out = { dir, gateClass: cls, runs: runs.map((x) => ({ file: x.f, valid: x.r.valid, invalidReason: x.r.invalidReason })), nValid: valid.length, metrics: {} };
 for (const [k, fn] of Object.entries(metrics)) {
   const v = valid.map((x) => fn(x.r)).filter((x) => x != null);
   const m = med(v); const spread = m ? (Math.max(...v) - Math.min(...v)) / m : null;

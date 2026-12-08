@@ -30,6 +30,10 @@ const PSI_MAX = Number(process.env.PERF_PSI_MAX ?? 10);
 // (it counts the app under test, Xvfb/llvmpipe and idle-priority work).
 const PSI_OK_FRACTION = Number(process.env.PERF_PSI_OK_FRACTION ?? 0.95);
 const STEAL_MAX = Number(process.env.PERF_STEAL_MAX ?? 5);
+// Two classes (board decision 2026-12-08): resource metrics (RSS, CPU time, wake-ups, bytes) are
+// accepted when steal <= STEAL_MAX_RESOURCES whatever PSI says; timing metrics (start-up, frame
+// times) need the strict gate above.
+const STEAL_MAX_RESOURCES = Number(process.env.PERF_STEAL_MAX_RESOURCES ?? 10);
 if (!rootPid) { console.error('--root-pid required'); process.exit(2); }
 
 const CLK = 100; // USER_HZ
@@ -124,7 +128,8 @@ const allM = [before, ...machineMid, after];
 const busySamples = allM.filter(busy).length;
 const okFraction = 1 - busySamples / allM.length;
 const stealPct = (after.cpu.total - before.cpu.total) > 0 ? ((after.cpu.steal - before.cpu.steal) / (after.cpu.total - before.cpu.total)) * 100 : 0;
-const valid = okFraction >= PSI_OK_FRACTION && stealPct <= STEAL_MAX;
+const valid = okFraction >= PSI_OK_FRACTION && stealPct <= STEAL_MAX; // timing class
+const validResources = stealPct <= STEAL_MAX_RESOURCES;
 const mx = (k) => Math.max(...allM.map((m) => m[k] ?? 0));
 const reasons = [];
 if (okFraction < PSI_OK_FRACTION) reasons.push(`only ${(okFraction * 100).toFixed(1)}% of machine samples had cpu PSI some avg10 < ${PSI_MAX}% (need ${PSI_OK_FRACTION * 100}%)`);
@@ -142,12 +147,12 @@ const result = {
     load1: { avg: avg(allM.map((m) => m.load1)), max: mx('load1') },
     cpuPsiSomeAvg10: { avg: avg(allM.map((m) => m.psi_some_avg10 ?? 0)), max: mx('psi_some_avg10') },
     memPsiSomeAvg10Max: mx('mem_psi_some_avg10'), ioPsiSomeAvg10Max: mx('io_psi_some_avg10'),
-    thresholds: { psiSomeAvg10Max: PSI_MAX, psiOkFraction: PSI_OK_FRACTION, stealPctMax: STEAL_MAX, load1: 'recorded only' } },
+    thresholds: { psiSomeAvg10Max: PSI_MAX, psiOkFraction: PSI_OK_FRACTION, stealPctMax: STEAL_MAX, stealPctMaxResources: STEAL_MAX_RESOURCES, load1: 'recorded only' } },
   machineSamples: allM.map(({ t, load1, psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10 }) => ({ t, load1, psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10 })),
-  valid,
+  valid, validTiming: valid, validResources,
   invalidReason: reasons.length ? reasons.join('; ') : null,
   note: 'Xvfb/llvmpipe software rendering; numbers are not GPU numbers.',
 };
 if (out) { fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); fs.writeFileSync(out, JSON.stringify(result, null, 2)); }
 console.log(JSON.stringify(result, null, 2));
-process.exit(result.valid ? 0 : 3); // 3 = measured but discarded as busy
+process.exit(result.validResources ? 0 : 3); // 3 = measured but discarded as busy
