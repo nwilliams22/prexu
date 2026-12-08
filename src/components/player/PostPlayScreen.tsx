@@ -276,6 +276,7 @@ export default function PostPlayScreen({
         <div
           data-testid="postplay-backdrop"
           aria-hidden="true"
+          className="fx-blur-layer fx-dim-when-sharp"
           style={{
             ...styles.backdrop,
             backgroundImage: `url("${posterUrl(backdropPath, 960, 540)}")`,

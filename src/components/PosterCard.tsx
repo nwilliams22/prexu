@@ -259,6 +259,7 @@ function PosterCard({
             alt=""
             ref={setPlaceholderImgNode}
             onLoad={onPlaceholderLoad}
+            className="fx-blur-layer"
             style={{
               ...styles.image,
               ...styles.placeholder,

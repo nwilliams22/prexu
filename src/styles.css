@@ -82,7 +82,11 @@
   --icon-md: 22px;
   --icon-stroke: 2;
 
-  /* Motion — collapsed to none under reduced motion (see below) */
+  /* Motion — movement collapses to plain fades when the animations effect is
+     off (see "Visual effects levels" below). --fx-motion scales every movement
+     keyframe: 1 = full, 0 = fade only. */
+  --fx-motion: 1;
+  --fx-slide-from-opacity: 1;
   --motion-fade: 240ms;
   --card-lift: -2px;
   --card-hover-scale: 1.04;
@@ -232,7 +236,7 @@ a:hover {
 @keyframes pageEnter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(calc(8px * var(--fx-motion, 1)));
   }
   to {
     opacity: 1;
@@ -250,7 +254,7 @@ a:hover {
 @keyframes modalSlideUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(calc(16px * var(--fx-motion, 1)));
   }
   to {
     opacity: 1;
@@ -262,7 +266,7 @@ a:hover {
 @keyframes popIn {
   from {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(calc(1 - 0.05 * var(--fx-motion, 1)));
   }
   to {
     opacity: 1;
@@ -284,7 +288,8 @@ a:hover {
 
 @keyframes slideRight {
   from {
-    transform: translateX(-100%);
+    opacity: var(--fx-slide-from-opacity, 1);
+    transform: translateX(calc(-100% * var(--fx-motion, 1)));
   }
   to {
     transform: translateX(0);
@@ -300,7 +305,8 @@ a:hover {
 /* Queue panel slide in from right */
 @keyframes slideLeft {
   from {
-    transform: translateX(100%);
+    opacity: var(--fx-slide-from-opacity, 1);
+    transform: translateX(calc(100% * var(--fx-motion, 1)));
   }
   to {
     transform: translateX(0);
@@ -311,7 +317,7 @@ a:hover {
 @keyframes skipSlideIn {
   from {
     opacity: 0;
-    transform: translateX(40px);
+    transform: translateX(calc(40px * var(--fx-motion, 1)));
   }
   to {
     opacity: 1;
@@ -323,7 +329,7 @@ a:hover {
 @keyframes cardEnter {
   from {
     opacity: 0;
-    transform: scale(0.92);
+    transform: scale(calc(1 - 0.08 * var(--fx-motion, 1)));
   }
   to {
     opacity: 1;
@@ -381,7 +387,7 @@ a:hover {
 @keyframes toastSlideIn {
   from {
     opacity: 0;
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--fx-motion, 1)));
   }
   to {
     opacity: 1;
@@ -479,29 +485,6 @@ select option {
   border-width: 0;
 }
 
-/* Reduced motion — disable all animations and transitions */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  :root {
-    --motion-fade: 0ms;
-    --card-lift: 0px;
-    --card-hover-scale: 1;
-  }
-}
-
-/* Same motion collapse for an explicit in-app override on the root. */
-:root[data-reduced-motion="true"] {
-  --motion-fade: 0ms;
-  --card-lift: 0px;
-  --card-hover-scale: 1;
-}
 
 /* Light theme — via manual toggle or system preference */
 :root[data-theme="light"],
@@ -592,6 +575,62 @@ select option {
 @keyframes library-jump-fade {
   to { outline-color: transparent; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .library-jump-highlight { animation: none; }
+
+/* ── Visual effects levels (prexu-6blw.3) ─────────────────────────────────
+   src/hooks/useVisualEffects.ts puts data-fx-<switch>="off" on <html> for
+   each effect that is off (Reduced, an Auto guess or correction, a user
+   switch, or the OS reduce-motion setting under Auto). Reduced keeps the same
+   layout, art and colours: movement becomes a plain fade, blur becomes a solid
+   panel, moving backdrops hold still. Nothing is hidden. These rules sit last
+   so they win over the theme blocks above. */
+
+/* Animations off: fades instead of movement. */
+:root[data-fx-animations="off"] {
+  --fx-motion: 0;
+  --fx-slide-from-opacity: 0;
+  --card-lift: 0px;
+  --card-hover-scale: 1;
+}
+:root[data-fx-animations="off"] *,
+:root[data-fx-animations="off"] *::before,
+:root[data-fx-animations="off"] *::after {
+  /* Colour and opacity still ease; anything that moves or resizes jumps. */
+  transition-property: opacity, color, background-color, border-color,
+    box-shadow, outline-color, fill, stroke !important;
+  scroll-behavior: auto !important;
+}
+:root[data-fx-animations="off"] button:active:not(:disabled) {
+  transform: none;
+}
+:root[data-fx-animations="off"] .shimmer,
+:root[data-fx-animations="off"] .scan-overlay::after,
+:root[data-fx-animations="off"] .library-jump-highlight {
+  animation: none !important;
+}
+:root[data-fx-animations="off"] .loading-spinner,
+:root[data-fx-animations="off"] [style*="animation: spin"] {
+  animation: fx-pulse 1.4s ease-in-out infinite !important;
+}
+@keyframes fx-pulse {
+  50% { opacity: 0.45; }
+}
+
+/* Blur/transparency off: solid panels instead of blur. */
+:root[data-fx-blur="off"] {
+  --overlay-blur: none;
+  --overlay-bg: var(--bg-1);
+}
+:root[data-fx-blur="off"] *,
+:root[data-fx-blur="off"] *::before,
+:root[data-fx-blur="off"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* Blurred art layers (post-play backdrop, poster placeholders) show the same
+   art without the filter. */
+:root[data-fx-blur="off"] .fx-blur-layer {
+  filter: none !important;
+}
+:root[data-fx-blur="off"] .fx-blur-layer.fx-dim-when-sharp {
+  opacity: 0.3 !important;
 }

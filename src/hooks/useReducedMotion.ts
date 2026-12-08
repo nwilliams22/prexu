@@ -1,18 +1,11 @@
-import { useState, useEffect } from "react";
+import { useVisualEffects } from "./useVisualEffects";
 
-const QUERY = "(prefers-reduced-motion: reduce)";
-
+/**
+ * `true` when movement should be replaced by simple fades: the animations
+ * switch is off (Reduced, an Auto guess/correction, the user's switch, or the
+ * OS reduce-motion setting under Auto). Backed by the visual effects store
+ * (prexu-6blw.3) instead of reading `prefers-reduced-motion` directly.
+ */
 export function useReducedMotion(): boolean {
-  const [prefersReduced, setPrefersReduced] = useState(
-    () => window.matchMedia(QUERY).matches,
-  );
-
-  useEffect(() => {
-    const mql = window.matchMedia(QUERY);
-    const handler = (e: MediaQueryListEvent) => setPrefersReduced(e.matches);
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
-
-  return prefersReduced;
+  return !useVisualEffects().switches.animations;
 }

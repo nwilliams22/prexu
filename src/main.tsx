@@ -8,6 +8,7 @@ import { logger } from "./services/logger";
 import { queryClient } from "./services/query-client";
 import { initializeCacheInvalidators } from "./services/cache-invalidators";
 import { clearSavedScrollPositions } from "./hooks/useScrollRestoration";
+import { initVisualEffects } from "./hooks/useVisualEffects";
 import "./styles.css";
 
 // Initialize module-level cache invalidation listeners that persist across
@@ -18,6 +19,10 @@ initializeCacheInvalidators();
 // A launch (or a webview that restores its session storage after a crash)
 // must never reopen a page mid-list: only in-session Back restores (BAD-638).
 clearSavedScrollPositions();
+
+// Put the stored visual effects level on <html> before the first paint so a
+// Reduced machine never flashes the full effects (prexu-6blw.3).
+initVisualEffects();
 
 async function start() {
   const probeAuth = await readProbeBootstrap();

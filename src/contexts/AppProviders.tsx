@@ -32,6 +32,7 @@ import {
 import { useToastState, ToastProvider } from "../hooks/useToast";
 import { DownloadCleanup } from "../components/downloads/DownloadCleanup";
 import ToastContainer from "../components/Toast";
+import VisualEffectsController from "../components/VisualEffectsController";
 import {
   useParentalControlsState,
   ParentalControlsProvider,
@@ -86,6 +87,7 @@ export default function AppProviders({ children }: AppProvidersProps) {
         </PreferencesProvider>
       </HomeUsersProvider>
       <ToastContainer />
+      <VisualEffectsController />
     </ToastProvider>
   );
 }

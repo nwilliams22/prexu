@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 
 import { useNavigate } from "react-router-dom";
 import { logger } from "../services/logger";
 import { useBreakpoint, isMobile, isTabletOrBelow } from "../hooks/useBreakpoint";
+import { useVisualEffects } from "../hooks/useVisualEffects";
 
 export interface HeroSlide {
   ratingKey: string;
@@ -103,14 +104,16 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
     img.src = nextSlide.backdropUrl;
   }, [activeIndex, slides]);
 
-  // Auto-rotation
+  // Auto-rotation. With the "large moving backdrops" effect off (prexu-6blw.3)
+  // the backdrop holds still; the dots and arrows still change slides.
+  const movingBackdrops = useVisualEffects().switches.backdrops;
   const scheduleNext = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (isPaused || slides.length <= 1) return;
+    if (isPaused || !movingBackdrops || slides.length <= 1) return;
     timerRef.current = setTimeout(() => {
       setActiveIndex((prev) => (prev + 1) % slides.length);
     }, AUTO_ROTATE_MS);
-  }, [isPaused, slides.length]);
+  }, [isPaused, movingBackdrops, slides.length]);
 
   useEffect(() => {
     scheduleNext();
