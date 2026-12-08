@@ -251,7 +251,51 @@ export async function buildTranscodeUrl(
     ].join("+")
   );
 
-  return `${serverUri}/video/:/transcode/universal/start.m3u8?${params.toString()}`;
+  const query = params.toString();
+  await requestTranscodeDecision(serverUri, serverToken, query, ratingKey);
+  return `${serverUri}/video/:/transcode/universal/start.m3u8?${query}`;
+}
+
+/**
+ * Plex Media Server answers `start.m3u8` with HTTP 400 unless the same
+ * session was first sent to `/decision` (BAD-690: 7 of 8 starts failed on the
+ * QA server without it, 0 of 4 with it). Failure here is logged and not
+ * fatal: the start request then fails or succeeds on its own and the player
+ * reports that error.
+ */
+async function requestTranscodeDecision(
+  serverUri: string,
+  serverToken: string,
+  query: string,
+  ratingKey: string,
+): Promise<void> {
+  try {
+    const headers = await getServerHeaders(serverToken);
+    const response = await timedFetch(
+      `${serverUri}/video/:/transcode/universal/decision?${query}`,
+      { headers },
+    );
+    if (!response.ok) {
+      logger.warn("playback", "transcodeDecision failed", {
+        ratingKey: diagnosticRatingKey(ratingKey),
+        status: response.status,
+      });
+      return;
+    }
+    const body = (await response.json().catch(() => null)) as {
+      MediaContainer?: { generalDecisionCode?: number; transcodeDecisionCode?: number };
+    } | null;
+    logger.info("playback", "transcodeDecision", {
+      ratingKey: diagnosticRatingKey(ratingKey),
+      generalDecisionCode: body?.MediaContainer?.generalDecisionCode,
+      transcodeDecisionCode: body?.MediaContainer?.transcodeDecisionCode,
+    });
+  } catch (err) {
+    logger.warn("playback", "transcodeDecision error", {
+      ratingKey: diagnosticRatingKey(ratingKey),
+      error: err instanceof Error ? err.name : "unknown",
+    });
+  }
 }
 
 // ── Stream Categorization ──

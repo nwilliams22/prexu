@@ -438,6 +438,23 @@ describe("plex-playback — async functions", () => {
       expect(parsed.searchParams.get("X-Plex-Client-Identifier")).toBe("test-client-id");
     });
 
+    it("sends the same session to /decision before returning start.m3u8 (BAD-690)", async () => {
+      const url = await buildTranscodeUrl("https://server:32400", "my-token", "12345");
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const decisionUrl = String(mockFetch.mock.calls[0]![0]);
+      expect(decisionUrl).toContain("https://server:32400/video/:/transcode/universal/decision?");
+      expect(new URL(decisionUrl).search).toBe(new URL(url).search);
+    });
+
+    it("still returns the start URL when /decision fails", async () => {
+      mockFetch.mockRejectedValueOnce(new Error("network down"));
+      const url = await buildTranscodeUrl("https://server:32400", "my-token", "12345");
+      expect(url).toContain("/video/:/transcode/universal/start.m3u8?");
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 400 } as Response);
+      const url2 = await buildTranscodeUrl("https://server:32400", "my-token", "12345");
+      expect(url2).toContain("/video/:/transcode/universal/start.m3u8?");
+    });
+
     it("applies quality preset", async () => {
       const url = await buildTranscodeUrl(
         "https://server:32400",
