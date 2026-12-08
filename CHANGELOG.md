@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Look and navigation
+
+- The top bar and sidebar are replaced by a 76 px icon rail on the left
+  (A · Cinema). Every place you could go before is still there: Home, Search,
+  Playlists, Downloads (with the active count), Requests (with the unread
+  count that used to be on the bell), each library (with a dot for new
+  content and the same right-click menu), Activity, Settings, and your avatar
+  with the server's health dot. Hover or keyboard focus shows each name;
+  the expand button (or Settings › Appearance › Sidebar default) shows the
+  names beside the icons. New profiles start on the icon rail.
+- Back/Forward float top-left and Search and pending Watch Together invites
+  float top-right, over the artwork. The account menu now names the server
+  and its connection state.
+- The sign-in and server screens, and every empty and error message, use the
+  new look: an icon tile, a clear title, and gradient or outlined buttons.
+
 ### Playback
 
 - When this computer drops too many frames to keep up with a video, the player
