@@ -1,0 +1,125 @@
+{
+  "windowS": 90.121,
+  "byProcess": {
+    "prexu:2156800": {
+      "cpuPct": 0.04438477158486924,
+      "ctxPerS": 5.514807869420003
+    },
+    "WebKitNetworkProcess:2156862": {
+      "cpuPct": 0.06657715737730385,
+      "ctxPerS": 9.287513454133887
+    },
+    "WebKitWebProcess:2156924": {
+      "cpuPct": 0.44384771584869237,
+      "ctxPerS": 23.779141376593692
+    }
+  },
+  "topThreads": [
+    {
+      "pid": 2156924,
+      "proc": "WebKitWebProcess",
+      "thread": "WebKitWebProces",
+      "cpuPct": 0.24411624371678078,
+      "ctxPerS": 8.166797971615939
+    },
+    {
+      "pid": 2156924,
+      "proc": "WebKitWebProcess",
+      "thread": "WebKitWebProces",
+      "cpuPct": 0.17753908633947696,
+      "ctxPerS": 9.598206855227971
+    },
+    {
+      "pid": 2156862,
+      "proc": "WebKitNetworkProcess",
+      "thread": "WebKitNetworkPr",
+      "cpuPct": 0.033288578688651926,
+      "ctxPerS": 4.4051885797982715
+    },
+    {
+      "pid": 2156862,
+      "proc": "WebKitNetworkProcess",
+      "thread": "ReceiveQueue",
+      "cpuPct": 0.033288578688651926,
+      "ctxPerS": 4.871228681439399
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "prexu",
+      "cpuPct": 0.02219238579243462,
+      "ctxPerS": 2.0638918786964195
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "ReceiveQueue",
+      "cpuPct": 0.02219238579243462,
+      "ctxPerS": 1.7421022847061174
+    },
+    {
+      "pid": 2156924,
+      "proc": "WebKitWebProcess",
+      "thread": "ReceiveQueue",
+      "cpuPct": 0.02219238579243462,
+      "ctxPerS": 4.305322843732315
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "[pango] fontcon",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "pool-spawner",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "gmain",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "gdbus",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "prexu",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "prexu",
+      "cpuPct": 0,
+      "ctxPerS": 0.19973147213191156
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "async-io",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    },
+    {
+      "pid": 2156800,
+      "proc": "prexu",
+      "thread": "zbus::Connectio",
+      "cpuPct": 0,
+      "ctxPerS": 0
+    }
+  ],
+  "psi": "some avg10=2.79 avg60=5.23 avg300=6.19 total=8182938200"
+}
