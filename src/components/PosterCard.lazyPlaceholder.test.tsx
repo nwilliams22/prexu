@@ -37,7 +37,7 @@ it("can disable entrance effects without losing image loading or hover actions",
   expect(play.style.backdropFilter).toBe("");
 });
 
-it("paints a skeleton without image requests until the card intersects", () => {
+it("runs no skeleton animation or image request until the card intersects", () => {
   _resetSharedObserversForTesting();
   let notify!: IntersectionObserverCallback;
   let target!: Element;
@@ -51,10 +51,13 @@ it("paints a skeleton without image requests until the card intersects", () => {
   const { container } = render(
     <PosterCard title="Poster" imageUrl="/full.jpg" placeholderUrl="/blur.jpg" />,
   );
-  expect(container.querySelector(".shimmer")).not.toBeNull();
+  // Off-screen cards get a static box, not an infinite `.shimmer` animation:
+  // every off-screen card on Home kept one running forever (BAD-704).
+  expect(container.querySelector(".shimmer")).toBeNull();
   expect(container.querySelectorAll("img")).toHaveLength(0);
   act(() => notify([{ target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
   expect(unobserve).toHaveBeenCalledWith(target);
+  expect(container.querySelector(".shimmer")).not.toBeNull();
   const placeholder = container.querySelector('img[src="/blur.jpg"]')!;
   const full = container.querySelector('img[src="/full.jpg"]')!;
   expect(placeholder).not.toBeNull();

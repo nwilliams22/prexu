@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sign-in and server screens, and every empty and error message, use the
   new look: an icon tile, a clear title, and gradient or outlined buttons.
 
+### Performance
+
+- An idle Home screen uses about a third of the CPU it used to. Poster cards
+  that were off screen (rows below the fold, or cards scrolled out of a shelf)
+  kept their loading shimmer animating forever, because their artwork only
+  loads once they come near the view. They now show a plain placeholder until
+  then. On a 4K hardware-GL Linux desktop, idle Home dropped from about 3% to
+  about 1% of one core.
+
 ### Playback
 
 - When this computer drops too many frames to keep up with a video, the player

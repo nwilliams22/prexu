@@ -247,8 +247,14 @@ function PosterCard({
     >
       {/* Image container */}
       <div ref={containerRef} style={{ ...styles.imageContainer, height }}>
-        {/* Skeleton shown until placeholder or image loads */}
-        {!loaded && !placeholderLoaded && (
+        {/* Skeleton shown until placeholder or image loads — but only once
+            the card is near the viewport (`shouldLoad`). `.shimmer` is an
+            infinite CSS animation, and every off-screen card (rows below
+            the fold, cards clipped by a shelf's horizontal scroller) kept
+            one running forever, waking the web process's main thread
+            ~146 times a second on an idle Home (BAD-704). Until then the
+            container's own --bg-card background is the placeholder. */}
+        {shouldLoad && !loaded && !placeholderLoaded && (
           <div className="shimmer" style={styles.skeleton} />
         )}
 
