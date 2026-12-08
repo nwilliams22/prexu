@@ -26,6 +26,14 @@ const gridMode = process.env.PREXU_JOURNEY_GRID_MEMORY === '1';
 const scrollMode = gridMode || process.env.PREXU_JOURNEY_SCROLL_RESTORE === '1';
 const gridScrollMs = Number(process.env.PREXU_JOURNEY_GRID_SCROLL_MS || 180000);
 const actorMode = process.env.PREXU_JOURNEY_ACTOR === '1';
+// Player chrome auto-hide after real native speed picks and window blur (BAD-624).
+const controlsMode = process.env.PREXU_JOURNEY_CONTROLS_AUTOHIDE === '1';
+// The debug binary loads its devUrl; a binary built with another devUrl port
+// (TAURI_CONFIG) can run beside another agent's journey that holds 1420.
+const vitePort = Number(process.env.PREXU_JOURNEY_PORT || 1420);
+if (!Number.isInteger(vitePort) || vitePort < 1024 || vitePort > 65535) throw new Error('PREXU_JOURNEY_PORT');
+const CONTROLS_SHOTS = ['1-speed-popup-open', '2-speed-1.25-picked', '3-hidden-after-mouse-pick', '4-speed-1-picked-keyboard', '5-hidden-after-keyboard-pick', '6-other-app-focused', '7-hidden-after-window-blur'];
+const CONTROLS_KEYS = ['Down', 'Up', 'Return', 'space'];
 let scrollMetrics;
 let displayNumber;
 const rows = [];
@@ -156,7 +164,7 @@ try {
   const endpoint = `/__journey/${nonce}`;
   let linked = false;
   stage = 'vite-start';
-  vite = await createServer({ logLevel: 'silent', server: { host: '127.0.0.1', port: 1420, strictPort: true, open: false }, plugins: [{
+  vite = await createServer({ logLevel: 'silent', server: { host: '127.0.0.1', port: vitePort, strictPort: true, open: false }, plugins: [{
     name: 'isolated-native-journey',
     transformIndexHtml() { return [{ tag: 'script', attrs: { type: 'module', src: `${endpoint}/driver.js` }, injectTo: 'body' }]; },
     configureServer(viteServer) {
@@ -165,7 +173,7 @@ try {
         try {
           if (req.url === `${endpoint}/driver.js` && req.method === 'GET') {
             res.setHeader('Content-Type', 'text/javascript');
-            res.end((await readFile(new URL(actorMode ? './actor-driver.js' : scrollMode ? (gridMode ? './grid-memory-driver.js' : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')));
+            res.end((await readFile(new URL(controlsMode ? './controls-autohide-driver.js' : actorMode ? './actor-driver.js' : scrollMode ? (gridMode ? './grid-memory-driver.js' : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')));
             return;
           }
           if (req.method !== 'POST') throw new Error('method');
@@ -227,7 +235,26 @@ try {
             if (watchComparisons.length < 20 && JSON.stringify(watchComparisons.at(-1)) !== JSON.stringify(watchComparison)) watchComparisons.push(watchComparison);
             res.end(JSON.stringify({ offset: item.viewOffset || 0, watched: Boolean(item.viewCount) }));
             return;
-          } else if ((cleanupMode || queueMode || storageMode || searchMode || actorMode) && req.url === `${endpoint}/resize`) {
+          } else if (controlsMode && req.url === `${endpoint}/input`) {
+            // Real X input on the private display only, from a fixed action set.
+            const input = JSON.parse(body);
+            if (!Number.isInteger(input.x) || !Number.isInteger(input.y) || input.x < 0 || input.y < 0 || input.x > 4000 || input.y > 4000) throw new Error('event');
+            const env = { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` };
+            const xdo = args => { if (spawnSync('xdotool', args, { env, stdio: 'ignore', timeout: 3000 }).status !== 0) throw new Error('event'); };
+            const find = args => spawnSync('xdotool', ['search', '--onlyvisible', ...args], { env, encoding: 'utf8', timeout: 1000 }).stdout?.trim().split('\n').at(-1);
+            const win = find(['--name', '^Prexu$']);
+            if (!/^\d+$/.test(win || '')) throw new Error('event');
+            if (input.action === 'move') xdo(['mousemove', '--window', win, String(input.x), String(input.y)]);
+            else if (input.action === 'click') { xdo(['mousemove', '--window', win, String(input.x), String(input.y)]); xdo(['click', '1']); }
+            else if (input.action === 'key' && CONTROLS_KEYS.includes(input.key)) xdo(['key', input.key]);
+            else if (input.action === 'blur') {
+              // Another X client takes the pointer and the input focus.
+              const other = find(['--class', 'Xmessage']);
+              if (!/^\d+$/.test(other || '')) throw new Error('event');
+              xdo(['mousemove', '--window', other, '20', '10']);
+              xdo(['windowfocus', other]);
+            } else throw new Error('event');
+          } else if ((cleanupMode || queueMode || storageMode || searchMode || actorMode || controlsMode) && req.url === `${endpoint}/resize`) {
             const env = { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` };
             const windows = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '^Prexu$'], { env, encoding: 'utf8', timeout: 1000 });
             const windowId = windows.stdout?.trim().split('\n').at(-1);
@@ -242,8 +269,8 @@ try {
             const input = JSON.parse(body);
             if (!input || typeof input !== 'object' || Object.values(input).some(v => typeof v !== 'number' || !Number.isFinite(v))) throw new Error('event');
             scrollMetrics = input;
-          } else if ((cleanupMode || queueMode || storageMode || searchMode || scrollMode || actorMode) && req.url === `${endpoint}/screenshot`) {
-            if (![...(actorMode ? ['actor-plex-person', 'actor-on-server', 'watch-together-not-set-up', 'actor-plex-person-relay-up', 'actor-on-server-relay-up', 'watch-together-relay-up'] : []), ...(gridMode ? ['grid-loaded', 'grid-mid', 'grid-end'] : []), ...(scrollMode ? ['library-before', 'library-after-back', 'library-fresh', 'library-deep-30', 'library-deep-60', 'library-deep-90', 'library-deep-45'] : []), 'setting-on', 'setting-off', 'same-session-on', 'same-session-off', 'enabled-removed', 'disabled-retained', 'failure', 'grouped', 'search-detail', 'paused', 'complete', 'diagnostic', 'storage-summary', 'storage-warning', 'move-confirm', 'move-complete', 'move-playback'].includes(body) || !displayNumber || !process.env.PREXU_JOURNEY_SCREENSHOTS) throw new Error('event');
+          } else if ((cleanupMode || queueMode || storageMode || searchMode || scrollMode || actorMode || controlsMode) && req.url === `${endpoint}/screenshot`) {
+            if (![...(controlsMode ? CONTROLS_SHOTS : []), ...(actorMode ? ['actor-plex-person', 'actor-on-server', 'watch-together-not-set-up', 'actor-plex-person-relay-up', 'actor-on-server-relay-up', 'watch-together-relay-up'] : []), ...(gridMode ? ['grid-loaded', 'grid-mid', 'grid-end'] : []), ...(scrollMode ? ['library-before', 'library-after-back', 'library-fresh', 'library-deep-30', 'library-deep-60', 'library-deep-90', 'library-deep-45'] : []), 'setting-on', 'setting-off', 'same-session-on', 'same-session-off', 'enabled-removed', 'disabled-retained', 'failure', 'grouped', 'search-detail', 'paused', 'complete', 'diagnostic', 'storage-summary', 'storage-warning', 'move-confirm', 'move-complete', 'move-playback'].includes(body) || !displayNumber || !process.env.PREXU_JOURNEY_SCREENSHOTS) throw new Error('event');
             await mkdir(process.env.PREXU_JOURNEY_SCREENSHOTS, { recursive: true });
             if (actorMode) {
               // WebKit under Xvfb can leave the last frame on screen; a size
@@ -275,13 +302,13 @@ try {
   await vite.listen();
   // The real shell-open command reaches this per-run desktop URL handler. It
   // links only the newly-created PIN using the authorized protected QA token.
-  await writeFile(`${root}/bin/xdg-open`, `#!/usr/bin/python3\nimport sys, urllib.request\ntry:\n r=urllib.request.Request('http://127.0.0.1:1420${endpoint}/open', data=sys.argv[1].encode(), method='POST')\n urllib.request.urlopen(r, timeout=20).read()\nexcept Exception:\n sys.exit(1)\n`, { mode: 0o700 });
+  await writeFile(`${root}/bin/xdg-open`, `#!/usr/bin/python3\nimport sys, urllib.request\ntry:\n r=urllib.request.Request('http://127.0.0.1:${vitePort}${endpoint}/open', data=sys.argv[1].encode(), method='POST')\n urllib.request.urlopen(r, timeout=20).read()\nexcept Exception:\n sys.exit(1)\n`, { mode: 0o700 });
   // Xvfb allocates an unused display itself, avoiding another run's display.
   stage = 'display-start';
   const displayFile = `${root}/display`;
   const { open } = await import('node:fs/promises');
   const display = await open(displayFile, 'wx', 0o600);
-  xvfb = spawn('Xvfb', ['-displayfd','3','-screen','0',queueMode ? '1920x1080x24' : '1280x800x24','-nolisten','tcp','-ac'],
+  xvfb = spawn('Xvfb', ['-displayfd','3','-screen','0',queueMode || controlsMode ? '1920x1080x24' : '1280x800x24','-nolisten','tcp','-ac'],
     { detached: true, stdio: ['ignore','ignore','ignore',display.fd] });
   children.push(xvfb);
   xvfb.on('error', () => finish('display-start'));
@@ -321,6 +348,8 @@ try {
     if (!ending) launch();
   };
   launch();
+  // Stands in for the other application the user switches to.
+  if (controlsMode) child('xmessage', ['-geometry', '+1500+900', 'Another application'], env);
   const timer = setTimeout(() => finish('deadline'), 480000 + (gridMode ? gridScrollMs : 0));
   const result = await completed;
   clearTimeout(timer);
@@ -378,7 +407,7 @@ finally {
   } } catch (error) { add('profile-cleanup-' + (/^[A-Z_]+$/.test(error.code || '') ? error.code : 'error'), 'FAIL'); clean = false; }
   add('cleanup', clean ? 'PASS' : 'FAIL');
 }
-if (!cleanupMode && !searchMode && !actorMode && !pausedMode && !queueMode && !storageMode && !offlineOnly && !scrollMode && rows.some(row => row.journey === 'native-login')) {
+if (!cleanupMode && !searchMode && !actorMode && !controlsMode && !pausedMode && !queueMode && !storageMode && !offlineOnly && !scrollMode && rows.some(row => row.journey === 'native-login')) {
   if (!rows.some(row => row.journey === 'native-queue-postplay')) add('queue-postplay', 'NOT_RUN');
   add('two-client-relay', 'NOT_RUN');
 }
@@ -392,7 +421,7 @@ if (queueMode && !moveMode && rows.some(row => row.journey === 'native-login')) 
     if (!rows.some(row => row.journey === journey)) add(journey, 'NOT_RUN');
   }
 }
-const report = { schema: 1, applicationSha256, fixtureDurationMs: baseline?.duration, watchComparison, watchComparisons, diagnostics, ...(scrollMode ? { scrollMetrics } : {}), binarySourceRevision: 'not independently verified', scope: actorMode ? (process.env.PREXU_JOURNEY_ACTOR_RELAY_URL ? 'real desktop actor pages and Watch Together with a running relay (no TMDb key): Plex person metadata, on-server rows, Watch Together connects' : 'real desktop actor pages and Watch Together with no relay: Plex person metadata, on-server rows, not-set-up state') : scrollMode ? 'real desktop library scroll: deep-scroll rows fill the viewport; Back restores the top item; sidebar re-entry starts at the top' : cleanupMode ? 'real desktop watched download cleanup across two process restarts; QA HEVC8 only' : searchMode ? 'real desktop rapid search suggestion selection; detail retained after 500 ms' : moveMode ? 'real desktop folder picker, verified move, open-folder dispatch and local playback from QA download' : storageMode ? 'real desktop storage summary and QA season warning/cancel; debug free-space override of 1 byte' : pausedMode ? 'real desktop native IPC paused preparation; lobby integration not exercised' : queueMode ? 'real desktop download queue controls with QA season episodes' : offlineOnly ? 'native offline slice; NOT full journey acceptance' : queueOnly ? 'native queue/offline slice; NOT full journey acceptance' : 'native single-user slice; NOT full journey acceptance', rows };
+const report = { schema: 1, applicationSha256, fixtureDurationMs: baseline?.duration, watchComparison, watchComparisons, diagnostics, ...(scrollMode ? { scrollMetrics } : {}), binarySourceRevision: 'not independently verified', scope: controlsMode ? 'real desktop player chrome auto-hide after native speed picks (mouse, keyboard) and window blur' : actorMode ? (process.env.PREXU_JOURNEY_ACTOR_RELAY_URL ? 'real desktop actor pages and Watch Together with a running relay (no TMDb key): Plex person metadata, on-server rows, Watch Together connects' : 'real desktop actor pages and Watch Together with no relay: Plex person metadata, on-server rows, not-set-up state') : scrollMode ? 'real desktop library scroll: deep-scroll rows fill the viewport; Back restores the top item; sidebar re-entry starts at the top' : cleanupMode ? 'real desktop watched download cleanup across two process restarts; QA HEVC8 only' : searchMode ? 'real desktop rapid search suggestion selection; detail retained after 500 ms' : moveMode ? 'real desktop folder picker, verified move, open-folder dispatch and local playback from QA download' : storageMode ? 'real desktop storage summary and QA season warning/cancel; debug free-space override of 1 byte' : pausedMode ? 'real desktop native IPC paused preparation; lobby integration not exercised' : queueMode ? 'real desktop download queue controls with QA season episodes' : offlineOnly ? 'native offline slice; NOT full journey acceptance' : queueOnly ? 'native queue/offline slice; NOT full journey acceptance' : 'native single-user slice; NOT full journey acceptance', rows };
 const output = JSON.stringify(report, null, 2) + '\n';
 if (process.env.PREXU_JOURNEY_REPORT) await writeFile(process.env.PREXU_JOURNEY_REPORT, output, { mode: 0o600 });
 process.stdout.write(output);

@@ -464,6 +464,20 @@ relay, screenshots, and fixture restoration as the lobby runner. The movie
 fixture establishes shared transport behavior; episode navigation availability
 is additionally covered by the Player regression tests.
 
+For player chrome auto-hide (BAD-624), run `PREXU_JOURNEY_CONTROLS_AUTOHIDE=1`
+with `PREXU_JOURNEY_SCREENSHOTS` set. The desktop plays Prexu QA Pattern in a
+1900 px window and drives real X input with `xdotool`. A click opens the native
+speed popup and Down/Enter picks 1.25×. Space/Up/Enter on the focused select
+picks 1×. The popup is then reopened, and an `xmessage` client takes the pointer
+and input focus. After each step the chrome must fade on the normal idle timer.
+Seven numbered frames are captured. Without a window manager the GTK popup list
+can stay mapped after focus moves; the check is on the player chrome.
+
+`PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
+binary must load the same port, so build it with
+`TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}' cargo build`.
+Use this when another journey run already holds 1420 on the shared machine.
+
 For the search debounce regression, run `PREXU_JOURNEY_SEARCH_SELECTION=1`
 with `PREXU_JOURNEY_SCREENSHOTS` set to an evidence directory. The real desktop
 signs into the QA server, searches for Prexu QA Seasons, changes the query while
