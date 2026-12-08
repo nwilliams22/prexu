@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import SplashScreen from "./SplashScreen";
+import markUrl from "../../assets/brand/prexu-logo-mark.svg";
 
 describe("SplashScreen", () => {
   beforeEach(() => {
@@ -21,10 +22,11 @@ describe("SplashScreen", () => {
     expect(container.querySelector(".loading-spinner")).toBeInTheDocument();
   });
 
-  it("renders an svg logo", () => {
-    const { container } = render(<SplashScreen ready={false} />);
-    const svg = container.querySelector("svg");
-    expect(svg).toBeInTheDocument();
+  it("renders the Prexu logo mark", () => {
+    render(<SplashScreen ready={false} />);
+    const mark = screen.getByTestId("brand-mark");
+    expect(mark).toHaveAttribute("src", markUrl);
+    expect(mark).toHaveAttribute("height", "64");
   });
 
   it("stays visible when not ready", () => {

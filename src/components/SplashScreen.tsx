@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import BrandMark from "./BrandMark";
 
 /**
  * Minimum time (ms) the splash screen stays visible to avoid a flash.
@@ -19,7 +20,7 @@ interface SplashScreenProps {
 
 /**
  * Branded splash screen shown during app initialization.
- * Displays Prexu logo with a subtle pulse animation, then fades out
+ * Displays the Prexu logo mark with a subtle pulse animation, then fades out
  * when `ready` becomes true AND the minimum display time has elapsed.
  * If an update is being installed, shows a progress bar instead of the spinner.
  */
@@ -65,19 +66,7 @@ function SplashScreen({ ready, updating, updateProgress }: SplashScreenProps) {
     >
       <div style={styles.content}>
         <div style={styles.logoWrapper}>
-          <svg
-            width={64}
-            height={64}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth={1.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {/* Play triangle */}
-            <polygon points="5 3 19 12 5 21 5 3" fill="var(--accent)" stroke="none" />
-          </svg>
+          <BrandMark height={64} />
         </div>
         <h1 style={styles.title}>Prexu</h1>
 

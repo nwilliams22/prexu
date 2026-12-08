@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { createPin, getAuthUrl, pollForAuth } from "../services/plex-auth";
 import { useAuth } from "../hooks/useAuth";
+import BrandMark from "../components/BrandMark";
 
 type LoginState = "idle" | "waiting" | "success" | "error";
 
@@ -82,6 +83,7 @@ function Login() {
     <div style={styles.container}>
       <div style={styles.card}>
         <div style={styles.logo}>
+          <BrandMark height={64} style={styles.logoMark} />
           <h1 style={styles.title}>Prexu</h1>
           <p style={styles.subtitle}>A custom Plex client</p>
         </div>
@@ -154,6 +156,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   logo: {
     marginBottom: "2rem",
+  },
+  logoMark: {
+    margin: "0 auto 1rem",
   },
   title: {
     fontSize: "2.5rem",

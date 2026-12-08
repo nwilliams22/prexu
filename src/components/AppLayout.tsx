@@ -12,6 +12,7 @@ import { useRouteAnnouncer } from "../hooks/useRouteAnnouncer";
 import { useNewContent } from "../hooks/useNewContent";
 import { createLeadingTrailingGate } from "../utils/resize-tick";
 import { createResizeLatencyTracker } from "../utils/resize-latency";
+import BrandMark from "./BrandMark";
 
 // Quiet time after the last resize event before the trailing React commit
 // (prexu-v3j5). Long enough to sit out a continuous drag, short enough that
@@ -261,8 +262,10 @@ function AppLayout() {
             <button
               onClick={() => navigate("/")}
               style={styles.logoButton}
+              aria-label="Prexu home"
             >
-              Prexu
+              <BrandMark height={22} />
+              {!sidebarCollapsed && <span>Prexu</span>}
             </button>
           </div>
         )}
@@ -382,6 +385,9 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "1.25rem",
     fontWeight: 700,
     padding: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
   },
   hamburgerButton: {
     background: "transparent",
