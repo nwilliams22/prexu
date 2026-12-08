@@ -102,10 +102,10 @@ pub(crate) fn software_gl_session(
     gallium_driver: Option<&str>,
     has_render_node: bool,
 ) -> bool {
-    let forced = libgl_always_software
-        .is_some_and(|v| !matches!(v.trim(), "" | "0" | "false" | "no"));
-    let software_driver = gallium_driver
-        .is_some_and(|d| matches!(d.trim(), "llvmpipe" | "softpipe" | "swrast"));
+    let forced =
+        libgl_always_software.is_some_and(|v| !matches!(v.trim(), "" | "0" | "false" | "no"));
+    let software_driver =
+        gallium_driver.is_some_and(|d| matches!(d.trim(), "llvmpipe" | "softpipe" | "swrast"));
     forced || software_driver || !has_render_node
 }
 
