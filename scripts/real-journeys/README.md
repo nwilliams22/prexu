@@ -157,6 +157,29 @@ establish audible silence on a physical output device. The lobby acceptance
 must mount `usePlayer(key, offset, { initiallyPaused: true })`, report readiness
 from `isPrepared`, and explicitly start only on relay `phase=playback`.
 
+## Frame-drop telemetry
+
+`PREXU_JOURNEY_PERF=1 node scripts/real-journeys/native.mjs` checks the native
+`player://perf` event (prexu-wl3b.18) on the QA 4K HEVC Main10 fixture
+(ratingKey 30). It signs in through the real app, plays the fixture through
+native IPC and requires, in order: 8–24 samples in 20 s of playback, each with a
+native `intervalMs` of at least 1000, a positive drop total and repeated rises in
+the cumulative count (`native-perf-playing`); no sample in 8 s of pause
+(`native-perf-paused`); a sample again after resuming (`native-perf-resumed`);
+and no sample while the app window is unmapped with `xdotool windowunmap`
+(`native-perf-hidden`). The report's `perfReport` holds every sample and, for the
+pause window, the `mpv-event-pump` thread's context switches. Set
+`PREXU_JOURNEY_PERF_LOG` to a file to keep the app's `[player:perf]`,
+`[player:hwdec]`, `core-idle` and `paused` log lines; nothing else from the app
+log is exported.
+
+Drops need a starved decoder. Under Xvfb there is no GPU, so the fixture
+decodes in software (`hwdec-current=no`). Limit the app, not the harness, to two
+cores with a wrapper set as `PREXU_JOURNEY_APP`:
+`exec taskset -c 0-1 /path/to/debug/prexu "$@"`. Limiting the whole harness
+also starves the sign-in step. The report's `applicationSha256` is then the
+wrapper's hash, not the binary's.
+
 ## Library scroll
 
 Build the debug app from the commit being checked, then run:

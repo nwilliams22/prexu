@@ -275,6 +275,7 @@ pub fn engine_failure_reason() -> Option<String> {
 
 static FIRST_FRAME_READY_ARMED: AtomicBool = AtomicBool::new(false);
 
+
 /// Arm the one-shot first-frame reveal for the current file load. Called from
 /// the mpv event-pump thread on the first PlaybackRestart per file. Also
 /// nudges one `queue_render` pass so the arm is consumed even when nothing
@@ -492,6 +493,18 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
             return;
         }
     };
+    // prexu-wl3b.18: frame-drop telemetry must stop while the window is
+    // minimised (ICONIFIED) or hidden / unmapped (WITHDRAWN) — mpv keeps
+    // counting drops for frames nobody can see. GTK's own window state is the
+    // signal; render cadence is not, because a CPU-starved render loop is
+    // exactly what the telemetry has to measure. Panic-free signal closure.
+    gtk_window.connect_window_state_event(|_, ev| {
+        let state = ev.new_window_state();
+        crate::player::perf::set_window_hidden(
+            state.intersects(gtk::gdk::WindowState::ICONIFIED | gtk::gdk::WindowState::WITHDRAWN),
+        );
+        glib::Propagation::Proceed
+    });
     // prexu-jlqt: capture the real (GTK-layer) window size BEFORE the reparent
     // below — this reflects tauri-plugin-window-state's restored size. The
     // reparent makes GTK renegotiate the toplevel down to its natural size

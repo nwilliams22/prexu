@@ -24,6 +24,9 @@
 //!   PlaybackRestart (mpv composites into the host HWND itself); on Linux
 //!   the pump only ARMS `linux_compositor`, which emits after the GLArea
 //!   renders the first frame of the load (prexu-91t8).
+//! - `player://perf`               `perf::PerfSample` — dropped/delayed frame
+//!   counters, hwdec-current and estimated-vf-fps, ≤ 1 Hz while playing and on
+//!   screen only (prexu-wl3b.18, see `player::perf`)
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::cell::RefCell;
@@ -33,6 +36,8 @@ use std::time::{Duration, Instant};
 
 use libmpv2::events::{Event, EventContext, PropertyData};
 use libmpv2::{Format, Mpv};
+
+use super::perf::{self, FrameCounters, PerfMonitor, SampleOutcome};
 use tauri::{AppHandle, Emitter};
 // `Manager` is only needed by the Windows-only window handlers below.
 #[cfg(target_os = "windows")]
@@ -327,6 +332,8 @@ fn handle_resized(
     // the host can be synced immediately (prexu-hia9).
     let was_fs = was_fullscreen.swap(fs, Ordering::Relaxed);
     let was_min = was_minimized.swap(min, Ordering::Relaxed);
+    // Frame-drop telemetry pauses while minimised (prexu-wl3b.18).
+    super::perf::set_window_hidden(min);
     let state_transition = maxed != was_max || fs != was_fs || min != was_min;
     if is_restore_from_maximize(was_max, maxed, fs, min) {
         // Just un-maximized — the OS restored to the
@@ -442,6 +449,9 @@ const REPLY_EOF_REACHED: u64 = 6;
 /// making two synchronous mpv FFI property reads per tick.
 #[cfg(target_os = "linux")]
 const REPLY_IDLE_ACTIVE: u64 = 7;
+/// `core-idle`: true while paused, buffering, seeking or idle. Gates the
+/// frame-drop sampler (prexu-wl3b.18) — counters are only read while playing.
+const REPLY_CORE_IDLE: u64 = 8;
 
 const TIME_POS_THROTTLE: Duration = Duration::from_millis(250); // 4 Hz
 // `demuxer-cache-time` updates often during streaming; throttle to keep the
@@ -658,6 +668,11 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
         log::warn!("[player] observe idle-active failed: {:?}", e);
     }
 
+    // Changes only on play/pause/buffering edges — no per-frame wake-ups.
+    if let Err(e) = ev_ctx.observe_property("core-idle", Format::Flag, REPLY_CORE_IDLE) {
+        log::warn!("[player] observe core-idle failed: {:?}", e);
+    }
+
     // mpv's own warnings and errors (prexu-wl3b.13): without them a hardware
     // decoder refusal (e.g. out of VRAM) leaves no trace beyond
     // `hwdec-current=no`. Forwarded as `[player:mpv]`, capped per file.
@@ -684,6 +699,9 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
     let mut duration_logged = false;
     // Shared by the event dispatcher and the idle tick (retry timer).
     let hwdec_watch = RefCell::new(HwdecWatch::default());
+    // Frame-drop telemetry (prexu-wl3b.18). `core_idle` mirrors mpv's
+    // property (true until playback actually starts).
+    let perf = RefCell::new(PerfState { core_idle: true, monitor: PerfMonitor::default() });
     pump_events(
         &mut ev_ctx,
         &stop,
@@ -697,6 +715,7 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
                 &mut hwdec_logged,
                 &mut duration_logged,
                 &mut hwdec_watch.borrow_mut(),
+                &mut perf.borrow_mut(),
             ),
             Err(e) => {
                 log::warn!("[player:events] mpv error: {:?}", e);
@@ -704,8 +723,51 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
                 false
             }
         },
-        || maybe_retry_hwdec(&mpv, &mut hwdec_watch.borrow_mut(), Instant::now()),
+        || {
+            let now = Instant::now();
+            maybe_retry_hwdec(&mpv, &mut hwdec_watch.borrow_mut(), now);
+            maybe_sample_perf(&app, &mpv, &mut perf.borrow_mut(), now);
+        },
     );
+}
+
+/// Pump-thread state of the frame-drop sampler.
+struct PerfState {
+    core_idle: bool,
+    monitor: PerfMonitor,
+}
+
+/// Read mpv's frame counters and emit `player://perf` when a sample is due:
+/// at most once a second, and only while playing (`core-idle=false`) with the
+/// video on screen. While paused / hidden this returns before any mpv call, so
+/// the pump's existing 1 s idle wake-up does no extra work.
+fn maybe_sample_perf(app: &AppHandle, mpv: &Mpv, perf: &mut PerfState, now: Instant) {
+    let active = !perf.core_idle && !perf::video_obscured();
+    if !perf.monitor.due(now, active) {
+        return;
+    }
+    // No video track (audio-only) → the counters are unavailable; skip.
+    let Ok(frame_drops) = mpv.get_property::<i64>("frame-drop-count") else {
+        return;
+    };
+    let counters = FrameCounters {
+        frame_drops,
+        decoder_drops: mpv.get_property::<i64>("decoder-frame-drop-count").unwrap_or(0),
+        vo_delayed: mpv.get_property::<i64>("vo-delayed-frame-count").unwrap_or(0),
+    };
+    let hwdec = mpv
+        .get_property::<String>("hwdec-current")
+        .unwrap_or_else(|_| "<unavailable>".into());
+    let fps = mpv.get_property::<f64>("estimated-vf-fps").ok();
+    match perf.monitor.record(now, counters, hwdec, fps) {
+        SampleOutcome::Baseline => {
+            log::trace!("[player:perf] baseline vo={} dec={}", counters.frame_drops, counters.decoder_drops);
+        }
+        SampleOutcome::Sample(sample, edge) => {
+            perf::log_sample(&sample, edge);
+            let _ = app.emit(perf::PERF_EVENT, &sample);
+        }
+    }
 }
 
 /// Issue a due hwdec re-init. Setting `hwdec` to the value it already has is
@@ -803,12 +865,17 @@ fn dispatch(
     hwdec_logged: &mut bool,
     duration_logged: &mut bool,
     hwdec_watch: &mut HwdecWatch,
+    perf: &mut PerfState,
 ) -> bool {
     match event {
         Event::StartFile => {
             // A new load starts a clean hwdec watch: no pending retry from
             // the previous file, no failure carried over.
             *hwdec_watch = HwdecWatch::default();
+            if perf.monitor.sustained() {
+                log::info!("[player:perf] frame drops cleared: new file");
+            }
+            perf.monitor.reset();
         }
         Event::LogMessage { prefix, level, text, .. } => {
             if is_hwdec_failure_log(prefix, level, text) {
@@ -966,6 +1033,10 @@ fn dispatch(
                 // (prexu-ertt Phase 1): file loaded ⇔ overlay composites.
                 log::debug!("[player:events] idle-active={}", idle);
                 crate::player::linux_compositor::set_overlay_active(app, !idle);
+            }
+            (REPLY_CORE_IDLE, PropertyData::Flag(idle)) => {
+                log::debug!("[player:events] core-idle={}", idle);
+                perf.core_idle = idle;
             }
             (REPLY_BUFFERING, PropertyData::Flag(b)) => {
                 log::debug!("[player:events] buffering={}", b);

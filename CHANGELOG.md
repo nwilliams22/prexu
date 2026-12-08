@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request dialog explains that it needs a relay. Neither shows an internal
   address any more.
 
+### Native player
+
+- The Linux and Windows native players now measure dropped and late video
+  frames. While a video plays and is on screen, the app reads mpv's
+  dropped-frame, decoder-drop and late-frame counters, the active hardware
+  decoder and the estimated frame rate once a second. It records a warning in
+  Prexu.log when frames keep dropping for three seconds. Nothing is measured
+  while paused, buffering, minimised or hidden. Nothing in the app acts on
+  this yet: it is the groundwork for falling back to a lighter stream when the
+  computer cannot keep up.
+
 ### Linux
 
 - A hung web view now recovers by itself. WebKitGTK 2.54 can deadlock its web
