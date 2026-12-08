@@ -660,3 +660,9 @@ are separated into `attempt-1` and `attempt-2`. A retry is visible in progress
 output and must be disclosed with acceptance evidence. Cold-link sign-in is itself
 a scenario and is never retried. Scenario, relay-auth, missing-report, and cleanup
 failures are never retried; a second startup failure fails the gate normally.
+
+For the mixed-session leak run (BAD-698), `PREXU_JOURNEY_MIXED_SESSION=1` with
+`PREXU_JOURNEY_MIXED_SECONDS` loops home, libraries, detail, a short QA Pattern
+play/stop, settings and idle without page reloads, writes the app's root pid to
+`PREXU_JOURNEY_PIDFILE` after sign-in and appends in-page counters to
+`PREXU_JOURNEY_STATS`. Use `scripts/perf/mixed-session.sh`; see `scripts/perf/README.md`.

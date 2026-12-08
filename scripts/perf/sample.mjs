@@ -3,12 +3,20 @@
 //
 //   node scripts/perf/sample.mjs --root-pid <pid> --duration 600 --interval 2 \
 //        --scenario idle-home --out results/idle-home.json [--data-dir DIR ...]
+//   node scripts/perf/sample.mjs --pid-file F [--pid-wait 900] [--app-stats F.jsonl] ...
+//
+// --pid-file waits for a launcher to write the root pid (the mixed-session
+// driver writes it after sign-in). --app-stats reads the in-page counters the
+// driver appends (live JS timers, DOM nodes, cycles). Sampling stops early if
+// the root process exits; that run is recorded as incomplete and invalid.
 //
 // Samples the root process and all descendants (UI, WebKitWebProcess,
 // WebKitNetworkProcess, ...): RSS, process count, CPU %, voluntary+involuntary
-// context switches/s (idle wake-up proxy), /proc/<pid>/io bytes, FD count.
+// context switches/s (idle wake-up proxy), /proc/<pid>/io bytes, FD count,
+// socket FDs and timerfds (native timers).
 // Records loadavg and /proc/pressure/cpu before and after, and marks the run
-// `valid:false` when the machine was busy (see thresholds below), so a sample
+// `valid:false` when the machine was busy or the VM lost CPU to steal (see
+// thresholds below), so a sample
 // taken next to a cargo/vitest run is never mistaken for a baseline.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +24,9 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
 const multi = (k) => args.flatMap((a, i) => (a === '--' + k ? [args[i + 1]] : []));
-const rootPid = Number(opt('root-pid'));
+const pidFile = opt('pid-file');
+const pidWait = Number(opt('pid-wait', 900));
+const appStats = opt('app-stats');
 const duration = Number(opt('duration', 60));
 const interval = Number(opt('interval', 2));
 const scenario = opt('scenario', 'unnamed');
@@ -26,11 +36,33 @@ const dataDirs = multi('data-dir');
 // core exceeds LOAD_PER_CORE. Override with env for experiments.
 const PSI_MAX = Number(process.env.PERF_PSI_MAX ?? 10);
 const LOAD_PER_CORE = Number(process.env.PERF_LOAD_PER_CORE ?? 0.5);
-if (!rootPid) { console.error('--root-pid required'); process.exit(2); }
+// Steal %: CPU time the hypervisor gave to other guests, from /proc/stat deltas
+// between samples. Above this the VM's numbers are not comparable.
+const STEAL_MAX = Number(process.env.PERF_STEAL_MAX ?? 5);
+if (!opt('root-pid') && !pidFile) { console.error('--root-pid or --pid-file required'); process.exit(2); }
 
 const CLK = 100; // USER_HZ
 const cores = fs.readFileSync('/proc/cpuinfo', 'utf8').split('\n').filter((l) => l.startsWith('processor')).length;
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+
+let rootPid = Number(opt('root-pid'));
+if (!rootPid) {
+  const until = Date.now() + pidWait * 1000;
+  while (!rootPid && Date.now() < until) { rootPid = Number(read(pidFile)?.trim()); if (!rootPid) await sleep(1); }
+  if (!rootPid) { console.error(`no pid in ${pidFile} after ${pidWait}s`); process.exit(2); }
+}
+
+// /proc/stat aggregate cpu line: user nice system idle iowait irq softirq steal.
+let prevCpu = null;
+function steal() {
+  const f = read('/proc/stat').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number);
+  const total = f.reduce((a, b) => a + b, 0);
+  const cur = { total, steal: f[7] };
+  const d = prevCpu ? { total: cur.total - prevCpu.total, steal: cur.steal - prevCpu.steal } : null;
+  prevCpu = cur;
+  return d && d.total > 0 ? (d.steal / d.total) * 100 : null;
+}
 
 function machine() {
   const la = read('/proc/loadavg').split(' ');
@@ -39,9 +71,11 @@ function machine() {
   return {
     t: new Date().toISOString(), load1: +la[0], load5: +la[1], cores,
     psi_some_avg10: some ? +some[1] : null, psi_some_avg60: some ? +some[2] : null,
+    stealPct: steal(),
   };
 }
-const busy = (m) => (m.psi_some_avg10 != null && m.psi_some_avg10 > PSI_MAX) || m.load1 / m.cores > LOAD_PER_CORE;
+const busy = (m) => (m.psi_some_avg10 != null && m.psi_some_avg10 > PSI_MAX) || m.load1 / m.cores > LOAD_PER_CORE
+  || (m.stealPct != null && m.stealPct > STEAL_MAX);
 
 function children() {
   const map = new Map(); // ppid -> [pid]
@@ -65,11 +99,19 @@ function proc(pid) {
   const num = (k) => +(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(st)?.[1] ?? 0);
   const io = read(`/proc/${pid}/io`) ?? '';
   const ion = (k) => +(new RegExp(`^${k}: (\\d+)`, 'm').exec(io)?.[1] ?? 0);
-  let fds = 0; try { fds = fs.readdirSync(`/proc/${pid}/fd`).length; } catch {}
+  let fds = 0, sockets = 0, timerfds = 0;
+  try {
+    for (const fd of fs.readdirSync(`/proc/${pid}/fd`)) {
+      fds++;
+      let link = ''; try { link = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { continue; }
+      if (link.startsWith('socket:')) sockets++;
+      else if (link === 'anon_inode:[timerfd]') timerfds++;
+    }
+  } catch {}
   return {
     pid, name, cpu: (+f[11] + +f[12]) / CLK, rssKb: num('VmRSS'),
     ctx: num('voluntary_ctxt_switches') + num('nonvoluntary_ctxt_switches'),
-    rbytes: ion('read_bytes'), wbytes: ion('write_bytes'), fds, threads: num('Threads'),
+    rbytes: ion('read_bytes'), wbytes: ion('write_bytes'), fds, sockets, timerfds, threads: num('Threads'),
   };
 }
 
@@ -81,22 +123,23 @@ function du(dir) {
 }
 const footprint = () => Object.fromEntries(dataDirs.map((d) => [d, du(d)]));
 
-const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 
 const before = machine(); const fpBefore = footprint();
 const samples = []; const machineMid = [];
-let prev = null; let prevT = Date.now();
+let prev = null; let prevT = Date.now(); let rootExited = false;
 const end = Date.now() + duration * 1000;
 while (Date.now() < end) {
+  if (!fs.existsSync(`/proc/${rootPid}`)) { rootExited = true; break; }
   const pids = children(); const procs = pids.map(proc).filter(Boolean); const now = Date.now();
   const cur = { rss: procs.reduce((a, p) => a + p.rssKb, 0), n: procs.length, fds: procs.reduce((a, p) => a + p.fds, 0),
+    sockets: procs.reduce((a, p) => a + p.sockets, 0), timerfds: procs.reduce((a, p) => a + p.timerfds, 0),
     thr: procs.reduce((a, p) => a + p.threads, 0), byName: Object.fromEntries(procs.map((p) => [`${p.name}:${p.pid}`, p])) };
   if (prev) {
     const dt = (now - prevT) / 1000; let cpu = 0, ctx = 0;
     for (const [k, p] of Object.entries(cur.byName)) { const q = prev.byName[k]; if (q) { cpu += p.cpu - q.cpu; ctx += p.ctx - q.ctx; } }
-    samples.push({ t: now, rssMb: cur.rss / 1024, procs: cur.n, fds: cur.fds, threads: cur.thr, cpuPct: (cpu / dt) * 100, wakeups: ctx / dt });
+    samples.push({ t: now, rssMb: cur.rss / 1024, procs: cur.n, fds: cur.fds, sockets: cur.sockets, timerfds: cur.timerfds, threads: cur.thr, cpuPct: (cpu / dt) * 100, wakeups: ctx / dt });
   }
   machineMid.push(machine());
   prev = cur; prevT = now; await sleep(interval);
@@ -110,22 +153,47 @@ if (samples.length > 2) {
   const x = samples.map((s) => (s.t - samples[0].t) / 3.6e6); const mx = avg(x), my = avg(rss);
   slope = x.reduce((a, xi, i) => a + (xi - mx) * (rss[i] - my), 0) / (x.reduce((a, xi) => a + (xi - mx) ** 2, 0) || 1);
 }
-const busySamples = [before, ...machineMid, after].filter(busy).length;
+const allMachine = [before, ...machineMid, after];
+const busySamples = allMachine.filter(busy).length;
+const stealS = allMachine.map((m) => m.stealPct).filter((v) => v != null);
+const series = (k) => ({ first: samples[0]?.[k] ?? null, last: samples.at(-1)?.[k] ?? null, peak: Math.max(...samples.map((s) => s[k]), 0) });
+// In-page counters from the driver (JSONL), if any: first/last/peak per numeric key.
+let app = null;
+if (appStats) {
+  const rows = (read(appStats) ?? '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  app = { rows: rows.length };
+  for (const k of new Set(rows.flatMap(Object.keys))) {
+    if (k === 't') continue;
+    const v = rows.map((r) => r[k]).filter(Number.isFinite);
+    app[k] = { first: v[0] ?? null, last: v.at(-1) ?? null, peak: v.length ? Math.max(...v) : null };
+  }
+}
+const complete = !rootExited;
+const invalid = [];
+const over = { psi: allMachine.filter((m) => m.psi_some_avg10 != null && m.psi_some_avg10 > PSI_MAX).length,
+  load: allMachine.filter((m) => m.load1 / m.cores > LOAD_PER_CORE).length,
+  steal: allMachine.filter((m) => m.stealPct != null && m.stealPct > STEAL_MAX).length };
+if (busySamples) invalid.push(`${busySamples} machine samples exceeded busy thresholds (psi ${over.psi}, load ${over.load}, steal ${over.steal}); re-run on a quiet machine`);
+if (!complete) invalid.push('root process exited before the sampling duration ended');
 const result = {
   scenario, rootPid, durationS: duration, intervalS: interval, nSamples: samples.length,
   rssMb: { avg: avg(rss), peak: Math.max(...rss, 0), slopeMbPerHour: slope },
   procs: { avg: avg(samples.map((s) => s.procs)), peak: Math.max(...samples.map((s) => s.procs), 0) },
   cpuPct: { avg: avg(samples.map((s) => s.cpuPct)), peak: Math.max(...samples.map((s) => s.cpuPct), 0), p95: pct(samples.map((s) => s.cpuPct), 0.95) },
   wakeupsPerS: { avg: avg(samples.map((s) => s.wakeups)), peak: Math.max(...samples.map((s) => s.wakeups), 0) },
-  fds: { first: samples[0]?.fds ?? null, last: samples.at(-1)?.fds ?? null, peak: Math.max(...samples.map((s) => s.fds), 0) },
+  fds: series('fds'), sockets: series('sockets'), timerfds: series('timerfds'), threads: series('threads'),
+  app,
   ioBytesAtEnd: { read: sumIo('rbytes'), write: sumIo('wbytes') },
   footprintBytes: { before: fpBefore, after: fpAfter },
-  machine: { before, after, busySamples, totalMachineSamples: machineMid.length + 2,
-    thresholds: { psiSomeAvg10Max: PSI_MAX, loadPerCoreMax: LOAD_PER_CORE } },
-  valid: busySamples === 0,
-  invalidReason: busySamples === 0 ? null : `${busySamples} machine samples exceeded busy thresholds; re-run on a quiet machine`,
+  steal: { avgPct: avg(stealS), peakPct: stealS.length ? Math.max(...stealS) : null, maxPct: STEAL_MAX,
+    samplesOver: stealS.filter((v) => v > STEAL_MAX).length },
+  machine: { before, after, busySamples, busyBy: over, totalMachineSamples: allMachine.length,
+    thresholds: { psiSomeAvg10Max: PSI_MAX, loadPerCoreMax: LOAD_PER_CORE, stealPctMax: STEAL_MAX } },
+  complete, sampledS: samples.length > 1 ? (samples.at(-1).t - samples[0].t) / 1000 : 0,
+  valid: invalid.length === 0,
+  invalidReason: invalid.length ? invalid.join('; ') : null,
   note: 'Xvfb/llvmpipe software rendering; numbers are not GPU numbers.',
 };
 if (out) { fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); fs.writeFileSync(out, JSON.stringify(result, null, 2)); }
 console.log(JSON.stringify(result, null, 2));
-process.exit(result.valid ? 0 : 3); // 3 = measured but discarded as busy
+process.exit(result.valid ? 0 : 3); // 3 = measured but discarded (busy machine, steal, or root exited)
