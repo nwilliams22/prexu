@@ -33,6 +33,7 @@
  */
 
 import {
+  Fragment,
   useRef,
   useState,
   useCallback,
@@ -834,10 +835,23 @@ function VirtualizedLibraryGrid<T>({
           {header}
           {Array.from({ length: totalCount }, (_, i) => {
             const item = items[i];
+            // The expansion panel spans the grid after the last cell of the
+            // expanded item's row, as the virtualized path does. `cols` uses
+            // the same column formula as auto-fill below.
+            let expanded: T | undefined;
+            if (expandedKey && renderExpansion && (i % cols === cols - 1 || i === totalCount - 1)) {
+              for (let j = i - (i % cols); j <= i; j++) {
+                const candidate = items[j];
+                if (candidate !== undefined && getKey(candidate, j) === expandedKey) expanded = candidate;
+              }
+            }
             return (
-              <div key={item ? getKey(item, i) : `placeholder-${i}`} data-grid-index={i} className={highlightedIndex === i ? "library-jump-highlight" : undefined}>
-                {item !== undefined ? renderItem(item, i) : renderPlaceholder?.(i) ?? null}
-              </div>
+              <Fragment key={item ? getKey(item, i) : `placeholder-${i}`}>
+                <div data-grid-index={i} className={highlightedIndex === i ? "library-jump-highlight" : undefined}>
+                  {item !== undefined ? renderItem(item, i) : renderPlaceholder?.(i) ?? null}
+                </div>
+                {expanded !== undefined && <div style={{ gridColumn: "1 / -1" }}>{renderExpansion!(expanded)}</div>}
+              </Fragment>
             );
           })}
           {footer}
