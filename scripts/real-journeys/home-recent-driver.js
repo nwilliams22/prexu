@@ -112,11 +112,13 @@ async function run() {
     await until(() => location.pathname.startsWith('/item/'), 20000);
     metrics.step = 4;
     metrics.viewShowRatingKey = Number(location.pathname.split('/').pop());
-    // The detail page has loaded once its heading names the first card's show.
-    await until(() => [...document.querySelectorAll('h1')].some(h => h.textContent.trim() === titles[0]), 30000);
-    metrics.step = 5;
-    await sleep(2000);
+    await sleep(4000);
     await shot('home-recent-tv-show-detail');
+    // Loaded once a heading is up and the page names the first card's show
+    // (a one-season show opens straight on its season page, under the show name).
+    await until(() => document.querySelector('main h1')
+      && document.querySelector('main').textContent.toLowerCase().includes(titles[0].toLowerCase()), 30000);
+    metrics.step = 5;
     await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(metrics) });
     await emit(stage, metrics.tvCards > 0 && metrics.tvDistinct === metrics.tvCards && metrics.tvBlankTitles === 0 && metrics.expanderEpisodes > 0 && metrics.step === 5 ? 'PASS' : 'FAIL');
     await emit('native-driver');
