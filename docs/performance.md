@@ -114,6 +114,26 @@ libstdc++, libvulkan/va. No proprietary codecs.
 libraries (.so) *are* already stripped (`mpv`, `webkit2gtk`, `avcodec` all report
 `stripped`). See §4 for the release-profile gap.
 
+**Fixed by `fee6bc7` (bead `prexu-wl3b.6`, BAD-702):** `[profile.release] strip =
+"symbols"` in `src-tauri/Cargo.toml`. Release run
+[48101069117](https://github.com/nwilliams22/prexu/actions/runs/48101069117)
+(`workflow_dispatch` on `fee6bc7`) against the previous `main` Release run
+[48053846611](https://github.com/nwilliams22/prexu/actions/runs/48053846611)
+(`29e8d38`, unstripped; `git log 29e8d38..fee6bc7^ -- src-tauri` is empty, so this is the only Rust change between them):
+
+| artifact | `29e8d38` B | `fee6bc7` B | change |
+| --- | ---: | ---: | ---: |
+| `usr/bin/prexu` (AppImage, `file`: *stripped*) | 31,771,104 | 23,849,440 | −7,921,664 (−24.9%) |
+| `usr/bin/prexu` (`.deb`) | — | 23,804,936 | — |
+| `Prexu_0.9.0_amd64.AppImage` | 118,458,872 | 117,221,880 | −1,236,992 (−1.0%) |
+| `Prexu_0.9.0_amd64.deb` | 10,636,352 | 9,215,612 | −1,420,740 (−13.4%) |
+| `Prexu-0.9.0-1.x86_64.rpm` | 10,620,974 | 9,213,788 | −1,407,186 (−13.2%) |
+
+The installed binary shrinks by the predicted ~7.9 MB, but the **AppImage only drops
+~1.2 MB, not the ~8 MB estimated below**: the AppImage, `.deb` and `.rpm` are
+compressed, and symbol tables compress far better than code. The download saving is
+the compressed size of the symbols, not their raw size.
+
 **Dead weight in the AppImage**: `usr/share/doc/prexu/media/` (15,292,177 B
 uncompressed ≈ 15 MB) holds mpv + ffmpeg source tarballs, meson/config logs, and
 LICENSE files. It is not runtime data. The `.deb` (verified: no `usr/share/doc` in its
@@ -173,7 +193,7 @@ falls back to the Cargo defaults:
 | `opt-level` | `3` | 3 (default) | n/a |
 | `lto` | `false` | **false** | no cross-crate inlining / DCE; binary is 10–30% larger and 5–20% slower for the Tauri + wry + tokio graph |
 | `codegen-units` | `16` | 16 | more, smaller .o outputs; each module inlined independently — larger final binary |
-| `strip` | `false` | **false** | **7.91 MB (measured: `strip --strip-all` on the shipped 30.5 MB binary §2)** |
+| `strip` | `false` | **`"symbols"` since `fee6bc7`** (was false) | **7.91 MB (measured: `strip --strip-all` on the shipped 30.5 MB binary §2)** |
 | `panic` | `unwind` | unwind | `panic="abort"` removes unwind tables (~5–10% for tokio-heavy crates); Tauri panics are fatal either way |
 | `overflow-checks` | `false` (release) | off (default) | n/a |
 | `debug` | `false` | `false` for release | CI builds the installer with `cargo build --release` (via `tauri build`), so `cfg(debug_assertions)` dev-only branches are NOT in the shipped binary — confirmed by the app-data dir's `logs/` holding only Info-level output |
@@ -195,6 +215,14 @@ strtab (measured §2).
 A strip-only change would take the 30.5 MB binary to **22.6 MB** and the AppImage
 from 118 MB to ~110 MB. Strip + LTO-thin + codegen-units=1 together would
 plausibly reach ~18–20 MB.
+
+**Measured after `strip = "symbols"` landed (`fee6bc7`, §2):** the binary went from
+31.77 MB to 23.85 MB (−7.92 MB, matching the estimate), but the AppImage went from
+118.46 MB to only 117.22 MB (−1.24 MB) — the ~110 MB AppImage estimate above was wrong
+because it subtracted uncompressed bytes from a compressed image. `.deb`/`.rpm` each
+drop ~1.4 MB (−13%). `relay-server` is deliberately left unstripped: it is not a
+user artifact, and keeping symbols preserves function names in server panic
+backtraces. The remaining rows (LTO, codegen-units, panic) are bead `prexu-wl3b.7`.
 
 ## 5. Storage growth (real `com.prexu.client` app-data dir on Linux)
 
