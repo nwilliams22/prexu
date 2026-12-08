@@ -537,6 +537,23 @@ and input focus. After each step the chrome must fade on the normal idle timer.
 Seven numbered frames are captured. Without a window manager the GTK popup list
 can stay mapped after focus moves; the check is on the player chrome.
 
+For visual effects levels (BAD-683), run `PREXU_JOURNEY_EFFECTS=1` with
+`PREXU_JOURNEY_SCREENSHOTS` set and `PREXU_JOURNEY_EFFECTS_SIZE` set to
+`1920x1080` (default) or `1280x800`. A fresh profile reads the real Auto first
+guess. Xvfb renders in software, so that guess is Reduced and the choppiness
+monitor would never run; the driver therefore sets the guess to Full and scrolls
+the Prexu QA Grid section while each frame takes about 70 ms. Auto must switch
+to Reduced once, with one visible message, and show no second message. After a
+real restart, the correction must still hold. The driver then captures home,
+library and Prexu QA Seasons in manual Full and Reduced, checking the
+`data-fx-*` root attributes and computed `backdrop-filter`. A final check
+confirms that manual Full stays Full under the same forced choppiness.
+`PREXU_JOURNEY_EFFECTS_LOG=<file>` exports the `ui:effects` and `system:hints`
+log lines, with URLs replaced by `<url>` and token-bearing lines dropped. To run under
+the BAD-674 low-end profile, wrap the runner with `systemd-run --user --scope -p
+AllowedCPUs=0-3 -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G`. When the
+shell has no user bus, export `XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
+
 `PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
 binary must load the same port, so build it with
 `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}' cargo build`.
