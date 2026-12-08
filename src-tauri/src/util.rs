@@ -22,8 +22,15 @@ pub fn epoch_ms() -> u128 {
 /// Promoted from `player::commands::playback` so that `downloads` and the
 /// proxy can share the same redaction logic without duplicating it.
 pub fn redact_url(url: &str) -> String {
-    let mut out = String::with_capacity(url.len());
-    let mut rest = url;
+    mask_plex_tokens(url).chars().take(80).collect()
+}
+
+/// Mask every X-Plex-Token query value in free text without truncating it.
+/// For log lines that are not themselves URLs but may embed one (mpv's own
+/// warnings quote the stream URL when a network open fails).
+pub fn mask_plex_tokens(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
     loop {
         match rest.to_ascii_lowercase().find("x-plex-token=") {
             Some(idx) => {
@@ -31,8 +38,10 @@ pub fn redact_url(url: &str) -> String {
                 out.push_str(&rest[..val_start]);
                 out.push_str("***");
                 let after = &rest[val_start..];
-                rest = match after.find('&') {
-                    Some(amp) => &after[amp..],
+                // A value ends at the next query separator, or — in free
+                // text — at whitespace or a closing quote.
+                rest = match after.find(|c: char| c == '&' || c.is_whitespace() || c == '"' || c == '\'') {
+                    Some(end) => &after[end..],
                     None => "",
                 };
             }
@@ -42,12 +51,21 @@ pub fn redact_url(url: &str) -> String {
             }
         }
     }
-    out.chars().take(80).collect()
+    out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::redact_url;
+    use super::{mask_plex_tokens, redact_url};
+
+    #[test]
+    fn mask_plex_tokens_keeps_surrounding_text_untruncated() {
+        let line = "Failed to open http://10.0.0.2:32400/library/parts/7/file.mkv?X-Plex-Token=secret123 (network error) and more trailing text that runs well past eighty characters";
+        let out = mask_plex_tokens(line);
+        assert!(!out.contains("secret123"));
+        assert!(out.contains("X-Plex-Token=*** (network error)"));
+        assert!(out.ends_with("past eighty characters"));
+    }
 
     #[test]
     fn masks_token_value() {

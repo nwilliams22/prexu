@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2 s. If the page gives no answer for 10 s, Prexu restarts the web process and
   reloads to Home, not to the page that froze. Set
   `PREXU_NO_WEBVIEW_WATCHDOG=1` to turn this off.
+- The native player no longer stays in software decoding for a whole file
+  when the hardware decoder fails at start. This was seen with 4K HEVC 10-bit
+  on an RTX 5090 when other programs held almost all of the GPU memory: the
+  file then played on the CPU (~60 % of a core, +1 GB memory). If mpv reports a
+  hardware-decoder failure, Prexu retries hardware decoding after 2 s and again
+  after 10 s. Each fallback is now logged as a `[player:hwdec]` warning, and
+  mpv's own warnings and errors appear in Prexu.log as `[player:mpv]`.
 
 ### Sign-in
 

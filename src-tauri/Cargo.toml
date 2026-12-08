@@ -147,4 +147,6 @@ wry = { path = "vendor/wry" }
 # waits for the previous frame's present (prexu-skr2: black video, starved
 # IPC responses, app-wide stall until any core wakeup). Windows keeps the
 # stock blocking render(); only linux_compositor calls the new method.
+# Also adds EventContext::request_log_messages (mpv_request_log_messages), so
+# the event pump receives mpv's own warnings (prexu-wl3b.13).
 libmpv2 = { path = "vendor/libmpv2" }

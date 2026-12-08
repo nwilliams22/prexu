@@ -154,6 +154,18 @@ impl EventContext {
         Ok(())
     }
 
+    /// Prexu vendored addition: subscribe this handle to mpv's log messages
+    /// at `min_level` and above (`"no"` unsubscribes). They arrive as
+    /// [`Event::LogMessage`]. The stock crate never calls
+    /// `mpv_request_log_messages`, so `LogMessage` was unreachable; Prexu
+    /// needs mpv's own warnings to diagnose hwdec fallbacks (prexu-wl3b.13).
+    pub fn request_log_messages(&self, min_level: &str) -> Result<()> {
+        let level = CString::new(min_level)?;
+        mpv_err((), unsafe {
+            libmpv2_sys::mpv_request_log_messages(self.ctx.as_ptr(), level.as_ptr())
+        })
+    }
+
     /// Disable an event.
     pub fn disable_event(&self, ev: events::EventId) -> Result<()> {
         mpv_err((), unsafe {

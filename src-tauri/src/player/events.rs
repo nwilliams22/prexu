@@ -26,6 +26,7 @@
 //!   renders the first frame of the load (prexu-91t8).
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -504,6 +505,105 @@ fn end_file_reason_label(reason: u32) -> &'static str {
     }
 }
 
+// ── Hardware-decode fallback watch (prexu-wl3b.13) ──────────────────────────
+//
+// mpv's `hwdec=auto-safe` silently drops to software decoding when the
+// hardware decoder fails to initialise. On an RTX 5090 that happened on 2 of 4
+// 4K HEVC Main10 starts while other processes held ~31.6-32 GB of the 32 GB
+// VRAM (BAD-640 `nvidia-smi dmon`), costing ~60 % of a core and +1 GB RSS for
+// the whole file. mpv never retries on its own: once it falls back, the file
+// plays in software to the end. So we (a) forward mpv's own warn/error lines
+// so the driver's reason reaches Prexu.log, (b) WARN when hwdec was requested
+// but `hwdec-current=no`, and (c) when mpv reported a hardware-decoder failure
+// (a transient refusal such as out-of-memory, not "this codec has no hw
+// decoder"), re-initialise hwdec a bounded number of times.
+
+/// Delays before each hwdec re-init attempt, measured from the start (or the
+/// previous failed retry) that fell back. Bounded: every attempt re-inits the
+/// decoder and re-seeks to the current position, a brief visible hitch.
+const HWDEC_RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(10)];
+
+/// Cap on mpv log lines forwarded per file. Damaged streams can make FFmpeg
+/// warn on every frame; the first lines carry the diagnosis.
+const MPV_LOG_LINES_PER_FILE: u32 = 40;
+
+/// Per-file state of the hardware-decode watch. Reset at every FileLoaded.
+#[derive(Debug, Default)]
+struct HwdecWatch {
+    /// mpv reported a hardware-decoder failure since the last (re)init.
+    failure_seen: bool,
+    /// Re-init attempts made for this file.
+    retries_done: usize,
+    /// When the next re-init attempt is due.
+    retry_at: Option<Instant>,
+    /// A re-init was issued; the next PlaybackRestart reports its outcome.
+    awaiting_retry_result: bool,
+    /// mpv log lines forwarded for this file.
+    mpv_log_lines: u32,
+}
+
+/// `true` when hardware decoding was requested (the `hwdec` option is not
+/// `no`) but the active decoder is software.
+fn hwdec_fell_back(requested: &str, current: &str) -> bool {
+    let requested = requested.trim();
+    !requested.is_empty() && requested != "no" && current.trim() == "no"
+}
+
+/// `true` when an mpv log line reports a hardware-decoder failure: an error
+/// from the decoder (`vd`, `ffmpeg/video`) or from a hwdec backend (CUDA,
+/// NVDEC, VA-API), or a warning that names hardware decoding. Plain bitstream
+/// warnings from software decoding do not count.
+fn is_hwdec_failure_log(prefix: &str, level: &str, text: &str) -> bool {
+    const HW_WORDS: [&str; 6] = ["cuda", "nvdec", "vaapi", "hwaccel", "hwdec", "hardware decod"];
+    let prefix = prefix.to_ascii_lowercase();
+    let text = text.to_ascii_lowercase();
+    let names_hw = HW_WORDS.iter().any(|w| prefix.contains(w) || text.contains(w));
+    match level {
+        "fatal" | "error" => {
+            names_hw || prefix == "vd" || prefix.starts_with("ffmpeg/video")
+        }
+        "warn" => names_hw,
+        _ => false,
+    }
+}
+
+/// Delay before the next hwdec re-init, or `None` when no retry is warranted:
+/// mpv did not report a hardware failure (the codec simply has no hardware
+/// decoder here), or the attempts are used up.
+fn hwdec_retry_delay(retries_done: usize, failure_seen: bool) -> Option<Duration> {
+    if !failure_seen {
+        return None;
+    }
+    HWDEC_RETRY_DELAYS.get(retries_done).copied()
+}
+
+/// Map an mpv log level to the Rust log level it is forwarded at. Only
+/// warn/error/fatal are requested from mpv; anything else is dropped.
+fn mpv_log_level(level: &str) -> Option<log::Level> {
+    match level {
+        "fatal" | "error" => Some(log::Level::Error),
+        "warn" => Some(log::Level::Warn),
+        _ => None,
+    }
+}
+
+/// Text of the WARN line for a software fallback. Kept pure for the test.
+fn hwdec_fallback_warning(
+    requested: &str,
+    codec: &str,
+    interop: &str,
+    retry: Option<Duration>,
+) -> String {
+    let next = match retry {
+        Some(d) => format!("retrying hwdec in {} s (mpv reported a hardware-decoder failure)", d.as_secs()),
+        None => "not retrying (no hardware-decoder failure reported, or retries used up)".to_string(),
+    };
+    format!(
+        "[player:hwdec] hwdec requested ({}) but hwdec-current=no — software decoding codec={} hwdec-interop={}; {}",
+        requested, codec, interop, next
+    )
+}
+
 
 // ── Event pump ───────────────────────────────────────────────────────────────
 
@@ -558,6 +658,13 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
         log::warn!("[player] observe idle-active failed: {:?}", e);
     }
 
+    // mpv's own warnings and errors (prexu-wl3b.13): without them a hardware
+    // decoder refusal (e.g. out of VRAM) leaves no trace beyond
+    // `hwdec-current=no`. Forwarded as `[player:mpv]`, capped per file.
+    if let Err(e) = ev_ctx.request_log_messages("warn") {
+        log::warn!("[player] request mpv log messages failed: {:?}", e);
+    }
+
     log::info!("[player:events] pump started, properties observed");
 
     let mut last_time_pos = Instant::now()
@@ -575,22 +682,61 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
     // load-bearing checkpoint between loadfile and FileLoaded). Subsequent
     // duration changes (rare on VOD) drop back to debug.
     let mut duration_logged = false;
-    pump_events(&mut ev_ctx, &stop, |event| match event {
-        Ok(event) => dispatch(
-            &app,
-            &mpv,
-            event,
-            &mut last_time_pos,
-            &mut last_buffered,
-            &mut hwdec_logged,
-            &mut duration_logged,
-        ),
-        Err(e) => {
-            log::warn!("[player:events] mpv error: {:?}", e);
-            let _ = app.emit("player://error", format!("{:?}", e));
-            false
-        }
-    });
+    // Shared by the event dispatcher and the idle tick (retry timer).
+    let hwdec_watch = RefCell::new(HwdecWatch::default());
+    pump_events(
+        &mut ev_ctx,
+        &stop,
+        |event| match event {
+            Ok(event) => dispatch(
+                &app,
+                &mpv,
+                event,
+                &mut last_time_pos,
+                &mut last_buffered,
+                &mut hwdec_logged,
+                &mut duration_logged,
+                &mut hwdec_watch.borrow_mut(),
+            ),
+            Err(e) => {
+                log::warn!("[player:events] mpv error: {:?}", e);
+                let _ = app.emit("player://error", format!("{:?}", e));
+                false
+            }
+        },
+        || maybe_retry_hwdec(&mpv, &mut hwdec_watch.borrow_mut(), Instant::now()),
+    );
+}
+
+/// Issue a due hwdec re-init. Setting `hwdec` to the value it already has is
+/// a no-op in mpv (the option cache only notifies on change), so this cycles
+/// `no` → requested value, exactly like mpv's own Ctrl+H toggle: each change
+/// re-inits the decoder from a clean hwdec list and re-seeks to the current
+/// position.
+fn maybe_retry_hwdec(mpv: &Mpv, watch: &mut HwdecWatch, now: Instant) {
+    match watch.retry_at {
+        Some(at) if now >= at => {}
+        _ => return,
+    }
+    watch.retry_at = None;
+    watch.retries_done += 1;
+    watch.failure_seen = false;
+    let requested = mpv
+        .get_property::<String>("hwdec")
+        .unwrap_or_else(|_| "auto-safe".into());
+    log::info!(
+        "[player:hwdec] retry {}/{}: re-initialising hwdec ({})",
+        watch.retries_done,
+        HWDEC_RETRY_DELAYS.len(),
+        requested
+    );
+    let result = mpv
+        .set_property("hwdec", "no")
+        .and_then(|_| mpv.set_property("hwdec", requested.as_str()));
+    match result {
+        Ok(()) => watch.awaiting_retry_result = true,
+        Err(e) => log::warn!("[player:hwdec] retry {} could not set hwdec: {:?}", watch.retries_done, e),
+    }
 }
 
 /// Poll and dispatch until mpv shuts down or teardown requests cancellation.
@@ -600,6 +746,7 @@ fn pump_events(
     ev_ctx: &mut EventContext,
     stop: &AtomicBool,
     mut dispatch_event: impl FnMut(Result<Event<'_>, libmpv2::Error>) -> bool,
+    mut on_tick: impl FnMut(),
 ) {
     let mut loop_iterations: u64 = 0;
     loop {
@@ -621,11 +768,32 @@ fn pump_events(
             log::info!("[player:events] teardown requested — exiting pump");
             break;
         }
+        // Runs after events and after idle timeouts alike, so timers fire
+        // while paused too (wait_event wakes at least once a second).
+        on_tick();
     }
     log::info!("[player:events] pump exiting after {} iterations", loop_iterations);
 }
 
+/// WARN when hwdec was requested but the decoder is software, and schedule a
+/// re-init when mpv reported a hardware-decoder failure. Called for the first
+/// PlaybackRestart of a file and after each failed retry.
+fn check_hwdec_fallback(mpv: &Mpv, current: &str, watch: &mut HwdecWatch) {
+    let requested = mpv.get_property::<String>("hwdec").unwrap_or_default();
+    if !hwdec_fell_back(&requested, current) {
+        return;
+    }
+    let codec = mpv.get_property::<String>("video-codec").unwrap_or_default();
+    let interop = mpv.get_property::<String>("hwdec-interop").unwrap_or_default();
+    let retry = hwdec_retry_delay(watch.retries_done, watch.failure_seen);
+    log::warn!("{}", hwdec_fallback_warning(&requested, &codec, &interop, retry));
+    watch.retry_at = retry.map(|d| Instant::now() + d);
+}
+
 /// Returns `true` when the loop should exit (shutdown).
+// Each `&mut` is one piece of pump-thread state; bundling them would only
+// move the same list into a struct literal at the single call site.
+#[allow(clippy::too_many_arguments)]
 fn dispatch(
     app: &AppHandle,
     mpv: &Mpv,
@@ -634,8 +802,36 @@ fn dispatch(
     last_buffered: &mut Instant,
     hwdec_logged: &mut bool,
     duration_logged: &mut bool,
+    hwdec_watch: &mut HwdecWatch,
 ) -> bool {
     match event {
+        Event::StartFile => {
+            // A new load starts a clean hwdec watch: no pending retry from
+            // the previous file, no failure carried over.
+            *hwdec_watch = HwdecWatch::default();
+        }
+        Event::LogMessage { prefix, level, text, .. } => {
+            if is_hwdec_failure_log(prefix, level, text) {
+                hwdec_watch.failure_seen = true;
+            }
+            if let Some(lvl) = mpv_log_level(level) {
+                if hwdec_watch.mpv_log_lines < MPV_LOG_LINES_PER_FILE {
+                    hwdec_watch.mpv_log_lines += 1;
+                    log::log!(
+                        lvl,
+                        "[player:mpv] {}: {}",
+                        prefix,
+                        crate::util::mask_plex_tokens(text.trim_end())
+                    );
+                    if hwdec_watch.mpv_log_lines == MPV_LOG_LINES_PER_FILE {
+                        log::warn!(
+                            "[player:mpv] {} lines forwarded for this file; suppressing the rest",
+                            MPV_LOG_LINES_PER_FILE
+                        );
+                    }
+                }
+            }
+        }
         Event::Shutdown => {
             log::info!("[player:events] Shutdown — exiting pump");
             return true;
@@ -662,6 +858,23 @@ fn dispatch(
             let _ = app.emit("player://ready", ());
         }
         Event::PlaybackRestart => {
+            // Outcome of an hwdec re-init: mpv re-seeks after the decoder
+            // re-init, so this restart reports the new decoder.
+            if hwdec_watch.awaiting_retry_result {
+                hwdec_watch.awaiting_retry_result = false;
+                let hwdec = mpv
+                    .get_property::<String>("hwdec-current")
+                    .unwrap_or_else(|_| "<unavailable>".into());
+                if hwdec.trim() == "no" {
+                    check_hwdec_fallback(mpv, &hwdec, hwdec_watch);
+                } else {
+                    log::info!(
+                        "[player:hwdec] retry {} recovered hardware decoding: hwdec-current={}",
+                        hwdec_watch.retries_done,
+                        hwdec
+                    );
+                }
+            }
             // Fires after seeks AND after the decoder finishes its initial
             // setup on a new file. By this point hwdec-current reports the
             // selected backend ("d3d11va", "dxva2-copy", "no", etc.). Log
@@ -688,6 +901,7 @@ fn dispatch(
                     .unwrap_or_else(|_| "<unavailable>".into());
                 log::info!("[player:events] hwdec-current={} (playback-restart)", hwdec);
                 *hwdec_logged = true;
+                check_hwdec_fallback(mpv, &hwdec, hwdec_watch);
                 // Decoder-ready also fires when loading paused; FileLoaded is too early.
                 let _ = app.emit("player://prepared", ());
                 #[cfg(not(target_os = "linux"))]
@@ -835,7 +1049,7 @@ mod tests {
             ready_tx.send(()).unwrap();
             pump_events(&mut events, &pump_stop, |event| {
                 matches!(event, Ok(Event::Shutdown))
-            });
+            }, || {});
             drop(events);
             drop(pump_mpv);
         });
@@ -885,7 +1099,7 @@ mod tests {
                 result
             });
             false
-        });
+        }, || {});
         assert_eq!(dispatched, 1);
     }
 
@@ -900,7 +1114,7 @@ mod tests {
         pump_events(&mut events, &stop, |event| {
             shutdown_received = matches!(event, Ok(Event::Shutdown));
             shutdown_received
-        });
+        }, || {});
         assert!(shutdown_received);
         assert!(!stop.load(Ordering::Acquire));
     }
@@ -1078,6 +1292,72 @@ mod tests {
     }
 
     // ── is_first_frame ───────────────────────────────────────────────────────
+
+    // ── hwdec fallback watch (prexu-wl3b.13) ────────────────────────────────
+
+    #[test]
+    fn hwdec_fallback_detected_only_when_requested_and_software() {
+        assert!(hwdec_fell_back("auto-safe", "no"));
+        assert!(hwdec_fell_back("nvdec,auto-safe", "no"));
+        assert!(!hwdec_fell_back("auto-safe", "nvdec"));
+        assert!(!hwdec_fell_back("auto-safe", "nvdec-copy"));
+        assert!(!hwdec_fell_back("no", "no"), "software was requested");
+        assert!(!hwdec_fell_back("", "no"), "hwdec option unreadable");
+    }
+
+    #[test]
+    fn hwdec_fallback_warning_line_is_warn_text_with_tag_codec_and_next_step() {
+        let line = hwdec_fallback_warning(
+            "auto-safe",
+            "hevc",
+            "cuda-nvdec,vaapi",
+            hwdec_retry_delay(0, true),
+        );
+        assert!(line.starts_with("[player:hwdec] hwdec requested (auto-safe) but hwdec-current=no"));
+        assert!(line.contains("codec=hevc"));
+        assert!(line.contains("hwdec-interop=cuda-nvdec,vaapi"));
+        assert!(line.contains("retrying hwdec in 2 s"));
+        let line = hwdec_fallback_warning("auto-safe", "mpeg4", "", hwdec_retry_delay(0, false));
+        assert!(line.contains("not retrying"));
+    }
+
+    #[test]
+    fn hwdec_retry_is_bounded_and_needs_a_reported_hw_failure() {
+        assert_eq!(hwdec_retry_delay(0, true), Some(Duration::from_secs(2)));
+        assert_eq!(hwdec_retry_delay(1, true), Some(Duration::from_secs(10)));
+        assert_eq!(hwdec_retry_delay(2, true), None, "attempts used up");
+        assert_eq!(hwdec_retry_delay(0, false), None, "codec has no hw decoder");
+    }
+
+    #[test]
+    fn hwdec_failure_log_classification() {
+        // FFmpeg / CUDA errors when NVDEC cannot allocate surfaces.
+        assert!(is_hwdec_failure_log(
+            "ffmpeg/video",
+            "error",
+            "hevc: Failed setup for format cuda: hwaccel initialisation returned error.\n"
+        ));
+        assert!(is_hwdec_failure_log(
+            "ffmpeg",
+            "error",
+            "cu->cuMemAlloc failed -> CUDA_ERROR_OUT_OF_MEMORY: out of memory"
+        ));
+        assert!(is_hwdec_failure_log("vd", "warn", "Error while decoding frame (hardware decoding)!"));
+        assert!(is_hwdec_failure_log("vd", "error", "Could not open codec."));
+        // Not hw failures: software bitstream noise, unrelated warnings, chatter.
+        assert!(!is_hwdec_failure_log("ffmpeg/video", "warn", "hevc: Could not find ref with POC 12"));
+        assert!(!is_hwdec_failure_log("cplayer", "warn", "Audio/Video desynchronisation detected!"));
+        assert!(!is_hwdec_failure_log("vd", "v", "Trying hardware decoding via hevc-nvdec."));
+    }
+
+    #[test]
+    fn mpv_log_levels_forwarded_only_for_warn_and_above() {
+        assert_eq!(mpv_log_level("fatal"), Some(log::Level::Error));
+        assert_eq!(mpv_log_level("error"), Some(log::Level::Error));
+        assert_eq!(mpv_log_level("warn"), Some(log::Level::Warn));
+        assert_eq!(mpv_log_level("info"), None);
+        assert_eq!(mpv_log_level("v"), None);
+    }
 
     #[test]
     fn first_frame_gate_true_when_hwdec_not_logged() {
