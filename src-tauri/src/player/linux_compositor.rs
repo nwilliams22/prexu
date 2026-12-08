@@ -1132,11 +1132,15 @@ fn wire_gl_area(comp: &Rc<Compositor>) {
             // any mpv core wakeup (prexu-skr2, diagnosed via live eu-stack).
             // Pacing is ours anyway: the 60 Hz pump + GTK vsync drive frame
             // timing, so target-time blocking buys nothing here.
-            match render.render_no_block::<()>(fbo_id, w, h, true) {
+            let render_started = std::time::Instant::now();
+            let rendered = render.render_no_block::<()>(fbo_id, w, h, true);
+            match rendered {
                 // Success is silent: this fires on every GTK repaint of the
                 // overlay (UI animation damage included), so even trace level
                 // floods dev logs. Only the error path logs.
                 Ok(()) => {
+                    // BAD-685: frame-time samples for the [player:stats] line.
+                    crate::player::perf::record_frame(render_started, std::time::Instant::now());
                     // prexu-91t8: the load reveal fires HERE — a frame is now
                     // actually in the GLArea buffer (on screen within one GTK
                     // frame-clock cycle) — not on PlaybackRestart. Only on a

@@ -259,6 +259,238 @@ pub(crate) fn log_sample(sample: &PerfSample, edge: SustainedEdge) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Periodic stats line (BAD-685, for the BAD-673 lab measurements)
+// ---------------------------------------------------------------------------
+//
+// Every [`STATS_INTERVAL`] while playing and on screen the pump logs one
+// `[player:stats]` line at debug (the release build logs `app_lib::player` at
+// debug, so it is in the default session log). It carries mpv's cumulative
+// per-file counters plus frame-time percentiles over the window since the
+// previous line:
+//
+// - `render-ms-p50/p95`: wall time of one `mpv_render_context_render` call on
+//   the GTK main thread (Linux GLArea path) — how long mpv's GL passes take to
+//   draw a frame. Under CPU starvation (llvmpipe) this is what grows.
+// - `frame-interval-ms-p50/p95`: time between the starts of consecutive
+//   successful renders, i.e. the presented-frame period. At steady 23.976 fps
+//   on a 60 Hz display it sits near 16.7 ms because GTK also repaints the
+//   GLArea for vsync / UI damage; when the main thread is starved it grows past
+//   the source frame period.
+//
+// Percentiles are nearest-rank over every render in the window. Windows and
+// macOS render elsewhere and report `frames=0` and `n/a` percentiles.
+//
+// Cost: two `Instant::now()` and one uncontended mutex push per rendered
+// frame; the sort runs on the pump thread once per 5 s over at most
+// [`FRAME_TIMES_CAP`] values.
+
+/// Spacing between `[player:stats]` lines.
+pub(crate) const STATS_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Upper bound on samples kept per window, so a window that is never drained
+/// (paused with UI repaints, Windows) cannot grow without bound.
+pub(crate) const FRAME_TIMES_CAP: usize = 4096;
+
+/// Render-path frame timings collected between two stats lines.
+#[derive(Debug, Default)]
+pub(crate) struct FrameTimes {
+    last_start: Option<Instant>,
+    render_us: Vec<u32>,
+    interval_us: Vec<u32>,
+}
+
+impl FrameTimes {
+    const fn new() -> Self {
+        FrameTimes { last_start: None, render_us: Vec::new(), interval_us: Vec::new() }
+    }
+
+    fn record(&mut self, started: Instant, finished: Instant) {
+        if let Some(prev) = self.last_start.replace(started) {
+            if self.interval_us.len() < FRAME_TIMES_CAP {
+                self.interval_us.push(micros(started.saturating_duration_since(prev)));
+            }
+        }
+        if self.render_us.len() < FRAME_TIMES_CAP {
+            self.render_us.push(micros(finished.saturating_duration_since(started)));
+        }
+    }
+
+    /// Take the window's samples. The interval chain is kept, so the first
+    /// interval of the next window spans the boundary correctly.
+    fn drain(&mut self) -> (Vec<u32>, Vec<u32>) {
+        (std::mem::take(&mut self.render_us), std::mem::take(&mut self.interval_us))
+    }
+
+    /// Forget everything, including the interval chain (gap, new file).
+    fn clear(&mut self) {
+        *self = FrameTimes::new();
+    }
+}
+
+fn micros(d: Duration) -> u32 {
+    d.as_micros().min(u32::MAX as u128) as u32
+}
+
+static FRAME_TIMES: std::sync::Mutex<FrameTimes> = std::sync::Mutex::new(FrameTimes::new());
+
+/// Record one successful mpv render: `started` just before the render call,
+/// `finished` just after. Called from the render path (GTK main thread on
+/// Linux). Never blocks on a poisoned or contended lock for long: the pump
+/// holds it only to swap two vectors out.
+pub(crate) fn record_frame(started: Instant, finished: Instant) {
+    if let Ok(mut ft) = FRAME_TIMES.lock() {
+        ft.record(started, finished);
+    }
+}
+
+fn drain_frame_times() -> (Vec<u32>, Vec<u32>) {
+    FRAME_TIMES.lock().map(|mut ft| ft.drain()).unwrap_or_default()
+}
+
+fn clear_frame_times() {
+    if let Ok(mut ft) = FRAME_TIMES.lock() {
+        ft.clear();
+    }
+}
+
+/// Nearest-rank percentile (`p` in 0..=100) of `sorted`, in milliseconds.
+fn percentile_ms(sorted: &[u32], p: u32) -> Option<f64> {
+    if sorted.is_empty() {
+        return None;
+    }
+    let rank = ((p as usize * sorted.len()).div_ceil(100)).clamp(1, sorted.len());
+    Some(sorted[rank - 1] as f64 / 1000.0)
+}
+
+/// p50 / p95 of a window's samples, in milliseconds.
+pub(crate) fn p50_p95(mut v: Vec<u32>) -> (Option<f64>, Option<f64>) {
+    v.sort_unstable();
+    (percentile_ms(&v, 50), percentile_ms(&v, 95))
+}
+
+/// Everything one `[player:stats]` line reports.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StatsLine {
+    /// mpv's raw counters. mpv zeroes them whenever the video chain is
+    /// re-initialised (hwdec retry, track switch), not only per file.
+    pub counters: FrameCounters,
+    /// Per-file totals that survive those resets (see [`CounterTotals`]).
+    pub totals: FrameCounters,
+    pub estimated_vf_fps: Option<f64>,
+    pub display_fps: Option<f64>,
+    pub hwdec_current: String,
+    pub render_ms: (Option<f64>, Option<f64>),
+    pub interval_ms: (Option<f64>, Option<f64>),
+    pub frames: usize,
+    pub window: Duration,
+}
+
+fn opt2(v: Option<f64>) -> String {
+    v.map(|f| format!("{:.2}", f)).unwrap_or_else(|| "n/a".into())
+}
+
+impl StatsLine {
+    /// The exact log line. Keys are mpv property names where one exists.
+    /// Contains no URL, path or token.
+    pub(crate) fn format(&self) -> String {
+        format!(
+            "[player:stats] frame-drop-count={} decoder-frame-drop-count={} vo-delayed-frame-count={} \
+             estimated-vf-fps={} display-fps={} hwdec-current={} \
+             render-ms-p50={} render-ms-p95={} frame-interval-ms-p50={} frame-interval-ms-p95={} \
+             frames={} window-ms={} \
+             file-frame-drop-total={} file-decoder-frame-drop-total={} file-vo-delayed-frame-total={}",
+            self.counters.frame_drops,
+            self.counters.decoder_drops,
+            self.counters.vo_delayed,
+            opt2(self.estimated_vf_fps),
+            opt2(self.display_fps),
+            self.hwdec_current,
+            opt2(self.render_ms.0),
+            opt2(self.render_ms.1),
+            opt2(self.interval_ms.0),
+            opt2(self.interval_ms.1),
+            self.frames,
+            self.window.as_millis(),
+            self.totals.frame_drops,
+            self.totals.decoder_drops,
+            self.totals.vo_delayed,
+        )
+    }
+}
+
+/// Per-file running totals of mpv's frame counters. A counter that went
+/// backwards was reset by mpv, so its new value is all new; otherwise the
+/// increase is added. Events between the last read and a reset are lost (at
+/// most one stats window), so totals are a lower bound in that case.
+#[derive(Debug, Default)]
+pub(crate) struct CounterTotals {
+    last: Option<FrameCounters>,
+    total: FrameCounters,
+}
+
+impl CounterTotals {
+    pub(crate) fn update(&mut self, now: FrameCounters) -> FrameCounters {
+        fn step(total: &mut i64, prev: Option<i64>, now: i64) {
+            *total += match prev {
+                Some(p) if now >= p => now - p,
+                _ => now.max(0),
+            };
+        }
+        let p = self.last;
+        step(&mut self.total.frame_drops, p.map(|c| c.frame_drops), now.frame_drops);
+        step(&mut self.total.decoder_drops, p.map(|c| c.decoder_drops), now.decoder_drops);
+        step(&mut self.total.vo_delayed, p.map(|c| c.vo_delayed), now.vo_delayed);
+        self.last = Some(now);
+        self.total
+    }
+}
+
+/// Pump-side scheduler for the stats line.
+#[derive(Debug, Default)]
+pub(crate) struct StatsClock {
+    window_start: Option<Instant>,
+    pub(crate) totals: CounterTotals,
+}
+
+impl StatsClock {
+    /// `Some(window)` when a line is due now. Inactive (paused, buffering,
+    /// hidden) discards the open window and its frame timings, so a line only
+    /// ever describes uninterrupted, visible playback.
+    pub(crate) fn due(&mut self, now: Instant, active: bool) -> Option<Duration> {
+        if !active {
+            if self.window_start.take().is_some() {
+                clear_frame_times();
+            }
+            return None;
+        }
+        match self.window_start {
+            None => {
+                clear_frame_times();
+                self.window_start = Some(now);
+                None
+            }
+            Some(start) if now.duration_since(start) >= STATS_INTERVAL => {
+                self.window_start = Some(now);
+                Some(now.duration_since(start))
+            }
+            Some(_) => None,
+        }
+    }
+
+    /// New file: start over.
+    pub(crate) fn reset(&mut self) {
+        self.window_start = None;
+        self.totals = CounterTotals::default();
+        clear_frame_times();
+    }
+
+    /// Take the frame timings of the window that just closed.
+    pub(crate) fn take_frame_times(&self) -> (Vec<u32>, Vec<u32>) {
+        drain_frame_times()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -398,5 +630,86 @@ mod tests {
         assert_eq!(v["droppedDelta"], 3);
         assert_eq!(v["hwdecCurrent"], "nvdec");
         assert!(v["estimatedVfFps"].is_null());
+    }
+    #[test]
+    fn percentiles_are_nearest_rank_in_ms() {
+        let v: Vec<u32> = (1..=100).map(|i| i * 1000).collect();
+        assert_eq!(p50_p95(v), (Some(50.0), Some(95.0)));
+        assert_eq!(p50_p95(vec![16_700]), (Some(16.7), Some(16.7)));
+        assert_eq!(p50_p95(vec![]), (None, None));
+        // 20 samples: p95 is the 19th, so one outlier does not own it.
+        let mut v = vec![10_000u32; 19];
+        v.push(900_000);
+        assert_eq!(p50_p95(v), (Some(10.0), Some(10.0)));
+    }
+
+    #[test]
+    fn frame_times_chain_intervals_across_a_drain_and_cap() {
+        let t0 = Instant::now();
+        let ms = |m: u64| t0 + Duration::from_millis(m);
+        let mut ft = FrameTimes::new();
+        ft.record(ms(0), ms(2));
+        ft.record(ms(17), ms(20));
+        let (r, i) = ft.drain();
+        assert_eq!(r, vec![2000, 3000]);
+        assert_eq!(i, vec![17_000]);
+        ft.record(ms(40), ms(41));
+        let (r, i) = ft.drain();
+        assert_eq!((r, i), (vec![1000], vec![23_000]));
+        ft.clear();
+        ft.record(ms(100), ms(101));
+        assert!(ft.drain().1.is_empty(), "no interval across a clear");
+        for k in 0..(FRAME_TIMES_CAP as u64 + 10) {
+            ft.record(ms(200 + k), ms(200 + k));
+        }
+        let (r, i) = ft.drain();
+        assert_eq!((r.len(), i.len()), (FRAME_TIMES_CAP, FRAME_TIMES_CAP));
+    }
+
+    #[test]
+    fn stats_clock_is_due_every_five_seconds_of_active_playback_only() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut c = StatsClock::default();
+        assert_eq!(c.due(at(0), true), None, "opening a window emits nothing");
+        assert_eq!(c.due(at(4), true), None);
+        assert_eq!(c.due(at(5), true), Some(Duration::from_secs(5)));
+        assert_eq!(c.due(at(7), false), None);
+        assert_eq!(c.due(at(20), true), None, "pause restarts the window");
+        assert_eq!(c.due(at(24), true), None);
+        assert_eq!(c.due(at(25), true), Some(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn stats_line_format_is_stable() {
+        let line = StatsLine {
+            counters: c(12, 3, 40),
+            totals: c(112, 3, 40),
+            estimated_vf_fps: Some(23.976),
+            display_fps: Some(60.0),
+            hwdec_current: "vaapi".into(),
+            render_ms: (Some(1.234), Some(4.5)),
+            interval_ms: (Some(16.7), None),
+            frames: 300,
+            window: Duration::from_millis(5003),
+        };
+        assert_eq!(
+            line.format(),
+            "[player:stats] frame-drop-count=12 decoder-frame-drop-count=3 vo-delayed-frame-count=40 \
+             estimated-vf-fps=23.98 display-fps=60.00 hwdec-current=vaapi \
+             render-ms-p50=1.23 render-ms-p95=4.50 frame-interval-ms-p50=16.70 frame-interval-ms-p95=n/a \
+             frames=300 window-ms=5003 \
+             file-frame-drop-total=112 file-decoder-frame-drop-total=3 file-vo-delayed-frame-total=40"
+        );
+    }
+
+    #[test]
+    fn totals_survive_mpv_counter_resets() {
+        let mut t = CounterTotals::default();
+        assert_eq!(t.update(c(5, 0, 1)), c(5, 0, 1));
+        assert_eq!(t.update(c(92, 1, 1)), c(92, 1, 1));
+        // hwdec re-init: mpv zeroes the counters mid-file.
+        assert_eq!(t.update(c(0, 0, 0)), c(92, 1, 1));
+        assert_eq!(t.update(c(101, 0, 4)), c(193, 1, 5));
     }
 }

@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while paused, buffering, minimised or hidden. Nothing in the app acts on
   this yet: it is the groundwork for falling back to a lighter stream when the
   computer cannot keep up.
+- Every 5 s of visible playback, Prexu.log also gets one `[player:stats]`
+  line for performance testing: mpv's drop and late-frame counters, per-file
+  totals that survive mpv resetting them, the estimated video and display
+  frame rates, the hardware decoder in use, and on Linux the median and 95th
+  percentile time mpv takes to draw a frame and the time between drawn frames.
 
 ### Linux
 

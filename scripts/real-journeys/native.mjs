@@ -442,7 +442,7 @@ finally {
     try {
       const { readdir } = await import('node:fs/promises');
       const logs = (await readdir(root, { recursive: true })).filter(name => name.endsWith('.log'));
-      const keep = /\[player:perf\]|\[player:hwdec\]|hwdec-current=|core-idle=|paused=/;
+      const keep = /\[player:perf\]|\[player:stats\]|\[player:hwdec\]|hwdec-current=|core-idle=|paused=/;
       const lines = [];
       for (const name of logs) lines.push(...(await readFile(resolve(root, name), 'utf8')).split('\n').filter(line => keep.test(line)));
       await writeFile(process.env.PREXU_JOURNEY_PERF_LOG, lines.join('\n') + '\n', { mode: 0o600 });

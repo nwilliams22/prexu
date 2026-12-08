@@ -170,8 +170,8 @@ and no sample while the app window is unmapped with `xdotool windowunmap`
 (`native-perf-hidden`). The report's `perfReport` holds every sample and, for the
 pause window, the `mpv-event-pump` thread's context switches. Set
 `PREXU_JOURNEY_PERF_LOG` to a file to keep the app's `[player:perf]`,
-`[player:hwdec]`, `core-idle` and `paused` log lines; nothing else from the app
-log is exported.
+`[player:stats]`, `[player:hwdec]`, `core-idle` and `paused` log lines; nothing
+else from the app log is exported.
 
 Drops need a starved decoder. Under Xvfb there is no GPU, so the fixture
 decodes in software (`hwdec-current=no`). Limit the app, not the harness, to two

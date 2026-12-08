@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use libmpv2::events::{Event, EventContext, PropertyData};
 use libmpv2::{Format, Mpv};
 
-use super::perf::{self, FrameCounters, PerfMonitor, SampleOutcome};
+use super::perf::{self, FrameCounters, PerfMonitor, SampleOutcome, StatsClock, StatsLine};
 use tauri::{AppHandle, Emitter};
 // `Manager` is only needed by the Windows-only window handlers below.
 #[cfg(target_os = "windows")]
@@ -701,7 +701,11 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
     let hwdec_watch = RefCell::new(HwdecWatch::default());
     // Frame-drop telemetry (prexu-wl3b.18). `core_idle` mirrors mpv's
     // property (true until playback actually starts).
-    let perf = RefCell::new(PerfState { core_idle: true, monitor: PerfMonitor::default() });
+    let perf = RefCell::new(PerfState {
+        core_idle: true,
+        monitor: PerfMonitor::default(),
+        stats: StatsClock::default(),
+    });
     pump_events(
         &mut ev_ctx,
         &stop,
@@ -727,6 +731,7 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
             let now = Instant::now();
             maybe_retry_hwdec(&mpv, &mut hwdec_watch.borrow_mut(), now);
             maybe_sample_perf(&app, &mpv, &mut perf.borrow_mut(), now);
+            maybe_log_stats(&mpv, &mut perf.borrow_mut(), now);
         },
     );
 }
@@ -735,6 +740,46 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
 struct PerfState {
     core_idle: bool,
     monitor: PerfMonitor,
+    /// `[player:stats]` line every 5 s (BAD-685).
+    stats: StatsClock,
+}
+
+/// Log one `[player:stats]` line when due (every 5 s of uninterrupted,
+/// visible playback; see `perf::StatsLine`). Same activity gate as the 1 Hz
+/// sampler, so paused / hidden playback costs nothing. Debug level: skipped
+/// entirely (no property reads) when debug logging is off for this module.
+fn maybe_log_stats(mpv: &Mpv, perf: &mut PerfState, now: Instant) {
+    let active = !perf.core_idle && !perf::video_obscured();
+    let Some(window) = perf.stats.due(now, active) else {
+        return;
+    };
+    let (render, interval) = perf.stats.take_frame_times();
+    if !log::log_enabled!(log::Level::Debug) {
+        return;
+    }
+    // No video track (audio-only) → nothing to report.
+    let Ok(frame_drops) = mpv.get_property::<i64>("frame-drop-count") else {
+        return;
+    };
+    let counters = FrameCounters {
+        frame_drops,
+        decoder_drops: mpv.get_property::<i64>("decoder-frame-drop-count").unwrap_or(0),
+        vo_delayed: mpv.get_property::<i64>("vo-delayed-frame-count").unwrap_or(0),
+    };
+    let line = StatsLine {
+        counters,
+        totals: perf.stats.totals.update(counters),
+        estimated_vf_fps: mpv.get_property::<f64>("estimated-vf-fps").ok(),
+        display_fps: mpv.get_property::<f64>("display-fps").ok(),
+        hwdec_current: mpv
+            .get_property::<String>("hwdec-current")
+            .unwrap_or_else(|_| "<unavailable>".into()),
+        frames: render.len(),
+        render_ms: perf::p50_p95(render),
+        interval_ms: perf::p50_p95(interval),
+        window,
+    };
+    log::debug!("{}", line.format());
 }
 
 /// Read mpv's frame counters and emit `player://perf` when a sample is due:
@@ -876,6 +921,7 @@ fn dispatch(
                 log::info!("[player:perf] frame drops cleared: new file");
             }
             perf.monitor.reset();
+            perf.stats.reset();
         }
         Event::LogMessage { prefix, level, text, .. } => {
             if is_hwdec_failure_log(prefix, level, text) {
