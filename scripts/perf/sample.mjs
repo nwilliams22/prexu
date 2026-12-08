@@ -25,23 +25,30 @@ const dataDirs = multi('data-dir');
 // A sample is "busy" if cpu PSI some avg10 exceeds this %, or 1-min load per
 // core exceeds LOAD_PER_CORE. Override with env for experiments.
 const PSI_MAX = Number(process.env.PERF_PSI_MAX ?? 10);
-const LOAD_PER_CORE = Number(process.env.PERF_LOAD_PER_CORE ?? 0.5);
+// Validity: >= PSI_OK_FRACTION of machine samples must have cpu PSI some avg10 < PSI_MAX,
+// and average CPU steal over the run must be <= STEAL_MAX %. load1 is recorded, never gated
+// (it counts the app under test, Xvfb/llvmpipe and idle-priority work).
+const PSI_OK_FRACTION = Number(process.env.PERF_PSI_OK_FRACTION ?? 0.95);
+const STEAL_MAX = Number(process.env.PERF_STEAL_MAX ?? 5);
 if (!rootPid) { console.error('--root-pid required'); process.exit(2); }
 
 const CLK = 100; // USER_HZ
 const cores = fs.readFileSync('/proc/cpuinfo', 'utf8').split('\n').filter((l) => l.startsWith('processor')).length;
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 
+const psiOf = (r) => { const m = /some avg10=([\d.]+)/.exec(read(`/proc/pressure/${r}`) ?? ''); return m ? +m[1] : null; };
+const cpuTimes = () => { const f = (read('/proc/stat') ?? '').split('\n')[0].split(/\s+/).slice(1).map(Number);
+  return { total: f.slice(0, 8).reduce((a, b) => a + b, 0), steal: f[7] ?? 0 }; };
 function machine() {
   const la = read('/proc/loadavg').split(' ');
-  const psi = read('/proc/pressure/cpu') ?? '';
-  const some = /some avg10=([\d.]+) avg60=([\d.]+) avg300=([\d.]+)/.exec(psi);
+  const some = /some avg10=([\d.]+) avg60=([\d.]+) avg300=([\d.]+)/.exec(read('/proc/pressure/cpu') ?? '');
   return {
     t: new Date().toISOString(), load1: +la[0], load5: +la[1], cores,
     psi_some_avg10: some ? +some[1] : null, psi_some_avg60: some ? +some[2] : null,
+    mem_psi_some_avg10: psiOf('memory'), io_psi_some_avg10: psiOf('io'), cpu: cpuTimes(),
   };
 }
-const busy = (m) => (m.psi_some_avg10 != null && m.psi_some_avg10 > PSI_MAX) || m.load1 / m.cores > LOAD_PER_CORE;
+const busy = (m) => m.psi_some_avg10 != null && m.psi_some_avg10 >= PSI_MAX;
 
 function children() {
   const map = new Map(); // ppid -> [pid]
@@ -113,7 +120,15 @@ if (samples.length > 2) {
   const x = samples.map((s) => (s.t - samples[0].t) / 3.6e6); const mx = avg(x), my = avg(rss);
   slope = x.reduce((a, xi, i) => a + (xi - mx) * (rss[i] - my), 0) / (x.reduce((a, xi) => a + (xi - mx) ** 2, 0) || 1);
 }
-const busySamples = [before, ...machineMid, after].filter(busy).length;
+const allM = [before, ...machineMid, after];
+const busySamples = allM.filter(busy).length;
+const okFraction = 1 - busySamples / allM.length;
+const stealPct = (after.cpu.total - before.cpu.total) > 0 ? ((after.cpu.steal - before.cpu.steal) / (after.cpu.total - before.cpu.total)) * 100 : 0;
+const valid = okFraction >= PSI_OK_FRACTION && stealPct <= STEAL_MAX;
+const mx = (k) => Math.max(...allM.map((m) => m[k] ?? 0));
+const reasons = [];
+if (okFraction < PSI_OK_FRACTION) reasons.push(`only ${(okFraction * 100).toFixed(1)}% of machine samples had cpu PSI some avg10 < ${PSI_MAX}% (need ${PSI_OK_FRACTION * 100}%)`);
+if (stealPct > STEAL_MAX) reasons.push(`cpu steal averaged ${stealPct.toFixed(2)}% (max ${STEAL_MAX}%)`);
 const result = {
   scenario, rootPid, durationS: duration, intervalS: interval, nSamples: samples.length,
   rssMb: { avg: avg(rss), peak: Math.max(...rss, 0), slopeMbPerHour: slope },
@@ -123,10 +138,14 @@ const result = {
   fds: { first: samples[0]?.fds ?? null, last: samples.at(-1)?.fds ?? null, peak: Math.max(...samples.map((s) => s.fds), 0) },
   ioDelta: { readBytes: sumIo('rbytes'), writeBytes: sumIo('wbytes'), rchar: sumIo('rchar'), wchar: sumIo('wchar') },
   footprintBytes: { before: fpBefore, after: fpAfter },
-  machine: { before, after, busySamples, totalMachineSamples: machineMid.length + 2,
-    thresholds: { psiSomeAvg10Max: PSI_MAX, loadPerCoreMax: LOAD_PER_CORE } },
-  valid: busySamples === 0,
-  invalidReason: busySamples === 0 ? null : `${busySamples} machine samples exceeded busy thresholds; re-run on a quiet machine`,
+  machine: { before, after, busySamples, totalMachineSamples: allM.length, psiOkFraction: okFraction, stealPct,
+    load1: { avg: avg(allM.map((m) => m.load1)), max: mx('load1') },
+    cpuPsiSomeAvg10: { avg: avg(allM.map((m) => m.psi_some_avg10 ?? 0)), max: mx('psi_some_avg10') },
+    memPsiSomeAvg10Max: mx('mem_psi_some_avg10'), ioPsiSomeAvg10Max: mx('io_psi_some_avg10'),
+    thresholds: { psiSomeAvg10Max: PSI_MAX, psiOkFraction: PSI_OK_FRACTION, stealPctMax: STEAL_MAX, load1: 'recorded only' } },
+  machineSamples: allM.map(({ t, load1, psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10 }) => ({ t, load1, psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10 })),
+  valid,
+  invalidReason: reasons.length ? reasons.join('; ') : null,
   note: 'Xvfb/llvmpipe software rendering; numbers are not GPU numbers.',
 };
 if (out) { fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); fs.writeFileSync(out, JSON.stringify(result, null, 2)); }

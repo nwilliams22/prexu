@@ -1,0 +1,78 @@
+{
+  "dir": "scripts/perf/results/idle-home",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": false,
+      "invalidReason": "cpu steal averaged 6.47% (max 5%)"
+    },
+    {
+      "file": "run2.json",
+      "valid": false,
+      "invalidReason": "only 13.7% of machine samples had cpu PSI some avg10 < 10% (need 95%); cpu steal averaged 8.57% (max 5%)"
+    },
+    {
+      "file": "run3.json",
+      "valid": false,
+      "invalidReason": "only 52.3% of machine samples had cpu PSI some avg10 < 10% (need 95%); cpu steal averaged 6.88% (max 5%)"
+    }
+  ],
+  "nValid": 0,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "wakeupsPerS.avg": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    }
+  },
+  "note": "only 0 valid run(s); fewer than 3 => indicative"
+}
