@@ -44,10 +44,47 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
-  scrollbar-width: none;
+  /* Thin, quiet scrollbar so a short window still shows that the list
+     scrolls (BAD-700). */
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-3) transparent;
 }
 .rail-scroll::-webkit-scrollbar {
-  display: none;
+  width: 4px;
+}
+.rail-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rail-scroll::-webkit-scrollbar-thumb {
+  background: var(--bg-3);
+  border-radius: 2px;
+}
+/* Fade the edge that has more entries past it. Sidebar sets the attributes
+   from the scroll position; no mask at all when nothing overflows. */
+.rail-scroll[data-more-above="true"],
+.rail-scroll[data-more-below="true"] {
+  --rail-fade-top: 0px;
+  --rail-fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--rail-fade-top),
+    #000 calc(100% - var(--rail-fade-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--rail-fade-top),
+    #000 calc(100% - var(--rail-fade-bottom)),
+    transparent 100%
+  );
+}
+.rail-scroll[data-more-above="true"] {
+  --rail-fade-top: 28px;
+}
+.rail-scroll[data-more-below="true"] {
+  --rail-fade-bottom: 28px;
 }
 
 .rail-footer {

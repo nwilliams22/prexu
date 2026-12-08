@@ -159,11 +159,50 @@ function Sidebar({
   const navigate = useNavigate();
   const location = useLocation();
   const railRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<SectionMenuState | null>(null);
 
   const isActive = (path: string) =>
     location.pathname === path ||
     (path !== "/" && location.pathname.startsWith(`${path}/`));
+
+  // Short windows: the middle list scrolls. Mark which edges have more
+  // entries past them so the CSS can fade that edge (BAD-700).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const above = el.scrollTop > 1;
+      const below = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      el.dataset.moreAbove = above ? "true" : "false";
+      el.dataset.moreBelow = below ? "true" : "false";
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, [sections.length, isLoading]);
+
+  // Keep the active entry in view when the route changes, e.g. opening a
+  // library that sits below the fold of a short rail.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const active = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!el || !active) return;
+    const box = el.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    // Leave room for the edge fade so the entry is not drawn under it.
+    const margin = 28;
+    if (item.top < box.top + margin) {
+      el.scrollTop -= box.top + margin - item.top;
+    } else if (item.bottom > box.bottom - margin) {
+      el.scrollTop += item.bottom - (box.bottom - margin);
+    }
+  }, [location.pathname, sections.length]);
 
   const navigateTo = (path: string) => {
     navigate(path);
@@ -268,7 +307,7 @@ function Sidebar({
         {expanded && <span aria-hidden="true">Prexu</span>}
       </button>
 
-      <div className="rail-scroll">
+      <div className="rail-scroll" ref={scrollRef}>
         {item("/", "Home", <House size={ICON} strokeWidth={2} aria-hidden="true" />)}
         <button
           type="button"

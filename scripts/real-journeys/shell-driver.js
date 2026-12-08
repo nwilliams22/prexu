@@ -153,7 +153,10 @@ async function run() {
       const s = firstSection().getBoundingClientRect(), v = scroller.getBoundingClientRect();
       return s.top >= v.top - 1 && s.bottom <= v.bottom + 1;
     };
-    report.railScroll = { clientHeight: scroller.clientHeight, scrollHeight: scroller.scrollHeight, overflows: scroller.scrollHeight > scroller.clientHeight + 1, firstSectionInView: sectionInView() };
+    const railMask = () => getComputedStyle(scroller).webkitMaskImage || getComputedStyle(scroller).maskImage || 'none';
+    report.railScroll = { clientHeight: scroller.clientHeight, scrollHeight: scroller.scrollHeight, overflows: scroller.scrollHeight > scroller.clientHeight + 1, firstSectionInView: sectionInView(), moreBelow: scroller.dataset.moreBelow, mask: railMask(), scrollbarWidth: scroller.offsetWidth - scroller.clientWidth };
+    // BAD-700: an overflowing list must say so (edge fade + thin scrollbar).
+    if (report.railScroll.overflows) check('rail-scroll-cue', report.railScroll.moreBelow === 'true' && report.railScroll.mask !== 'none', report.railScroll);
     if (!report.railScroll.firstSectionInView) {
       const v = scroller.getBoundingClientRect();
       for (let i = 0; i < 10 && !sectionInView(); i++) {
@@ -258,9 +261,32 @@ async function run() {
     report.keyboardEnter = location.pathname;
     await emit(stage);
 
-    go('/library/' + rail().querySelector('[data-section-key]').dataset.sectionKey);
+    stage = 'shell-library';
+    const libKey = rail().querySelector('[data-section-key]').dataset.sectionKey;
+    go('/library/' + libKey);
+    await until(() => document.querySelector('nav[aria-label="Jump to letter"]'), 30000, 'alpha-bar').catch(() => {});
     await settle();
+    {
+      // BAD-700: the active library entry is in view in the rail, and the
+      // whole A-Z bar is on screen and clear of the floating pills.
+      const list = rail().querySelector('.rail-scroll').getBoundingClientRect();
+      const active = rail().querySelector(`[data-section-key="${libKey}"]`).getBoundingClientRect();
+      const bar = document.querySelector('nav[aria-label="Jump to letter"]');
+      const letters = bar ? [...bar.querySelectorAll('button')] : [];
+      const inView = el => { const r = el.getBoundingClientRect(), b = bar.getBoundingClientRect(); return r.height > 0 && r.top >= Math.max(0, b.top) - 1 && r.bottom <= Math.min(innerHeight, b.bottom) + 1; };
+      const pills = [...document.querySelectorAll('.shell-float')].map(p => p.getBoundingClientRect()).filter(r => r.height > 0);
+      const barRect = bar?.getBoundingClientRect();
+      report.library = {
+        activeEntry: { top: Math.round(active.top), bottom: Math.round(active.bottom), listTop: Math.round(list.top), listBottom: Math.round(list.bottom) },
+        alphaBar: barRect ? { top: Math.round(barRect.top), bottom: Math.round(barRect.bottom), letters: letters.length, visible: letters.filter(inView).map(l => l.textContent), letterHeight: Math.round(letters[0].getBoundingClientRect().height), fontSize: getComputedStyle(letters[0]).fontSize } : null,
+        pillBottoms: pills.map(r => Math.round(r.bottom)),
+      };
+      check('rail-active-in-view', active.top >= list.top - 1 && active.bottom <= list.bottom + 1, report.library.activeEntry);
+      check('alpha-all-letters', !!barRect && report.library.alphaBar.visible.length === 27, report.library.alphaBar);
+      check('alpha-below-pills', !!barRect && pills.every(r => r.bottom <= barRect.top || r.right <= barRect.left), report.library);
+    }
     await shot('library-full');
+    await emit(stage);
 
     // Sign Out from the account menu, then the sign-in screen in the app's
     // (dark) theme, Full and Reduced.
