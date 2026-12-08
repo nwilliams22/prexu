@@ -18,6 +18,7 @@ work and acceptance. This audit did not fetch the remote or certify hardware.
 | [macOS native smoke test](macos-smoke-test.md) | Strict Mac gates and real-app native/fallback acceptance results |
 | [Relay setup](remote-access-setup.md) | Actual relay arguments, URLs, and health endpoints |
 | [macOS bundles](macos-bundles.md) | Bundled LGPL media, ad-hoc signing, manual candidates and acceptance |
+| [App icons](app-icons.md) | Brand SVGs and regenerating every bundle icon |
 | [Code signing](code-signing.md) | What the build config signs/verifies and remaining scope |
 | [Changelog](../CHANGELOG.md) | Released history and source-tree changes since 0.7.1 |
 

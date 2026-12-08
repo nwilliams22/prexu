@@ -19,7 +19,8 @@ The launcher remains `Prexu.desktop`, which is the filename Tauri derives from
 `productName`. This uses explicit window identity instead of renaming the
 launcher: package upgrades replace the existing file and do not introduce a
 second launcher. `Icon=prexu` deliberately names the existing installed hicolor
-icon, while the executable remains `prexu`. No icon artwork changes are needed.
+icon, while the executable remains `prexu`. The icon artwork and its hicolor
+sizes are generated from `assets/brand/`; see [App icons](app-icons.md).
 Keep these names synchronized when changing the product name or packaging.
 
 For a native Wayland check, capture `WAYLAND_DEBUG=client` and inspect

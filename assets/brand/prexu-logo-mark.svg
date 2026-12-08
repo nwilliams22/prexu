@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 210 744 630" width="744" height="630">
+  <title>Prexu</title>
+  <defs>
+    <linearGradient id="mark" x1="156" y1="226" x2="868" y2="824" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#A99BFF"/><stop offset="1" stop-color="#3DD6F5"/></linearGradient>
+  </defs>
+  <g fill="url(#mark)">
+    <path fill-rule="evenodd" d="M284 226H740A128 128 0 0 1 868 354V600A128 128 0 0 1 740 728H284A128 128 0 0 1 156 600V354A128 128 0 0 1 284 226ZM288 282H736A76 76 0 0 1 812 358V596A76 76 0 0 1 736 672H288A76 76 0 0 1 212 596V358A76 76 0 0 1 288 282Z"/>
+    <circle cx="406" cy="488" r="58"/>
+    <circle cx="618" cy="488" r="58"/>
+    <path d="M308 672A98 100 0 0 1 504 672Z"/>
+    <path d="M520 672A98 100 0 0 1 716 672Z"/>
+    <rect x="352" y="768" width="320" height="56" rx="28"/>
+  </g>
+</svg>

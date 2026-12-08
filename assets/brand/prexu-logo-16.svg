@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges">
+  <title>Prexu (16 px pixel-fitted)</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#171233"/><stop offset="1" stop-color="#0B0A14"/></linearGradient>
+    <linearGradient id="mark" x1="1" y1="2" x2="15" y2="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#A99BFF"/><stop offset="1" stop-color="#3DD6F5"/></linearGradient>
+  </defs>
+  <rect width="16" height="16" fill="url(#tile)"/>
+  <g fill="url(#mark)">
+    <path fill-rule="evenodd" d="M2 2H14V3H15V11H14V12H2V11H1V3H2ZM2 3V11H14V3Z"/>
+    <rect x="4" y="6" width="2" height="2"/>
+    <rect x="10" y="6" width="2" height="2"/>
+    <path d="M4 9H6V10H7V11H3V10H4Z"/>
+    <path d="M10 9H12V10H13V11H9V10H10Z"/>
+    <rect x="5" y="13" width="6" height="1"/>
+  </g>
+</svg>
