@@ -219,7 +219,13 @@ impl WebContextExt for super::WebContext {
         let request_ = MainThreadRequest(request.clone());
         let responder: Box<dyn FnOnce(HttpResponse<Cow<'static, [u8]>>)> =
           Box::new(move |http_response| {
-            MainContext::default().invoke(move || {
+            // Prexu: finish at HIGH priority, not the DEFAULT that `invoke`
+            // uses. The request reaches us through WebKit's own higher-priority
+            // sources, so under load (software GL under Xvfb, an animating page)
+            // those sources stay ready and a DEFAULT-priority completion waited
+            // 7-45 s while new requests kept arriving: every Tauri command
+            // finished in Rust but its result never reached the page (BAD-657).
+            MainContext::default().invoke_with_priority(glib::Priority::HIGH, move || {
               let buffer = http_response.body();
               let input = gtk::gio::MemoryInputStream::from_bytes(&gtk::glib::Bytes::from(buffer));
               let content_type = http_response

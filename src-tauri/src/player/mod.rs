@@ -730,26 +730,26 @@ impl PlayerState {
     /// `loadfile` reuses the same mpv handle + GtkGLArea render path.
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     pub(crate) fn stop_playback(&self) -> Result<(), String> {
-        let guard = self.inner.lock().map_err(|e| format!("Lock poisoned: {}", e))?;
-        let Some(inner) = guard.as_ref() else {
+        // Clone the handle rather than holding `inner` — see `mpv_handle`.
+        let Ok(mpv) = self.mpv_handle() else {
             log::debug!("[player] stop_playback: not initialised, no-op");
             return Ok(());
         };
         log::info!("[player] stop_playback: clearing current file (keep mpv alive)");
         // Mute synchronously — audio cut guarantee for the gap until
         // the next load_url. mpv's `mute` property accepts a bool.
-        if let Err(e) = inner.mpv.set_property("mute", true) {
+        if let Err(e) = mpv.set_property("mute", true) {
             log::warn!("[player] stop_playback: mute set failed: {:?}", e);
         }
         // Clear any stale pause from the prior file's EOF flow before
         // the next loadfile inherits it. See doc comment (prexu-7fe.1).
-        if let Err(e) = inner.mpv.set_property("pause", false) {
+        if let Err(e) = mpv.set_property("pause", false) {
             log::warn!("[player] stop_playback: pause=false set failed: {:?}", e);
         }
         // Send mpv `stop` to clear the playlist + current file. Next
         // loadfile starts fresh. `stop` is fast (~ms) — no thread join
         // needed because we're not terminating mpv.
-        if let Err(e) = inner.mpv.command("stop", &[]) {
+        if let Err(e) = mpv.command("stop", &[]) {
             log::warn!("[player] stop_playback: stop command failed: {:?}", e);
         }
         Ok(())
@@ -1249,11 +1249,27 @@ impl PlayerState {
         &self,
         f: impl FnOnce(&Mpv) -> Result<R, libmpv2::Error>,
     ) -> Result<R, String> {
+        let mpv = self.mpv_handle()?;
+        f(&mpv).map_err(|e| format!("mpv error: {:?}", e))
+    }
+
+    /// Clone the live mpv handle and release `inner` straight away.
+    ///
+    /// Never hold `inner` across an mpv API call. On Linux a synchronous call
+    /// such as `set_property` can park until mpv's core finishes work that
+    /// needs the render thread (the GTK main thread). If that thread is slow
+    /// to service the render context, a caller holding `inner` would make
+    /// `destroy()` wait on the mutex as well, and Esc would hang with it
+    /// (BAD-657). `destroy()` frees the render context first, which releases
+    /// such a wait, so it must always be able to take `inner`. libmpv's
+    /// client API is thread-safe, and the `Arc` keeps the handle alive until
+    /// the call returns.
+    fn mpv_handle(&self) -> Result<Arc<Mpv>, String> {
         let guard = self.inner.lock().map_err(|e| format!("Lock poisoned: {}", e))?;
-        let inner = guard
+        guard
             .as_ref()
-            .ok_or_else(|| "mpv not initialised".to_string())?;
-        f(&inner.mpv).map_err(|e| format!("mpv error: {:?}", e))
+            .map(|inner| Arc::clone(&inner.mpv))
+            .ok_or_else(|| "mpv not initialised".to_string())
     }
 
     /// Store (or clear, with `None`) the close-time timeline report context.
