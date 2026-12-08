@@ -193,8 +193,8 @@ direct play) raises no offer (`starvation-h264-clean`); and the watch state of
 both fixtures is put back (`starvation-restore`). Screenshots
 `starvation-offer`, `starvation-switched` and `starvation-h264` go to
 `PREXU_JOURNEY_SCREENSHOTS`; `perfReport` holds the measured ratios and
-samples; `PREXU_JOURNEY_PERF_LOG` keeps `[player:perf]`, `sourceDecision` and
-hwdec lines.
+samples; `PREXU_JOURNEY_PERF_LOG` keeps `[player:perf]`, `sourceDecision`,
+`transcodeDecision`, mpv `HTTP error` and hwdec lines.
 
 The offer needs a starved software decoder: run the app through a wrapper set
 as `PREXU_JOURNEY_APP` that pins it to two cores and turns hardware decoding
