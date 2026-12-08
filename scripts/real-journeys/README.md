@@ -572,6 +572,19 @@ signed-out screens follow the system theme, not the signed-in user's choice.
 `PREXU_JOURNEY_EFFECTS_SIZE=800x600` is also accepted in shell mode for the
 small-window pass.
 
+For the Cinema Home and Library (BAD-663), run `PREXU_JOURNEY_SHELL=1
+PREXU_JOURNEY_HOME=1` with `PREXU_JOURNEY_SCREENSHOTS` and
+`PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080` or `1280x800`). The driver
+(`home-driver.js`) signs in, picks Dark, and captures in Full and Reduced:
+Home (hero, Continue Watching row) and Home scrolled to the poster rows, the
+Movies library, a real mouse hover on the first library card (the lift is
+recorded in px), Collections, Playlists and History. It also captures a
+Continue card hovered and its More menu when the QA account has items on
+deck. The report records hero geometry and cross-fade duration, Continue
+card art size, library column count and card size, and any element inside
+the scrolling page with a `backdrop-filter` (BAD-639). It changes nothing on
+the server.
+
 Add `PREXU_JOURNEY_SHELL_EXTRA=1` for the shell rows the main pass does not
 reach (BAD-699, driver `shell-extra-driver.js`). The runner holds the first
 sign-in PIN, so nobody signs in: the driver clicks Copy sign-in link (the
