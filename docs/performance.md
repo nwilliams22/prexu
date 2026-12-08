@@ -285,7 +285,57 @@ Bounded: logs (20 MB cap), `secure-store.json` (bounded by login count), HSTS, m
 
 ---
 
-# Linux GPU playback, RTX 5090 (BAD-640, bead `prexu-wl3b.2`)
+# Linux GPU playback, RTX 5090, current main (BAD-673, bead `prexu-wl3b.16`)
+
+Measured 2026-12-08 on the GPU lab PC (RTX 5090). This is the headline table; the v0.9.0
+single-run table further down is kept as the "before" baseline.
+
+**Build under test:** CI AppImage built from `01806c9` (includes the `f585c43` hardware
+decode fix and the `[player:stats]` log line from BAD-685). 3 repeats per scenario, 30 s
+measurement window after a 10 s lead-in. Same fixtures and setup as the baseline below.
+Raw per-run CSV, `[player:stats]` logs, gate readings and driver scripts:
+`docs/perf-data/bad673-2026-12-08/`.
+
+**The GPU was shared.** Another user kept the lab GPU busy with other work in most runs
+(`nvidia-smi` sm about 25-30 % instead of about 4 % when idle; the gate allowed runs
+below the busy threshold). The **GPU sm column is therefore not Prexu alone** and must not
+be compared with the baseline's 3-4 %. CPU, RSS, frame and drop figures are Prexu's own
+process tree. 2 runs that ended busy were discarded and re-run (kept under `x-*-busy/`).
+
+| Scenario (3 runs each) | hwdec-current | CPU avg / peak | RSS | NVDEC % | GPU sm % (shared) | frame interval p50 / p95 | drops / decoder drops / vo-delayed |
+|---|---|---|---|---|---|---|---|
+| H.264 1080p direct play | nvdec x3 | 9.8 / 13 | 936 MB | 0.0 | 20.9 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| AV1 10-bit 1080p direct play | nvdec x3 | 6.4 / 15 | 929 MB | 0.5 | 18.4 | 32.9 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, windowed, overlay shown | nvdec x3 | 9.6 / 16 | 1293 MB | 2.3 | 13.4 | 32.8 / 49.1 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, windowed, overlay hidden | nvdec x3 | 9.8 / 17 | 1264 MB | 2.4 | 19.4 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, paused (30 s window) | not logged (1) | 0.8 / 3 | 1199 MB | 0.0 | 23.2 | n/a | n/a |
+| 4K HEVC Main10, pop-out | nvdec x3 | 5.8 / 12 | 1286 MB | 2.5 | 27.6 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, **fullscreen** | **nvdec x3** | 15.2 / 21 | 1310 MB | 2.4 | 32.3 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, forced transcode | **not measured** (2) | - | - | - | - | - | - |
+
+Means of the 3 per-run values; CPU = prexu + WebKitWebProcess + WebKitNetworkProcess, % of
+one core, 1 s `/proc` samples. Drops are the per-file totals from the last `[player:stats]`
+line of each run.
+
+1. The stats line is only emitted while frames are rendering, so the paused runs have no
+   `hwdec-current` reading. Hardware decode before the pause is not shown by these runs.
+2. The QA server returned HTTP 400 on `start.m3u8` in 7 of 8 transcode starts, and the one
+   that played was contaminated by GPU load. Cause (server or client) is not established.
+   Tracked in BAD-690; forced transcode stays there.
+
+Readings:
+
+- **Fullscreen now hardware-decodes in 3 of 3 runs** (baseline: software, 63.4 % CPU,
+  2310 MB). It costs more CPU than windowed (15.2 vs 9.6 %) but is far below the baseline.
+- No dropped, decoder-dropped or vo-delayed frames in any measured run.
+- Frame interval p50 of about 32.8 ms is the render cadence of the app (about 30 frames
+  per second for 24 fps clips), not the display refresh rate and not a decode time.
+- The paused window is 30 s, not the 30 min of the baseline, so the memory-stability
+  finding of the baseline is not re-tested here.
+- CPU figures are comparable to the baseline within run-to-run spread (baseline 8.8, 7.2,
+  9.4, 9.4, 0.4, 4.9 for the same scenarios, single runs).
+
+## Baseline: v0.9.0, single runs (BAD-640, bead `prexu-wl3b.2`)
 
 Measured for BAD-640 / `prexu-wl3b.2` on the GPU lab PC (RTX 5090) on 2026-12-07/08.
 
@@ -320,7 +370,7 @@ Readings:
 - Forced transcode costs the client the same as direct play; the transcode itself runs on
   the QA server and was not measured.
 
-## Not measured / limits
+## Not measured / limits (v0.9.0 baseline)
 
 - **Fullscreen with hardware decode** has no valid figure: the only fullscreen run fell
   back to software (`prexu-wl3b.13`). It needs a re-run.
