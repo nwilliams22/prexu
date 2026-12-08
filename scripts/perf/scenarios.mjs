@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Scenario driver. Usage: node scripts/perf/scenarios.mjs <cold-start|idle-home> [--duration S] [--out DIR]
 // Requires PREXU_QA_PLEX_AUTH. Release binary via PERF_APP (default src-tauri/target/release/prexu).
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { startSession, sleep } from './session.mjs';
@@ -10,7 +10,7 @@ const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads', 'minimised'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
@@ -49,11 +49,29 @@ try {
   } else {
     await sleep(5000);
     if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
+    // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
+    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 410], 'grid-scroll': [258, 492] };
+    if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
-    const r = spawnSync('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
+    const child = spawn('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
       '--scenario', name, '--out', `${outDir}/${name}.json`, '--data-dir', `${s.root}/data`, '--data-dir', `${s.root}/config`, '--data-dir', `${s.root}/cache`],
       { stdio: 'inherit' });
-    code = r.status ?? 1;
+    const done = new Promise(r => child.on('exit', c => r(c ?? 1)));
+    let finished = false; done.then(() => { finished = true; });
+    // Drive input while sampling: scroll soak = wheel down 25 notches then up 25, ~every 1 s at the content area;
+    // search = type a query, clear, repeat every 20 s.
+    let n = 0;
+    while (!finished && (NAV[name] || name === 'search')) {
+      if (NAV[name]) {
+        const btn = Math.floor(n / 25) % 2 === 0 ? '5' : '4';
+        s.x('xdotool', 'mousemove', '900', '500', 'click', btn); n++; await Promise.race([sleep(1000), done]);
+      } else {
+        s.x('xdotool', 'mousemove', '720', '126', 'click', '1', 'key', 'ctrl+a'); s.x('xdotool', 'type', '--delay', '120', ['Prexu', 'QA', 'Detail', 'Grid'][n++ % 4]);
+        await Promise.race([sleep(4000), done]); if (n === 1) s.shot(`${outDir}/search-results.png`);
+        s.x('xdotool', 'key', 'ctrl+a', 'BackSpace'); await Promise.race([sleep(16000), done]);
+      }
+    }
+    code = await done;
   }
 } catch (e) { console.error('FAILED:', e.message); code = 1; }
 finally { await s.stop(); }
