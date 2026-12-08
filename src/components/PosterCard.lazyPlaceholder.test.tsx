@@ -17,6 +17,7 @@ it("can disable entrance effects without losing image loading or hover actions",
   expect(card).toHaveClass("card-enter");
   rerender(<PosterCard title="Poster" imageUrl="/full.jpg" onPlay={onPlay} animateEntrance={false} />);
   expect(card).not.toHaveClass("card-enter");
+  expect(card).toHaveClass("poster-card");
   expect(card.style.transform).toBe("");
   expect(card.style.willChange).toBe("");
   const image = container.querySelector("img")!;

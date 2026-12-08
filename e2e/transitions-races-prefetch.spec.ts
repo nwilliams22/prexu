@@ -92,7 +92,7 @@ test.describe("route transition overlay (PR #75 / prexu-xb3h)", () => {
 
     // Client-side nav library -> item detail (this is what the overlay reacts to;
     // a full page.goto would not exercise the router transition path).
-    await page.locator(".card-enter", { hasText: "Test Movie 1" }).first().click();
+    await page.locator(".poster-card", { hasText: "Test Movie 1" }).first().click();
     await expect(page).toHaveURL(/\/item\/100/);
     await expect(overlay).toHaveCount(0);
 
@@ -166,7 +166,7 @@ test.describe("library scroll restoration on back/POP", () => {
 
     // Capture the first visible grid card's text content to verify the virtual
     // window state (which items are rendered) is preserved across POP navigation.
-    const firstVisibleCardBefore = await page.locator(".card-enter").first().textContent();
+    const firstVisibleCardBefore = await page.locator(".poster-card").first().textContent();
     expect(firstVisibleCardBefore).toBeTruthy();
 
     // Navigate away via the fixed header home button
@@ -184,7 +184,7 @@ test.describe("library scroll restoration on back/POP", () => {
     // Assert 2: Virtual window grid state is preserved — the same first-visible
     // grid item is still rendered (implies the grid layout and scroll context
     // are restored)
-    const firstVisibleCardAfter = await page.locator(".card-enter").first().textContent();
+    const firstVisibleCardAfter = await page.locator(".poster-card").first().textContent();
     expect(firstVisibleCardAfter).toBe(firstVisibleCardBefore);
 
     // Assert 3: Scroll position is restored (from the original test requirement)
@@ -326,8 +326,8 @@ test.describe("hover-intent prefetch", () => {
     // Cold local Vite transforms can exceed the default 5s assertion budget.
     await expect(page.getByText("Test Movie 1")).toBeAttached({ timeout: 20_000 });
 
-    const card100 = page.locator(".card-enter", { hasText: "Test Movie 1" }).first();
-    const card101 = page.locator(".card-enter", { hasText: "Test Movie 2" }).first();
+    const card100 = page.locator(".poster-card", { hasText: "Test Movie 1" }).first();
+    const card101 = page.locator(".poster-card", { hasText: "Test Movie 2" }).first();
     const box100 = await card100.boundingBox();
     const box101 = await card101.boundingBox();
     if (!box100 || !box101) throw new Error("cards not laid out");

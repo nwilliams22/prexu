@@ -313,7 +313,7 @@ test.describe("fix jct — poster blur-up resolves to sharp", () => {
     // Pre-fix: loaded was only set by onLoad; on a cache hit (or when IO
     // fires before React attaches onLoad) it stayed 0 indefinitely.
     const opacities = await page.evaluate(() => {
-      const cards = Array.from(document.querySelectorAll(".card-enter"));
+      const cards = Array.from(document.querySelectorAll(".poster-card"));
       return cards.map((card) => {
         const imgs = card.querySelectorAll("img");
         // The last img in the card is the full-resolution one
@@ -453,19 +453,19 @@ test.describe("fix §6 — poster cards have staggered animation-delay", () => {
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
 
-    // Collect all card-enter elements inside the Continue Watching row.
-    // PosterCard root div has className="card-enter" and role="button".
+    // Collect all poster-card elements inside the Continue Watching row.
+    // PosterCard root div has className "poster-card" and role="button".
     const cards = page.getByRole("button").filter({
-      has: page.locator(".card-enter"),
+      has: page.locator(".poster-card"),
     });
 
     // onDeckWithItems has 2 items, so we expect at least 2 cards
-    const cardCount = await page.locator(".card-enter").count();
+    const cardCount = await page.locator(".poster-card").count();
     expect(cardCount).toBeGreaterThanOrEqual(2);
 
     // Collect animation-delay values for all cards in the row
     const delays = await page.evaluate(() => {
-      const cardEls = Array.from(document.querySelectorAll(".card-enter"));
+      const cardEls = Array.from(document.querySelectorAll(".poster-card"));
       return cardEls.map((el) => (el as HTMLElement).style.animationDelay);
     });
 
@@ -499,7 +499,7 @@ test.describe("fix §6 — poster cards have staggered animation-delay", () => {
     // recentlyAddedWithItems has 3 movies, so we expect 3 cards with
     // animation-delays of "" (0ms), "30ms", "60ms"
     const delays = await page.evaluate(() => {
-      const cardEls = Array.from(document.querySelectorAll(".card-enter"));
+      const cardEls = Array.from(document.querySelectorAll(".poster-card"));
       return cardEls.map((el) => (el as HTMLElement).style.animationDelay);
     });
 

@@ -193,7 +193,7 @@ function PosterCard({
     // thrashes re-rendering. role + tabIndex + onKeyDown preserve
     // keyboard activation and accessibility tree presence. (prexu-9l3)
     <div
-      className={animateEntrance ? "card-enter" : undefined}
+      className={animateEntrance ? "poster-card card-enter" : "poster-card"}
       role="button"
       tabIndex={0}
       onClick={onClick}
