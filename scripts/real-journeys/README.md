@@ -69,6 +69,19 @@ slice reports as well as the required-row verdict. Attach it to the task;
   page, although the DOM checks still pass. QA
   fixtures carry no cast tags, so the role-tag `actor=` filter is not
   exercised with a real person here.
+- `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_DETAIL_TIMING=1 node scripts/real-journeys/native.mjs`
+  (driver `detail-timing-driver.js`, BAD-712): cold first-visit timings in a
+  fresh app process for an on-server actor from the cast fixture ("Ada
+  Fixture", run `seed-cast-fixture.py` first), a person Plex knows
+  ("Jermaine Fowler"), the QA Pattern movie and "Prexu QA Seasons". Each
+  value is milliseconds from the route change to first content, photo,
+  server titles, related row and fully loaded, plus request starts and ends
+  from resource timing (`-1` = never). They land in the report as
+  `timingMetrics`. The relay address is derived from the server unless
+  `PREXU_JOURNEY_TIMING_RELAY` overrides it (`ws://127.0.0.1:1/ws` refuses at
+  once). Set `PREXU_JOURNEY_DIST` to a `vite build` output: under the dev
+  server the first visit to each route also pays its on-demand compile
+  (measured at 5-6 s), which a shipped build does not.
 - `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_SEASON_CAST=1 node scripts/real-journeys/native.mjs`
   (driver `season-cast-driver.js`): season pages against the cast fixture
   written by `python3 -I scripts/qa/seed-cast-fixture.py` (run it first; it
