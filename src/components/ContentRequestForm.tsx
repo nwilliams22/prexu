@@ -341,7 +341,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   tabActive: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     borderColor: "var(--accent)",
     fontWeight: 600,
   },
@@ -356,7 +356,7 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "pointer",
   },
   miniTabActive: {
-    background: "rgba(229,160,13,0.15)",
+    background: "rgb(var(--accent-rgb) / 0.15)",
     color: "var(--accent)",
     borderColor: "var(--accent)",
   },
@@ -430,7 +430,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     borderRadius: "6px",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     cursor: "pointer",
   },

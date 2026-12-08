@@ -40,7 +40,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "6px 20px",
     borderRadius: "6px",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontWeight: 600,
     fontSize: "0.85rem",
     border: "none",

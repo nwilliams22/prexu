@@ -227,7 +227,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   presetButtonActive: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     borderColor: "var(--accent)",
     fontWeight: 600,
   },
@@ -243,7 +243,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "0.15rem 0.4rem",
     borderRadius: "4px",
     cursor: "pointer",
-    border: "1px solid rgba(229,160,13,0.3)",
+    border: "1px solid rgb(var(--accent-rgb) / 0.3)",
   },
   hint: {
     fontSize: "0.65rem",

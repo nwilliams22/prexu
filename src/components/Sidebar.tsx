@@ -402,7 +402,7 @@ const styles: Record<string, React.CSSProperties> = {
     minHeight: "38px",
   },
   navItemActive: {
-    background: "rgba(229, 160, 13, 0.12)",
+    background: "rgb(var(--accent-rgb) / 0.12)",
     color: "var(--accent)",
   },
   navLabel: {
@@ -416,7 +416,7 @@ const styles: Record<string, React.CSSProperties> = {
     top: -4,
     right: -6,
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.55rem",
     fontWeight: 700,
     minWidth: 14,

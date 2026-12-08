@@ -568,7 +568,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   transitionBanner: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "clamp(0.7rem, 0.8vw, 1rem)",
     fontWeight: 700,
     letterSpacing: "0.1em",
@@ -650,7 +650,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   seasonEpisodeBadge: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
     fontWeight: 700,
     padding: "0.2rem 0.55rem",
@@ -744,7 +744,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   playNowButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "clamp(1rem, 1.05vw, 1.5rem)",
     fontWeight: 700,
     padding: "0.7em 1.8em",
@@ -833,7 +833,7 @@ const styles: Record<string, React.CSSProperties> = {
     height: "1.5rem",
     borderRadius: "50%",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.8rem",
     fontWeight: 700,
     display: "flex",
@@ -852,7 +852,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "0.5rem",
   },
   upNextBadge: {
-    background: "rgba(229, 160, 13, 0.18)",
+    background: "rgb(var(--accent-rgb) / 0.18)",
     color: "var(--accent)",
     fontSize: "clamp(0.65rem, 0.7vw, 0.95rem)",
     fontWeight: 700,

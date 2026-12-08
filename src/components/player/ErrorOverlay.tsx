@@ -72,7 +72,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   retryButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.9rem",
     fontWeight: 600,
     padding: "0.5rem 1.25rem",

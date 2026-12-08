@@ -114,7 +114,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     lineHeight: "16px",
     textAlign: "center",
-    color: "#000",
+    color: "var(--on-accent)",
     background: "var(--accent)",
     borderRadius: "8px",
     pointerEvents: "none",

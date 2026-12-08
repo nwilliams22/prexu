@@ -357,7 +357,7 @@ const styles: Record<string, React.CSSProperties> = {
   adminBadge: {
     fontSize: "0.65rem",
     fontWeight: 600,
-    color: "#000",
+    color: "var(--on-accent)",
     background: "var(--accent)",
     padding: "1px 6px",
     borderRadius: "4px",

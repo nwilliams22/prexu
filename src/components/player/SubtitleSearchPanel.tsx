@@ -463,7 +463,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   searchButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "6px",
     padding: "0.4rem 1rem",
@@ -491,7 +491,7 @@ const styles: Record<string, React.CSSProperties> = {
     transition: "background 0.1s ease",
   },
   trackItemSelected: {
-    background: "rgba(229, 160, 13, 0.15)",
+    background: "rgb(var(--accent-rgb) / 0.15)",
     borderLeft: "3px solid var(--accent)",
   },
   trackTitle: {
@@ -532,7 +532,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   downloadSuccess: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
   },
   emptyState: {
     color: "var(--text-secondary)",

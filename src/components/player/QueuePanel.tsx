@@ -214,7 +214,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "0.75rem",
     fontWeight: 700,
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     padding: "1px 6px",
     borderRadius: "10px",
   },
@@ -264,7 +264,7 @@ const styles: Record<string, React.CSSProperties> = {
     transition: "background 0.1s ease",
   },
   itemCurrent: {
-    background: "rgba(229, 160, 13, 0.1)",
+    background: "rgb(var(--accent-rgb) / 0.1)",
     borderLeft: "3px solid var(--accent)",
   },
   itemPast: {

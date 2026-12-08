@@ -130,7 +130,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "0.65rem",
     fontWeight: 700,
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     padding: "0px 5px",
     borderRadius: "6px",
     lineHeight: "1.4",

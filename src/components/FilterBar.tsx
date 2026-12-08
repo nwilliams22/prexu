@@ -412,7 +412,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   toggleActive: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     borderColor: "var(--accent)",
     fontWeight: 600,
   },

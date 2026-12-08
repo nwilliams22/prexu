@@ -387,7 +387,7 @@ const styles: Record<string, React.CSSProperties> = {
     height: "100%",
     objectFit: "cover",
     objectPosition: "center top",
-    transition: "opacity 0.8s ease",
+    transition: "opacity var(--motion-fade) ease",
   },
   gradient: {
     position: "absolute",
@@ -470,7 +470,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "0.6rem 1.5rem",
     borderRadius: "8px",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontWeight: 600,
     fontSize: "0.95rem",
     border: "none",

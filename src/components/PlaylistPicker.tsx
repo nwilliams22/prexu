@@ -338,7 +338,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   createButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "6px",
     padding: "0.45rem 0.75rem",

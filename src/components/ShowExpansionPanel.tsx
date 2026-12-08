@@ -345,7 +345,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   primaryButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "6px",
     padding: "0.4rem 1rem",

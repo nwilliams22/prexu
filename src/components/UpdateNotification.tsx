@@ -99,8 +99,8 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "0.5rem 0.75rem",
     margin: "0 0.5rem 0.5rem",
     borderRadius: "6px",
-    background: "rgba(229, 160, 13, 0.1)",
-    border: "1px solid rgba(229, 160, 13, 0.2)",
+    background: "rgb(var(--accent-rgb) / 0.1)",
+    border: "1px solid rgb(var(--accent-rgb) / 0.2)",
   },
   info: {
     display: "flex",
@@ -119,7 +119,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   installButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "4px",
     padding: "0.25rem 0.5rem",
@@ -137,7 +137,7 @@ const styles: Record<string, React.CSSProperties> = {
     height: "36px",
     margin: "0 auto 0.5rem",
     borderRadius: "50%",
-    background: "rgba(229, 160, 13, 0.15)",
+    background: "rgb(var(--accent-rgb) / 0.15)",
     color: "var(--accent)",
     border: "none",
     cursor: "pointer",

@@ -363,7 +363,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   playButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     width: "36px",
     height: "36px",
     borderRadius: "50%",

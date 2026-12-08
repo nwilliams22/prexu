@@ -1003,7 +1003,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "0.35rem 0.75rem",
     borderRadius: "6px",
     border: "1px solid var(--accent)",
-    background: "rgba(229, 160, 13, 0.12)",
+    background: "rgb(var(--accent-rgb) / 0.12)",
     color: "var(--accent)",
     fontSize: "0.8rem",
     fontWeight: 600,

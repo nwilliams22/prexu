@@ -1,14 +1,92 @@
+/* Plus Jakarta Sans variable font (SIL OFL 1.1, licence alongside the file).
+   Bundled by Vite, never fetched from a CDN. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("./assets/fonts/plus-jakarta-sans/PlusJakartaSans[wght].ttf")
+    format("truetype");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── A · Cinema design tokens (BAD-649 / BAD-660) ──────────────────────────
+   Source of truth for colour, type, shape and motion. Every screen reads the
+   legacy names (--bg-primary, --text-secondary, …) which are mapped onto the
+   Cinema tokens below, so the palette applies before the layout slices land.
+   Contrast pairs are checked by src/styles.tokens.test.ts (WCAG AA). */
 :root {
-  --bg-primary: #1a1a2e;
-  --bg-secondary: #16213e;
-  --bg-card: #1f2b47;
-  --text-primary: #e0e0e0;
-  --text-secondary: #b0b0c0;
-  --accent: #e5a00d;
-  --accent-hover: #f0b429;
+  /* Colour — dark (default) */
+  --bg-0: #0b0a14;
+  --bg-1: #110f1e;
+  --bg-2: #191729;
+  --bg-3: #231f38;
+  --border: #2d2947;
+  --text-1: #f3f1ff;
+  --text-2: #b9b5d6;
+  --text-3: #8e89ad;
+  --accent: #9a8cff;
+  --accent-hover: #b3a8ff;
+  /* Space-separated channels of --accent for tints: rgb(var(--accent-rgb) / 0.12) */
+  --accent-rgb: 154 140 255;
+  --accent-2: #3dd6f5;
+  --accent-grad: linear-gradient(120deg, #9a8cff, #6fb2ff 55%, #3dd6f5);
+  --on-accent: #0b0a14;
   --success: #4caf50;
   --error: #ef5350;
-  --border: #2a3a5c;
+
+  /* Fixed overlays only (player controls, post-play, modals) — never on
+     scrolling content (BAD-639). */
+  --overlay-bg: rgba(17, 15, 30, 0.62);
+  --overlay-blur: blur(24px) saturate(140%);
+
+  /* Legacy names, mapped onto the Cinema tokens */
+  --bg-primary: var(--bg-0);
+  --bg-secondary: var(--bg-1);
+  --bg-card: var(--bg-2);
+  --text-primary: var(--text-1);
+  --text-secondary: var(--text-2);
+
+  /* Shape */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-btn: 12px;
+  --r-card: 14px;
+
+  /* Spacing scale: 4 8 12 16 24 32 48 64 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Type */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --fw-display: 800;
+  --fs-display-xl: 72px;
+  --fs-display: 64px;
+  --fs-title: 44px;
+  --fs-section: 28px;
+  --fs-subsection: 22px;
+  --fs-body: 15px;
+  --fs-caption: 12px;
+
+  /* Icons (Lucide, 2 px stroke) */
+  --icon-sm: 20px;
+  --icon-md: 22px;
+  --icon-stroke: 2;
+
+  /* Motion — collapsed to none under reduced motion (see below) */
+  --motion-fade: 240ms;
+  --card-lift: -2px;
+  --card-hover-scale: 1.04;
+
   /* Tell the engine which native chrome variant (form-control popups,
      scrollbars) matches the app theme. Without this, WebKitGTK renders
      <select> dropdown popups with the platform's LIGHT default theme on the
@@ -32,8 +110,8 @@ body,
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
   background-color: var(--bg-primary);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
@@ -50,6 +128,12 @@ body.player-transparent {
 button {
   cursor: pointer;
   border: none;
+  font-family: inherit;
+}
+
+input,
+select,
+textarea {
   font-family: inherit;
 }
 
@@ -285,9 +369,9 @@ a:hover {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(229, 160, 13, 0.12) 40%,
-    rgba(229, 160, 13, 0.25) 50%,
-    rgba(229, 160, 13, 0.12) 60%,
+    rgb(var(--accent-rgb) / 0.12) 40%,
+    rgb(var(--accent-rgb) / 0.25) 50%,
+    rgb(var(--accent-rgb) / 0.12) 60%,
     transparent 100%
   );
   animation: scanSweep 2s ease-in-out infinite;
@@ -405,6 +489,18 @@ select option {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  :root {
+    --motion-fade: 0ms;
+    --card-lift: 0px;
+    --card-hover-scale: 1;
+  }
+}
+
+/* Same motion collapse for an explicit in-app override on the root. */
+:root[data-reduced-motion="true"] {
+  --motion-fade: 0ms;
+  --card-lift: 0px;
+  --card-hover-scale: 1;
 }
 
 /* Light theme — via manual toggle or system preference */
@@ -414,16 +510,25 @@ select option {
 }
 
 :root[data-theme="light"] {
-  --bg-primary: #f5f5f7;
-  --bg-secondary: #ffffff;
-  --bg-card: #eef0f4;
-  --text-primary: #1a1a2e;
-  --text-secondary: #5a5a6e;
-  --accent: #c48800;
-  --accent-hover: #a87600;
+  /* Cinema light — same hue family as the dark set, AA-checked by
+     src/styles.tokens.test.ts. Keep identical to the media-query copy below. */
+  --bg-0: #f6f5fb;
+  --bg-1: #ffffff;
+  --bg-2: #eeecf7;
+  --bg-3: #e6e3f3;
+  --border: #d6d2e8;
+  --text-1: #16132b;
+  --text-2: #4a4668;
+  --text-3: #615c80;
+  --accent: #5442d6;
+  --accent-hover: #4333b8;
+  --accent-rgb: 84 66 214;
+  --accent-2: #0b6f8c;
+  --accent-grad: linear-gradient(120deg, #5442d6, #2f6fd0 55%, #0b6f8c);
+  --on-accent: #ffffff;
   --success: #2e8b57;
   --error: #d32f2f;
-  --border: #d0d4dc;
+  --overlay-bg: rgba(255, 255, 255, 0.72);
   color-scheme: light;
 }
 
@@ -432,26 +537,35 @@ select option {
 }
 
 :root[data-theme="light"] ::-webkit-scrollbar-thumb {
-  background: #b0b4bc;
+  background: var(--text-3);
 }
 
 :root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
-  background: #90949c;
+  background: var(--text-2);
 }
 
 /* System preference fallback (when theme is "system" or unset) */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg-primary: #f5f5f7;
-    --bg-secondary: #ffffff;
-    --bg-card: #eef0f4;
-    --text-primary: #1a1a2e;
-    --text-secondary: #5a5a6e;
-    --accent: #c48800;
-    --accent-hover: #a87600;
+    /* Cinema light — same hue family as the dark set, AA-checked by
+       src/styles.tokens.test.ts. Keep identical to the media-query copy below. */
+    --bg-0: #f6f5fb;
+    --bg-1: #ffffff;
+    --bg-2: #eeecf7;
+    --bg-3: #e6e3f3;
+    --border: #d6d2e8;
+    --text-1: #16132b;
+    --text-2: #4a4668;
+    --text-3: #615c80;
+    --accent: #5442d6;
+    --accent-hover: #4333b8;
+    --accent-rgb: 84 66 214;
+    --accent-2: #0b6f8c;
+    --accent-grad: linear-gradient(120deg, #5442d6, #2f6fd0 55%, #0b6f8c);
+    --on-accent: #ffffff;
     --success: #2e8b57;
     --error: #d32f2f;
-    --border: #d0d4dc;
+    --overlay-bg: rgba(255, 255, 255, 0.72);
     color-scheme: light;
   }
 
@@ -460,11 +574,11 @@ select option {
   }
 
   :root:not([data-theme="dark"]) ::-webkit-scrollbar-thumb {
-    background: #b0b4bc;
+    background: var(--text-3);
   }
 
   :root:not([data-theme="dark"]) ::-webkit-scrollbar-thumb:hover {
-    background: #90949c;
+    background: var(--text-2);
   }
 }
 

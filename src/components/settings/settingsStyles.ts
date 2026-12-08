@@ -102,7 +102,7 @@ export const styles: Record<string, React.CSSProperties> = {
   autoBadge: {
     fontSize: "0.7rem",
     fontWeight: 600,
-    color: "#000",
+    color: "var(--on-accent)",
     background: "var(--accent)",
     padding: "0.1rem 0.4rem",
     borderRadius: "4px",
@@ -162,7 +162,7 @@ export const styles: Record<string, React.CSSProperties> = {
   },
   saveButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "8px",
     padding: "0.5rem 1.25rem",

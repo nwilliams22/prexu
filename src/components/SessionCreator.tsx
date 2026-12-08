@@ -230,7 +230,7 @@ function SessionCreator({
                 style={{
                   ...styles.friendRow,
                   background: isSelected
-                    ? "rgba(229, 160, 13, 0.15)"
+                    ? "rgb(var(--accent-rgb) / 0.15)"
                     : "transparent",
                 }}
                 onClick={() => toggleFriend(friend.username)}
@@ -277,7 +277,7 @@ function SessionCreator({
                       height="14"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="#000"
+                      stroke="var(--on-accent)"
                       strokeWidth="3"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -461,7 +461,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   startButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "8px",
     padding: "0.5rem 1.25rem",

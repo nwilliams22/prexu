@@ -440,7 +440,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "10px",
     border: "none",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     cursor: "pointer",
     boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
   },

@@ -167,7 +167,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   signInButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.95rem",
     fontWeight: 600,
     padding: "0.6rem 1.5rem",

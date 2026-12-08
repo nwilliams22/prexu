@@ -207,7 +207,7 @@ function RequestCard({
       ? { color: "var(--success)", background: "rgba(76,175,80,0.1)" }
       : request.status === "declined"
         ? { color: "var(--error)", background: "rgba(229,57,53,0.1)" }
-        : { color: "var(--accent)", background: "rgba(229,160,13,0.1)" };
+        : { color: "var(--accent)", background: "rgb(var(--accent-rgb) / 0.1)" };
 
   return (
     <div style={{
@@ -308,7 +308,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   requestButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.85rem",
     fontWeight: 600,
     padding: "0.5rem 1rem",
@@ -341,7 +341,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   filterTabActive: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     borderColor: "var(--accent)",
     fontWeight: 600,
   },

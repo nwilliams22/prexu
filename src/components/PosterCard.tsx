@@ -223,7 +223,11 @@ function PosterCard({
         width,
         cursor: "pointer",
         willChange: hovered ? "transform" : undefined,
-        transform: active ? "scale(1.0)" : hovered ? "scale(1.04)" : "scale(1)",
+        transform: active
+          ? "scale(1.0)"
+          : hovered
+            ? "translateY(var(--card-lift)) scale(var(--card-hover-scale))"
+            : "scale(1)",
         border: isExpanded
           ? "2px solid var(--accent)"
           : onExpand
@@ -314,7 +318,7 @@ function PosterCard({
               background: playHovered
                 ? "var(--accent)"
                 : "rgba(0, 0, 0, 0.7)",
-              color: playHovered ? "#000" : "#fff",
+              color: playHovered ? "var(--on-accent)" : "#fff",
             }}
             aria-label="Play"
           >
@@ -572,7 +576,7 @@ const styles: Record<string, React.CSSProperties> = {
     top: "6px",
     right: "6px",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.8rem",
     fontWeight: 700,
     padding: "2px 6px",
@@ -584,7 +588,7 @@ const styles: Record<string, React.CSSProperties> = {
     top: "6px",
     right: "6px",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     fontSize: "0.65rem",
     fontWeight: 700,
     padding: "2px 6px",
@@ -630,8 +634,8 @@ const styles: Record<string, React.CSSProperties> = {
     textTransform: "uppercase" as const,
   },
   mediaBadgeHdr: {
-    background: "rgba(229, 160, 13, 0.85)",
-    color: "#000",
+    background: "rgb(var(--accent-rgb) / 0.85)",
+    color: "var(--on-accent)",
   },
   progressTrack: {
     position: "absolute",

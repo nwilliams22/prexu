@@ -97,7 +97,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   continueButton: {
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     borderRadius: "8px",
     padding: "0.5rem 1.25rem",

@@ -275,7 +275,7 @@ const styles: Record<string, React.CSSProperties> = {
     transition: "background 0.1s",
   },
   itemActive: {
-    background: "rgba(229, 160, 13, 0.12)",
+    background: "rgb(var(--accent-rgb) / 0.12)",
     color: "var(--text-primary)",
   },
   itemText: {

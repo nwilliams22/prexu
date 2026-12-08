@@ -43,7 +43,7 @@ function AlphaJumpBar({ onJump, availableLetters }: AlphaJumpBarProps) {
             style={{
               ...styles.letter,
               color: isActive
-                ? "#000"
+                ? "var(--on-accent)"
                 : hasItems
                   ? "var(--text-primary)"
                   : "var(--text-secondary)",

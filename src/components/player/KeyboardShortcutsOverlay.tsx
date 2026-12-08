@@ -140,7 +140,7 @@ const styles: Record<string, React.CSSProperties> = {
     margin: "0 0 8px 0",
     fontSize: 13,
     fontWeight: 600,
-    color: "#e5a00d",
+    color: "var(--accent)",
     textTransform: "uppercase" as const,
     letterSpacing: 0.5,
   },

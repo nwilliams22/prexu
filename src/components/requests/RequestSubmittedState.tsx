@@ -88,7 +88,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     borderRadius: "6px",
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     border: "none",
     cursor: "pointer",
   },

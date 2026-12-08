@@ -30,7 +30,7 @@ export default function DeleteDownloadsDialog({ items, onCancel, onConfirm }: {
       </ul>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
         <button style={buttonStyle} onClick={onCancel}>Cancel</button>
-        <button style={{ ...buttonStyle, background: "var(--accent)", color: "#000" }} onClick={onConfirm}>Delete downloads</button>
+        <button style={{ ...buttonStyle, background: "var(--accent)", color: "var(--on-accent)" }} onClick={onConfirm}>Delete downloads</button>
       </div>
     </dialog>
   );

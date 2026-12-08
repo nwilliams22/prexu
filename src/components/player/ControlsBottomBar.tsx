@@ -825,7 +825,7 @@ const styles: Record<string, React.CSSProperties> = {
   volumeSlider: {
     width: "80px",
     height: "4px",
-    accentColor: "#e5a00d",
+    accentColor: "var(--accent)",
     cursor: "pointer",
   },
   queueBadge: {
@@ -835,7 +835,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "0.55rem",
     fontWeight: 700,
     background: "var(--accent)",
-    color: "#000",
+    color: "var(--on-accent)",
     padding: "0px 4px",
     borderRadius: "6px",
     lineHeight: "1.4",
