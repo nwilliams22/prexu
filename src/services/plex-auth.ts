@@ -13,7 +13,14 @@ import { timedFetch } from "./plex-api";
 
 const PLEX_API_BASE = "https://clients.plex.tv/api/v2";
 const APP_NAME = "Prexu";
-const POLL_INTERVAL_MS = 2000;
+// The user usually approves the PIN within seconds of the browser opening, so
+// poll quickly at first: a 2 s interval alone left up to 2 s between approval
+// and sign-in (BAD-637: 2.7-3.1 s PIN-link-to-home on an RTX 5090, of which
+// rendering was only ~0.25 s). Back off after the fast window to keep a
+// long-open browser tab from polling plex.tv at 2 Hz for five minutes.
+export const FAST_POLL_INTERVAL_MS = 500;
+export const FAST_POLL_WINDOW_MS = 30000;
+export const POLL_INTERVAL_MS = 2000;
 const POLL_TIMEOUT_MS = 300000; // 5 minutes
 
 /** Build the common Plex headers required for all API calls */
@@ -100,7 +107,7 @@ export async function pollForAuth(pinId: number, signal?: AbortSignal): Promise<
       const timer = setTimeout(() => {
         signal?.removeEventListener("abort", onAbort);
         resolve();
-      }, POLL_INTERVAL_MS);
+      }, Date.now() - startTime < FAST_POLL_WINDOW_MS ? FAST_POLL_INTERVAL_MS : POLL_INTERVAL_MS);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
     signal?.throwIfAborted();

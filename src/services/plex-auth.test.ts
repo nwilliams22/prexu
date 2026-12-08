@@ -1,4 +1,4 @@
-import { createPin, getAuthUrl, pollForAuth } from "./plex-auth";
+import { createPin, FAST_POLL_INTERVAL_MS, FAST_POLL_WINDOW_MS, getAuthUrl, POLL_INTERVAL_MS, pollForAuth } from "./plex-auth";
 
 // Mock storage module
 vi.mock("./storage", () => ({
@@ -126,6 +126,36 @@ describe("plex-auth", () => {
       const token = await pollPromise;
       expect(token).toBe("my-token");
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("polls every 500 ms during the first 30 s, then backs off to 2 s", async () => {
+      const pending = () =>
+        jsonResponse({ id: 1, authToken: null, expiresAt: new Date(Date.now() + 600000).toISOString() });
+      mockFetch.mockImplementation(async () => pending());
+
+      const pollPromise = pollForAuth(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(FAST_POLL_INTERVAL_MS);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+
+      // Through the end of the fast window: one poll per 500 ms.
+      await vi.advanceTimersByTimeAsync(FAST_POLL_WINDOW_MS - FAST_POLL_INTERVAL_MS);
+      const atWindowEnd = mockFetch.mock.calls.length;
+      expect(atWindowEnd).toBe(FAST_POLL_WINDOW_MS / FAST_POLL_INTERVAL_MS + 1);
+
+      // After the window: no new poll before 2 s have passed.
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS - 1);
+      expect(mockFetch).toHaveBeenCalledTimes(atWindowEnd);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockFetch).toHaveBeenCalledTimes(atWindowEnd + 1);
+
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({ id: 1, authToken: "late-token", expiresAt: new Date(Date.now() + 600000).toISOString() }),
+      );
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      await expect(pollPromise).resolves.toBe("late-token");
     });
 
     it("throws when PIN has expired", async () => {

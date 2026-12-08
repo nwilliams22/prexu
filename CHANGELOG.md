@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reloads to Home, not to the page that froze. Set
   `PREXU_NO_WEBVIEW_WATCHDOG=1` to turn this off.
 
+### Sign-in
+
+- Sign-in finishes sooner after you approve Prexu on plex.tv. Prexu now checks
+  the sign-in PIN every 0.5 s for the first 30 s (then every 2 s, as before),
+  so Home no longer waits up to 2 s after approval.
+
 ## [0.9.0] - 2026-12-01
 
 ### macOS — first Apple Silicon distribution
