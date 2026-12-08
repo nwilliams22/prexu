@@ -126,8 +126,8 @@ libraries (.so) *are* already stripped (`mpv`, `webkit2gtk`, `avcodec` all repor
 | `usr/bin/prexu` (AppImage, `file`: *stripped*) | 31,771,104 | 23,849,440 | −7,921,664 (−24.9%) |
 | `usr/bin/prexu` (`.deb`) | — | 23,804,936 | — |
 | `Prexu_0.9.0_amd64.AppImage` | 118,458,872 | 117,221,880 | −1,236,992 (−1.0%) |
-| `Prexu_0.9.0_amd64.deb` | 10,636,352 | 9,215,612 | −1,420,740 (−13.4%) |
-| `Prexu-0.9.0-1.x86_64.rpm` | 10,620,974 | 9,213,788 | −1,407,186 (−13.2%) |
+| `Prexu_0.9.0_amd64.deb` | 10,636,352 | 9,213,788 | −1,422,564 (−13.4%) |
+| `Prexu-0.9.0-1.x86_64.rpm` | 10,620,974 | 9,215,612 | −1,405,362 (−13.2%) |
 
 The installed binary shrinks by the predicted ~7.9 MB, but the **AppImage only drops
 ~1.2 MB, not the ~8 MB estimated below**: the AppImage, `.deb` and `.rpm` are
