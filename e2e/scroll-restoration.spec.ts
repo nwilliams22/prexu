@@ -116,10 +116,10 @@ for (const viewport of VIEWPORTS) {
     expect((await topItem(page)).scrollTop).toBe(0);
   });
 
-  // BAD-638 (open): with paged fetching, Back still lands ~10 rows past the
-  // saved item because the landing rows load and re-measure after the
-  // anchor is applied. Un-fixme once the restore waits for them.
-  test.fixme(`library Back restores the same top item (${viewport.width}x${viewport.height})`, async ({ page }) => {
+  // BAD-638: Back must land on the saved top item even when the landing
+  // page is fetched and measured after the jump, and when the column count
+  // settles after the first render.
+  test(`library Back restores the same top item (${viewport.width}x${viewport.height})`, async ({ page }) => {
     test.setTimeout(90000);
     await openLibrary(page, viewport);
     await scrollMainTo(page, 6000);

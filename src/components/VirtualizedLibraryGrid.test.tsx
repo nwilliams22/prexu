@@ -4,6 +4,8 @@ import { createRef, useContext } from "react";
 import { PosterOffscreenPaintContext } from "./posterPaintContext";
 import VirtualizedLibraryGrid, {
   runScrollConvergence,
+  rowIndexForItem,
+  type VirtualRow,
   CONVERGENCE_EPSILON_PX,
   CONVERGENCE_MAX_FRAMES,
   type ScrollConvergenceCallbacks,
@@ -1152,5 +1154,35 @@ describe("VirtualizedLibraryGrid — row geometry and paint (BAD-668)", () => {
     } finally {
       rect.mockRestore();
     }
+  });
+});
+
+describe("rowIndexForItem (BAD-638)", () => {
+  const cardRows = (total: number, cols: number): VirtualRow<number>[] => {
+    const rows: VirtualRow<number>[] = [];
+    for (let i = 0; i < total; i += cols) {
+      const items: number[] = [];
+      for (let j = i; j < Math.min(i + cols, total); j++) items.push(j);
+      rows.push({ type: "cards", items, startIndex: i });
+    }
+    return rows;
+  };
+
+  it("uses the current column count, not the one the jump started with", () => {
+    // Saved anchor 304: row 60 at 5 columns, row 76 once the grid settles at 4.
+    expect(rowIndexForItem(cardRows(500, 5), 304, 5)).toBe(60);
+    expect(rowIndexForItem(cardRows(500, 4), 304, 4)).toBe(76);
+  });
+
+  it("accounts for an expansion row above the item", () => {
+    const rows = cardRows(40, 4);
+    rows.splice(2, 0, { type: "expansion", item: 5 });
+    expect(rowIndexForItem(rows, 3, 4)).toBe(0);
+    expect(rowIndexForItem(rows, 12, 4)).toBe(4);
+  });
+
+  it("clamps to the last row for an out-of-range index", () => {
+    expect(rowIndexForItem(cardRows(10, 4), 50, 4)).toBe(2);
+    expect(rowIndexForItem([], 3, 4)).toBe(0);
   });
 });

@@ -8,7 +8,7 @@ Actor, Watch history and Search results.
 
 | How the page is entered | Result |
 | --- | --- |
-| **Back / Forward** inside a session (e.g. library → details → Back) | Returns to the saved position. Library grids aim for the same item at the top of the window; **not yet exact** on sections that load in pages (see "Known gap"). |
+| **Back / Forward** inside a session (e.g. library → details → Back) | Returns to the saved position. Library grids put the same item back at the top of the window (see below). |
 | **Fresh entry**: sidebar or bottom-bar click, switching libraries, any in-app link | Starts at the top. The old saved position for that page is discarded. |
 | **App launch**, relaunch after a crash, or a webview reload | Starts at the top. All saved positions are cleared at startup (`clearSavedScrollPositions()` in `src/main.tsx`). |
 
@@ -38,14 +38,18 @@ JSON `{ top, anchor? }`. A position is not overwritten while a restore is
 still pending (for example React StrictMode's simulated remount, or leaving
 the page before the restore lands).
 
-## Known gap (BAD-638, open)
+### Row and column count are re-derived on every frame
 
-On a large section the grid fetches pages for the visible range. On Back the
-anchor is applied before the landing rows have loaded and been measured, so
-the view still ends up about 10 rows past the saved item (paged E2E mock and
-the real desktop app on the QA server's "Prexu QA Grid" section). Small
-sections that render without virtualisation restore exactly. A first attempt
-to hold the anchor until the rows load (`b69e6f7`) was reverted (`27ac5d0`).
+The grid's column count can change after the first render. The A–Z gutter
+appears once the section loads and narrows a 5-column grid to 4. An open
+expansion panel also adds a row. So the target row for the saved item is
+worked out again on every frame of the restore (`rowIndexForItem`), not once
+when it starts. If the item's cell is not mounted during the hold, the grid
+aims at its current row again and does not count that frame as held (up to
+about 2 s). The row height comes from the measured card-row height (BAD-668),
+so the first jump already lands close. Before this, a saved item 304 landed
+on item 240: row 60 was correct at 5 columns but not at 4. The alphabet jump
+(`scrollToIndex`) uses the same live row lookup.
 
 ## Tests
 
@@ -55,5 +59,9 @@ to hold the anchor until the rows load (`b69e6f7`) was reverted (`27ac5d0`).
 - Chromium E2E: `e2e/scroll-restoration.spec.ts`, a 400-item section served
   page by page, at 800x600, 1024x700, 1280x800 and 1920x1080. It checks that
   sidebar entry and a reload start at the top. The sidebar step is skipped at
-  800x600, where no sidebar is visible. The Back test (same top item, within
-  2 px of the saved offset) is `test.fixme` until the known gap is fixed.
+  800x600, where no sidebar is visible. The Back test checks the same top item
+  index and `ratingKey`, within 2 px of the saved offset.
+- Unit: `rowIndexForItem` in `src/components/VirtualizedLibraryGrid.test.tsx`
+  (a column count change and an expansion row).
+- Real app: `PREXU_JOURNEY_SCROLL_RESTORE=1` in `scripts/real-journeys`
+  (see its README) against the QA server's "Prexu QA Grid" section.

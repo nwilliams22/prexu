@@ -168,6 +168,33 @@ export const CONVERGENCE_EPSILON_PX = 2;
 export const CONVERGENCE_MAX_FRAMES = 30;
 /** Frames (~0.5 s) a restored scroll anchor is held while landed rows measure. */
 const ANCHOR_HOLD_FRAMES = 30;
+/** Upper bound (~2 s) on frames spent re-aiming at a restored anchor whose
+ *  cell is not mounted yet (column count still settling, rows measuring). */
+const ANCHOR_MAX_FRAMES = 120;
+
+/**
+ * Row (in the virtualizer's row model) that holds item `index`, derived from
+ * the CURRENT rows and column count. Callers must re-derive it on every
+ * frame of a jump: the column count can change after the jump starts (the
+ * A–Z gutter appearing narrows the grid from 5 to 4 columns), and an open
+ * expansion panel adds a row, so a row index computed once goes stale
+ * (BAD-638: a saved anchor of item 304 landed on item 240).
+ */
+export function rowIndexForItem<T>(
+  rows: readonly VirtualRow<T>[],
+  index: number,
+  cols: number,
+): number {
+  const guess = Math.floor(index / Math.max(1, cols));
+  const holds = (row: VirtualRow<T> | undefined) =>
+    row?.type === "cards" && index >= row.startIndex && index < row.startIndex + row.items.length;
+  if (holds(rows[guess])) return guess;
+  // Expansion rows only shift later rows down, so scan forward from the guess.
+  for (let r = Math.min(guess, rows.length - 1); r >= 0 && r < rows.length; r++) {
+    if (holds(rows[r])) return r;
+  }
+  return Math.min(guess, Math.max(0, rows.length - 1));
+}
 
 /**
  * Runs the convergence loop described above. Call once per `scrollToIndex`
@@ -320,7 +347,7 @@ const learnedRowSizes = new Map<string, number>();
 const GAP_X = 12; // 0.75rem
 const GAP_Y = 20; // 1.25rem
 
-type VirtualRow<T> =
+export type VirtualRow<T> =
   | { type: "cards"; items: (T | undefined)[]; startIndex: number }
   | { type: "expansion"; item: T };
 
@@ -517,6 +544,14 @@ function VirtualizedLibraryGrid<T>({
   // loop itself lives outside React's render cycle.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  // Latest column count, for the same reason: a jump's target row is
+  // re-derived on every frame (see rowIndexForItem).
+  const colsRef = useRef(cols);
+  colsRef.current = cols;
+  const liveRowFor = useCallback(
+    (index: number) => rowIndexForItem(rowsRef.current, index, colsRef.current),
+    [],
+  );
 
   // Always read the latest onRangeChange without making the range-change
   // effect below depend on its identity (callers typically pass a fresh
@@ -604,7 +639,7 @@ function VirtualizedLibraryGrid<T>({
         // Pixel correction against the item's real, measured position.
         const correct = () => {
           const cell = parentRef.current?.querySelector<HTMLElement>(`[data-grid-index="${index}"]`);
-          if (!cell) return 0;
+          if (!cell) return null;
           const delta =
             cell.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top - offset;
           if (Math.abs(delta) >= 1) scrollElement.scrollTop += delta;
@@ -612,10 +647,14 @@ function VirtualizedLibraryGrid<T>({
         };
         // Rows mounted around the landing spot are measured over the next
         // frames and can shift it; hold the anchor for a short window, and
-        // let go the moment the user scrolls.
+        // let go the moment the user scrolls. While the anchor's cell is not
+        // mounted (the column count changed after the jump, so the item now
+        // sits in another row), aim at its live row again instead of
+        // counting the frame as held.
         const settle = () => {
           let frames = 0;
-          let firstCorrection = 0;
+          let heldFrames = 0;
+          let firstCorrection: number | null = null;
           const userEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
           const stop = () => {
             cancelled = true;
@@ -632,15 +671,29 @@ function VirtualizedLibraryGrid<T>({
               return;
             }
             const delta = correct();
-            if (frames === 0) firstCorrection = delta;
-            if (++frames < ANCHOR_HOLD_FRAMES) {
+            if (delta === null) {
+              if (virtualize) {
+                virtualizerRef.current.scrollToIndex(liveRowFor(index), {
+                  align: "start",
+                  behavior: "auto",
+                });
+              }
+            } else {
+              heldFrames++;
+              if (firstCorrection === null) firstCorrection = delta;
+            }
+            frames++;
+            if (heldFrames < ANCHOR_HOLD_FRAMES && frames < ANCHOR_MAX_FRAMES) {
               requestAnimationFrame(tick);
             } else {
               release();
               logger.debug("library", "scroll anchor restored", {
                 index,
                 offset,
-                correction: Math.round(firstCorrection),
+                cols: colsRef.current,
+                frames,
+                mounted: heldFrames > 0,
+                correction: Math.round(firstCorrection ?? 0),
               });
             }
           };
@@ -650,8 +703,7 @@ function VirtualizedLibraryGrid<T>({
           settle();
           return true;
         }
-        const rowIndex = Math.floor(index / Math.max(1, cols));
-        virtualizerRef.current.scrollToIndex(rowIndex, { align: "start", behavior: "auto" });
+        virtualizerRef.current.scrollToIndex(liveRowFor(index), { align: "start", behavior: "auto" });
         const cancelConvergence = runScrollConvergence({
           onSettled: () => {
             // One more frame so the landed rows are mounted and measured.
@@ -659,12 +711,16 @@ function VirtualizedLibraryGrid<T>({
               if (!cancelled) settle();
             });
           },
-          getExpectedStart: () => virtualizerRef.current.getOffsetForIndex(rowIndex, "start")?.[0],
+          getExpectedStart: () =>
+            virtualizerRef.current.getOffsetForIndex(liveRowFor(index), "start")?.[0],
           getScrollTop: () => scrollElement.scrollTop,
           getScrollHeight: () => scrollElement.scrollHeight,
           getMaxScroll: () => scrollElement.scrollHeight - scrollElement.clientHeight,
           issueScroll: () => {
-            virtualizerRef.current.scrollToIndex(rowIndex, { align: "start", behavior: "auto" });
+            virtualizerRef.current.scrollToIndex(liveRowFor(index), {
+              align: "start",
+              behavior: "auto",
+            });
           },
           scrollTo: (top) => {
             scrollElement.scrollTop = top;
@@ -688,7 +744,7 @@ function VirtualizedLibraryGrid<T>({
         clearHighlight();
 
         if (virtualize) {
-          const rowIndex = Math.floor(index / Math.max(1, cols));
+          const rowIndex = liveRowFor(index);
           const v = virtualizerRef.current;
           // Initial pass uses estimated row heights for any unmeasured rows
           // between the current scroll position and the target — for an
@@ -706,14 +762,14 @@ function VirtualizedLibraryGrid<T>({
           convergenceCancelRef.current = runScrollConvergence({
             onSettled: () => highlightLanding(index),
             getExpectedStart: () => {
-              const offsetInfo = virtualizerRef.current.getOffsetForIndex(rowIndex, "start");
+              const offsetInfo = virtualizerRef.current.getOffsetForIndex(liveRowFor(index), "start");
               return offsetInfo?.[0];
             },
             getScrollTop: () => scrollElement.scrollTop,
             getScrollHeight: () => scrollElement.scrollHeight,
             getMaxScroll: () => scrollElement.scrollHeight - scrollElement.clientHeight,
             issueScroll: () => {
-              virtualizerRef.current.scrollToIndex(rowIndex, {
+              virtualizerRef.current.scrollToIndex(liveRowFor(index), {
                 align: "start",
                 behavior: "auto",
               });
@@ -750,7 +806,7 @@ function VirtualizedLibraryGrid<T>({
         convergenceCancelRef.current = () => { cancelled = true; };
       },
     }),
-    [virtualize, cols, totalCount, getScrollElement, clearHighlight, highlightLanding],
+    [virtualize, cols, totalCount, getScrollElement, clearHighlight, highlightLanding, liveRowFor],
   );
 
   // For small item counts, use a simple CSS grid (no virtualization overhead).
