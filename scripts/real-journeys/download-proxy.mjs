@@ -2,14 +2,14 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-export async function downloadProxy({ uri, token, onResume, delayMs = 30 }) {
+export async function downloadProxy({ uri, token, onResume, delayMs = 30, origins = ['http://localhost:1420', 'http://127.0.0.1:1420'] }) {
   const origin = new URL(uri).origin;
   const server = createServer(async (req, res) => {
     try {
       // Reachability and metadata use browser fetch. Preserve the run-owned
       // endpoint across auth startup without exposing it to arbitrary origins.
       if (req.headers.origin) {
-        if (!['http://localhost:1420', 'http://127.0.0.1:1420'].includes(req.headers.origin)) {
+        if (!origins.includes(req.headers.origin)) {
           res.writeHead(403).end(); return;
         }
         res.setHeader('Access-Control-Allow-Origin', req.headers.origin);

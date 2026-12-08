@@ -145,6 +145,27 @@ async function run() {
     await settle();
     await shot('home-reduced');
     await level('full');
+    // Small windows: the rail's middle list scrolls (no visible scrollbar).
+    // Record the overflow and prove a real mouse wheel reaches the sections.
+    const scroller = rail().querySelector('.rail-scroll');
+    const firstSection = () => rail().querySelector('[data-section-key]');
+    const sectionInView = () => {
+      const s = firstSection().getBoundingClientRect(), v = scroller.getBoundingClientRect();
+      return s.top >= v.top - 1 && s.bottom <= v.bottom + 1;
+    };
+    report.railScroll = { clientHeight: scroller.clientHeight, scrollHeight: scroller.scrollHeight, overflows: scroller.scrollHeight > scroller.clientHeight + 1, firstSectionInView: sectionInView() };
+    if (!report.railScroll.firstSectionInView) {
+      const v = scroller.getBoundingClientRect();
+      for (let i = 0; i < 10 && !sectionInView(); i++) {
+        await post('input', JSON.stringify({ action: 'wheel', x: Math.round(v.left + v.width / 2), y: Math.round(v.top + v.height / 2) }));
+        await sleep(300);
+      }
+      report.railScroll.afterWheel = { scrollTop: Math.round(scroller.scrollTop), firstSectionInView: sectionInView() };
+      check('rail-sections-reachable', sectionInView(), report.railScroll);
+      await sleep(600);
+      await shot('rail-scrolled');
+      scroller.scrollTop = 0;
+    }
     await emit(stage);
 
     stage = 'shell-rail-expanded';

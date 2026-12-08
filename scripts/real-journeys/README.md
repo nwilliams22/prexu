@@ -566,6 +566,25 @@ control's name and focus ring, presses Return on Playlists, and finally signs
 out through the account menu and captures the sign-in screen in Full and
 Reduced. Set `GTK_THEME=Adwaita:dark` to give WebKit a dark system preference:
 signed-out screens follow the system theme, not the signed-in user's choice.
+`PREXU_JOURNEY_EFFECTS_SIZE=800x600` is also accepted in shell mode for the
+small-window pass.
+
+Add `PREXU_JOURNEY_SHELL_EXTRA=1` for the shell rows the main pass does not
+reach (BAD-699, driver `shell-extra-driver.js`). The runner holds the first
+sign-in PIN, so nobody signs in: the driver clicks Copy sign-in link (the
+runner compares the X clipboard with the held URL and reports only whether it
+matched) and then Cancel, and checks that no token is stored. The second
+attempt signs in. A real right-click (X button 3) on a rail library entry must
+open the section menu on screen; Escape closes it. The selected server address
+is then switched to the runner's throttled proxy in front of the QA server, a
+real click starts a QA Seasons episode download, and the rail Downloads badge
+must show 1. The runner then closes the proxy mid-download: the offline banner
+must appear without any other action, and the driver records how long it took,
+the route, and the recovery when discovery re-resolves the server's real
+address. Set `PREXU_JOURNEY_EXPECT_UPDATE=1` with a binary built at an older
+version (`TAURI_CONFIG='{"version":"0.8.2",...}'`) to also require the rail
+update badge from the real release feed. The QA episode's watch state must be
+unchanged at the end.
 
 `PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
 binary must load the same port, so build it with
