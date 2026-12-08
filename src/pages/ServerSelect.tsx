@@ -1,3 +1,4 @@
+import "../components/cinema.css";
 import { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { discoverServers } from "../services/plex-api";
@@ -53,8 +54,8 @@ function ServerSelect() {
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.card}>
+    <div className="signin">
+      <div className="signin-card signin-card--wide">
         {loading ? (
           <div style={styles.loadingContainer}>
             <div style={styles.spinner} />
@@ -64,8 +65,8 @@ function ServerSelect() {
           <>
             {servers.length > 1 && (
               <>
-                <h1 style={styles.title}>Select a Server</h1>
-                <p style={styles.subtitle}>
+                <h1 className="signin-heading">Select a Server</h1>
+                <p className="signin-sub" style={styles.subtitle}>
                   Choose which Plex server you'd like to connect to.
                 </p>
               </>
@@ -77,8 +78,9 @@ function ServerSelect() {
           <div style={styles.errorContainer}>
             <p style={styles.errorText}>{error}</p>
             <button
+              type="button"
               onClick={() => window.location.reload()}
-              style={styles.retryButton}
+              className="cin-btn cin-btn--primary"
             >
               Retry
             </button>
@@ -127,7 +129,7 @@ function ServerSelect() {
           </div>
         )}
 
-        <button onClick={logout} style={styles.logoutButton}>
+        <button type="button" onClick={logout} className="cin-btn cin-btn--ghost" style={styles.logoutButton}>
           Sign out
         </button>
       </div>
@@ -136,30 +138,8 @@ function ServerSelect() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  container: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100vh",
-    padding: "2rem",
-  },
-  card: {
-    background: "var(--bg-card)",
-    borderRadius: "12px",
-    padding: "2.5rem",
-    maxWidth: "500px",
-    width: "100%",
-    border: "1px solid var(--border)",
-  },
-  title: {
-    fontSize: "1.5rem",
-    fontWeight: 600,
-    marginBottom: "0.5rem",
-  },
   subtitle: {
-    fontSize: "0.9rem",
-    color: "var(--text-secondary)",
-    marginBottom: "1.5rem",
+    marginBottom: "var(--space-5)",
   },
   loadingContainer: {
     display: "flex",
@@ -189,14 +169,6 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: "1rem",
     fontSize: "0.9rem",
   },
-  retryButton: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontWeight: 600,
-    padding: "0.5rem 1.25rem",
-    borderRadius: "8px",
-    fontSize: "0.9rem",
-  },
   emptyContainer: {
     textAlign: "center" as const,
     padding: "2rem 0",
@@ -214,10 +186,10 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    background: "var(--bg-secondary)",
+    background: "var(--bg-2)",
     border: "1px solid var(--border)",
-    borderRadius: "8px",
-    padding: "1rem 1.25rem",
+    borderRadius: "var(--r-md)",
+    padding: "var(--space-4) var(--space-5)",
     width: "100%",
     textAlign: "left" as const,
     transition: "border-color 0.2s",
@@ -243,14 +215,8 @@ const styles: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   logoutButton: {
-    background: "transparent",
-    color: "var(--text-secondary)",
-    fontSize: "0.85rem",
-    padding: "0.5rem 1rem",
-    borderRadius: "6px",
-    border: "1px solid var(--border)",
     width: "100%",
-    marginTop: "0.5rem",
+    marginTop: "var(--space-2)",
   },
 };
 
