@@ -55,12 +55,58 @@ pub fn install() {
         },
         if keep_memory { "off (env)" } else { "on" },
     );
+    apply_software_gl_rendering();
     if !keep_memory {
         wry::set_web_context_builder_hook(apply_memory_pressure);
     }
     if !keep_threaded {
         wry::set_webview_settings_hook(disable_threaded_scrolling);
     }
+}
+
+/// Software GL (BAD-686): with no GPU, Skia's GL path runs on Mesa
+/// llvmpipe, so every decoded poster and tile it keeps as a texture sits in
+/// the web process's own RAM, plus llvmpipe's JIT. Measured on the 520-item
+/// QA grid (Xvfb, release build): Home 492 → 349 MiB and retained growth
+/// after a 3-minute scroll +396 → +116 MiB with WebKit's CPU renderer.
+/// Hardware GL keeps WebKit's default. `WEBKIT_SKIA_ENABLE_CPU_RENDERING`
+/// set by the user wins; `PREXU_WEBKIT_GPU_RENDERING=1` opts out (A/B).
+fn apply_software_gl_rendering() {
+    if std::env::var_os("WEBKIT_SKIA_ENABLE_CPU_RENDERING").is_some()
+        || std::env::var_os("PREXU_WEBKIT_GPU_RENDERING").is_some()
+    {
+        return;
+    }
+    let has_render_node = std::fs::read_dir("/dev/dri")
+        .map(|dir| {
+            dir.flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with("renderD"))
+        })
+        .unwrap_or(false);
+    let software = software_gl_session(
+        std::env::var("LIBGL_ALWAYS_SOFTWARE").ok().as_deref(),
+        std::env::var("GALLIUM_DRIVER").ok().as_deref(),
+        has_render_node,
+    );
+    if software {
+        // Runs before any webview exists, beside the other pre-GTK env setup;
+        // the web process inherits it when WebKit spawns it.
+        std::env::set_var("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1");
+        log::info!("[webkit:stability] software GL session: WebKit CPU rendering");
+    }
+}
+
+/// True when Mesa is forced to, or can only, render in software.
+pub(crate) fn software_gl_session(
+    libgl_always_software: Option<&str>,
+    gallium_driver: Option<&str>,
+    has_render_node: bool,
+) -> bool {
+    let forced = libgl_always_software
+        .is_some_and(|v| !matches!(v.trim(), "" | "0" | "false" | "no"));
+    let software_driver = gallium_driver
+        .is_some_and(|d| matches!(d.trim(), "llvmpipe" | "softpipe" | "swrast"));
+    forced || software_driver || !has_render_node
 }
 
 /// Physical RAM in MiB, clamped to what `guint` holds.
@@ -172,6 +218,16 @@ mod tests {
         assert_eq!(memory_limit_mb(Some(65_536)), 65_536);
         assert_eq!(memory_limit_mb(None), FALLBACK_MEMORY_LIMIT_MB);
         assert!(physical_ram_mb().is_some_and(|mb| mb > 0));
+    }
+
+    #[test]
+    fn software_gl_session_detection() {
+        assert!(software_gl_session(Some("1"), None, true));
+        assert!(software_gl_session(Some("true"), None, true));
+        assert!(software_gl_session(None, Some("llvmpipe"), true));
+        assert!(software_gl_session(None, None, false));
+        assert!(!software_gl_session(None, None, true));
+        assert!(!software_gl_session(Some("0"), Some("iris"), true));
     }
 
     #[test]
