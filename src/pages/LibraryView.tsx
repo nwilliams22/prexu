@@ -721,7 +721,9 @@ function LibraryView() {
       items[index] !== undefined ? (
         <RestrictedPlaceholder />
       ) : (
-        <SkeletonCard index={index} />
+        // Same width as PosterCard's default, so a skeleton row looks like
+        // the row it becomes (the grid also pins row height, BAD-668).
+        <SkeletonCard width={190} index={index} />
       ),
     [items],
   );
@@ -797,6 +799,7 @@ function LibraryView() {
               ref={gridApiRef}
               items={filteredItems}
               itemCount={totalSize}
+              rowSizeCacheKey="library-items"
               renderItem={renderLibraryItem}
               renderPlaceholder={renderLibraryPlaceholder}
               onRangeChange={ensureRange}

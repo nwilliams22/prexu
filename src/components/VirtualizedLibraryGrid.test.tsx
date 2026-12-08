@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
-import { createRef } from "react";
+import { createRef, useContext } from "react";
+import { PosterOffscreenPaintContext } from "./posterPaintContext";
 import VirtualizedLibraryGrid, {
   runScrollConvergence,
   CONVERGENCE_EPSILON_PX,
@@ -45,9 +46,11 @@ const mockUseVirtualizer = vi.fn((config: { count: number }) => ({
   scrollToIndex: fakeScrollToIndex,
   measureElement: fakeMeasureElement,
   getOffsetForIndex: fakeGetOffsetForIndex,
+  measure: vi.fn(),
 }));
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: (config: unknown) => mockUseVirtualizer(config as { count: number }),
+  measureElement: (element: Element) => (element as HTMLElement).offsetHeight,
 }));
 
 function makeItem(i: number): Item {
@@ -1086,5 +1089,68 @@ describe("scrollToIndex convergence wiring (prexu-k2mv)", () => {
       "scroll convergence settled",
       expect.objectContaining({ frames: 1, delta: 0, clampedAtMax: false }),
     );
+  });
+});
+
+describe("VirtualizedLibraryGrid — row geometry and paint (BAD-668)", () => {
+  function PaintProbe() {
+    return <span data-testid="probe">{String(useContext(PosterOffscreenPaintContext))}</span>;
+  }
+
+  it("tells cards in virtualized rows to paint as soon as they mount", () => {
+    virtualItemsToReturn = [{ index: 0, start: 0 }];
+    const items = Array.from({ length: 200 }, (_, i) => makeItem(i));
+    render(
+      <VirtualizedLibraryGrid items={items} renderItem={() => <PaintProbe />} getKey={getKey} />,
+    );
+    const probes = screen.getAllByTestId("probe");
+    expect(probes.length).toBeGreaterThan(0);
+    for (const probe of probes) expect(probe.textContent).toBe("false");
+  });
+
+  it("leaves offscreen-paint deferral on outside virtualized rows", () => {
+    const items = Array.from({ length: 5 }, (_, i) => makeItem(i));
+    render(
+      <VirtualizedLibraryGrid items={items} renderItem={() => <PaintProbe />} getKey={getKey} />,
+    );
+    for (const probe of screen.getAllByTestId("probe")) expect(probe.textContent).toBe("true");
+  });
+
+  it("keeps the same wrapper element when the item count crosses the virtualization threshold", () => {
+    // The column ResizeObserver observes this element; a remount would leave
+    // it watching a detached node and the column count stale.
+    const { container, rerender } = render(
+      <VirtualizedLibraryGrid items={[]} itemCount={0} renderItem={renderItem} getKey={getKey} />,
+    );
+    const before = container.firstElementChild;
+    rerender(
+      <VirtualizedLibraryGrid items={[]} itemCount={500} renderItem={renderItem} getKey={getKey} />,
+    );
+    expect(container.firstElementChild).toBe(before);
+  });
+
+  it("passes the rows container's offset as scrollMargin and positions rows relative to it", () => {
+    virtualItemsToReturn = [{ index: 0, start: 240 }];
+    const items = Array.from({ length: 200 }, (_, i) => makeItem(i));
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        // The rows container sits 240px below the scroll viewport's top.
+        const top = this.style.position === "relative" ? 240 : 0;
+        return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+      });
+    try {
+      const { container } = render(
+        <div style={{ overflowY: "auto" }}>
+          <VirtualizedLibraryGrid items={items} renderItem={renderItem} getKey={getKey} />
+        </div>,
+      );
+      const lastConfig = mockUseVirtualizer.mock.calls.at(-1)![0] as unknown as { scrollMargin: number };
+      expect(lastConfig.scrollMargin).toBe(240);
+      const row = container.querySelector<HTMLElement>('[data-row-kind="cards"]')!;
+      expect(row.style.transform).toBe("translateY(0px)");
+    } finally {
+      rect.mockRestore();
+    }
   });
 });

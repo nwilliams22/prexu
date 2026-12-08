@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect, useCallback, memo } from "react";
+import { useState, useRef, useEffect, useCallback, useContext, memo } from "react";
 import { useIsScanning } from "../hooks/useServerActivity";
 import { useLazyImage } from "../hooks/useLazyImage";
+import { PosterOffscreenPaintContext } from "./posterPaintContext";
 import type { MediaBadge } from "../utils/media-badges";
 
 interface PosterCardProps {
@@ -88,6 +89,7 @@ function PosterCard({
   index,
   onHoverIntent,
 }: PosterCardProps) {
+  const deferOffscreenPaint = useContext(PosterOffscreenPaintContext);
   const staggerDelayMs =
     index === undefined
       ? 0
@@ -220,6 +222,7 @@ function PosterCard({
       onBlur={cancelHoverIntent}
       style={{
         ...styles.card,
+        contentVisibility: deferOffscreenPaint ? "auto" : "visible",
         width,
         cursor: "pointer",
         willChange: hovered ? "transform" : undefined,

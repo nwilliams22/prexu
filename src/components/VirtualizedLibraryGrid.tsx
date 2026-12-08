@@ -43,10 +43,11 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer, measureElement as measureVirtualElement } from "@tanstack/react-virtual";
 import { useBreakpoint } from "../hooks/useBreakpoint";
 import type { Breakpoint } from "../hooks/useBreakpoint";
 import { logger } from "../services/logger";
+import { PosterOffscreenPaintContext } from "./posterPaintContext";
 
 export interface LibraryGridHandle {
   /** Smoothly scroll the grid to the item at the given index. */
@@ -285,6 +286,13 @@ interface VirtualizedLibraryGridProps<T> {
   onRangeChange?: (startIndex: number, endIndex: number) => void;
   /** Estimated item height in px (default: 340) */
   estimateHeight?: number;
+  /**
+   * Remember the measured card-row height under this key for the session,
+   * so a remount (Back to the page) estimates every row exactly from the
+   * first render instead of starting from `estimateHeight` (BAD-668). Only
+   * set it where every card row on the page has the same height.
+   */
+  rowSizeCacheKey?: string;
   /** Minimum item count to enable virtualization (default: 100) */
   virtualizeThreshold?: number;
   /** The key of the currently expanded item (if any) */
@@ -306,6 +314,9 @@ const GRID_MIN_WIDTH_PX: Record<Breakpoint, number> = {
   large: 215,
 };
 
+/** Learned card-row heights by `${rowSizeCacheKey}:${cols}` (BAD-668). */
+const learnedRowSizes = new Map<string, number>();
+
 const GAP_X = 12; // 0.75rem
 const GAP_Y = 20; // 1.25rem
 
@@ -321,6 +332,7 @@ function VirtualizedLibraryGrid<T>({
   renderPlaceholder,
   onRangeChange,
   estimateHeight = 340,
+  rowSizeCacheKey,
   virtualizeThreshold = 100,
   expandedKey,
   renderExpansion,
@@ -405,15 +417,78 @@ function VirtualizedLibraryGrid<T>({
     [],
   );
 
+  // ── Row geometry (BAD-668) ──
+  // Every card row in a section has the same height, so once one has been
+  // measured, that height (not `estimateHeight`) is the estimate for every
+  // unmeasured row, and it is also each card row's min-height so a row of
+  // skeletons occupies exactly the space its loaded cards will. Without this,
+  // a deep jump placed never-measured rows at estimated offsets (360px apart
+  // for 292px skeleton rows and 349px real rows), leaving empty bands that
+  // only closed as rows re-measured and shifted, and every remeasure above
+  // the viewport corrected `scrollTop`. Reset when the column count changes,
+  // because fluid cards change height with their column width.
+  const rowSizeKey = rowSizeCacheKey ? `${rowSizeCacheKey}:${cols}` : null;
+  const cardRowSizeRef = useRef<number | null>(null);
+  const [cardRowSize, setCardRowSize] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const cached = rowSizeKey ? (learnedRowSizes.get(rowSizeKey) ?? null) : null;
+    cardRowSizeRef.current = cached;
+    setCardRowSize(cached);
+  }, [rowSizeKey]);
+  const measureRow = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Parameters<typeof measureVirtualElement>[2],
+    ) => {
+      const size = measureVirtualElement(element, entry, instance);
+      if (
+        element instanceof HTMLElement &&
+        element.dataset.rowKind === "cards" &&
+        size > (cardRowSizeRef.current ?? 0) + 0.5
+      ) {
+        cardRowSizeRef.current = size;
+        if (rowSizeKey) learnedRowSizes.set(rowSizeKey, size);
+        setCardRowSize(size);
+        logger.debug("library", "grid card row height learned", { size, cols });
+      }
+      return size;
+    },
+    [cols, rowSizeKey],
+  );
+
+  // The rows container sits below the grid header and whatever the page
+  // renders above the grid (title, filter bar), so its offset inside the
+  // scroll container is the virtualizer's scrollMargin. Without it the
+  // visible range, `scrollToIndex` targets and size-change scroll
+  // corrections were all off by that height. Re-read after every render:
+  // content above the grid can change height without the grid resizing.
+  const rowsContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  useLayoutEffect(() => {
+    const container = rowsContainerRef.current;
+    if (!virtualize || !container) return;
+    const scrollElement = getScrollElement();
+    const viewportTop =
+      scrollElement === document.documentElement
+        ? 0
+        : scrollElement.getBoundingClientRect().top + scrollElement.clientTop;
+    const margin = Math.round(
+      container.getBoundingClientRect().top - viewportTop + scrollElement.scrollTop,
+    );
+    if (Math.abs(margin - scrollMargin) >= 1) setScrollMargin(margin);
+  });
+
   const virtualizer = useVirtualizer({
     count: virtualize ? rows.length : 0,
     getScrollElement,
     estimateSize: (index) => {
       const row = rows[index];
-      if (!row) return estimateHeight + GAP_Y;
-      if (row.type === "expansion") return 300;
-      return estimateHeight + GAP_Y;
+      if (row?.type === "expansion") return 300;
+      return cardRowSizeRef.current ?? estimateHeight + GAP_Y;
     },
+    measureElement: measureRow,
+    scrollMargin,
     overscan: 3,
   });
 
@@ -422,6 +497,19 @@ function VirtualizedLibraryGrid<T>({
   // identity on each render).
   const virtualizerRef = useRef(virtualizer);
   virtualizerRef.current = virtualizer;
+
+  // A newly learned (or reset) card-row height must reach rows that were
+  // laid out with the old estimate, not only rows after the next measured
+  // one: rebuild every offset with it, then re-read the rows on screen so
+  // their real sizes (e.g. an expansion panel) are kept.
+  useLayoutEffect(() => {
+    if (!virtualize) return;
+    const v = virtualizerRef.current;
+    v.measure();
+    parentRef.current
+      ?.querySelectorAll<HTMLElement>("[data-index]")
+      .forEach((element) => v.measureElement(element));
+  }, [cardRowSize, virtualize]);
 
   // Latest row model, read by the convergence loop's `isTargetPopulated`
   // check (prexu-b2dz) so it always sees the current fetch state of
@@ -693,94 +781,108 @@ function VirtualizedLibraryGrid<T>({
     );
   }
 
+  // Rows here are mounted only near the viewport, so cards must paint as
+  // soon as they mount (see PosterOffscreenPaintContext). overflow-anchor:
+  // none — the virtualizer already corrects scrollTop for size changes above
+  // the viewport; browser scroll anchoring on top of that double-corrects.
+  // The context provider sits INSIDE the wrapper so this div is the same DOM
+  // node as the non-virtualized branch's: the column ResizeObserver above
+  // observes it and must keep doing so when the item count crosses the
+  // virtualization threshold.
   return (
-    <div ref={parentRef}>
-      {header && (
+    <div ref={parentRef} style={{ overflowAnchor: "none" }}>
+      <PosterOffscreenPaintContext.Provider value={false}>
+        {header && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+              gap: `${GAP_Y}px ${GAP_X}px`,
+              marginBottom: totalCount > 0 ? `${GAP_Y}px` : 0,
+            }}
+          >
+            {header}
+          </div>
+        )}
+
         <div
+          ref={rowsContainerRef}
           style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${cols}, 1fr)`,
-            gap: `${GAP_Y}px ${GAP_X}px`,
-            marginBottom: totalCount > 0 ? `${GAP_Y}px` : 0,
+            height: `${virtualizer.getTotalSize()}px`,
+            width: "100%",
+            position: "relative",
           }}
         >
-          {header}
-        </div>
-      )}
+          {virtualizer.getVirtualItems().map((virtualRow) => {
+            const row = rows[virtualRow.index];
+            if (!row) return null;
 
-      <div
-        style={{
-          height: `${virtualizer.getTotalSize()}px`,
-          width: "100%",
-          position: "relative",
-        }}
-      >
-        {virtualizer.getVirtualItems().map((virtualRow) => {
-          const row = rows[virtualRow.index];
-          if (!row) return null;
+            if (row.type === "expansion") {
+              return (
+                <div
+                  key={`expansion-${virtualRow.index}`}
+                  data-index={virtualRow.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    transform: `translateY(${virtualRow.start - scrollMargin}px)`,
+                  }}
+                >
+                  {renderExpansion!(row.item)}
+                </div>
+              );
+            }
 
-          if (row.type === "expansion") {
             return (
               <div
-                key={`expansion-${virtualRow.index}`}
+                key={`row-${virtualRow.index}`}
                 data-index={virtualRow.index}
+                data-row-kind="cards"
                 ref={virtualizer.measureElement}
                 style={{
                   position: "absolute",
                   top: 0,
                   left: 0,
                   width: "100%",
-                  transform: `translateY(${virtualRow.start}px)`,
+                  transform: `translateY(${virtualRow.start - scrollMargin}px)`,
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                  gap: `0 ${GAP_X}px`,
+                  alignItems: "start",
+                  paddingBottom: `${GAP_Y}px`,
+                  boxSizing: "border-box",
+                  minHeight: cardRowSize ?? undefined,
                 }}
               >
-                {renderExpansion!(row.item)}
+                {row.items.map((item, colIndex) => {
+                  const index = row.startIndex + colIndex;
+                  return (
+                    <div key={item !== undefined ? getKey(item, index) : `placeholder-${index}`} data-grid-index={index} className={highlightedIndex === index ? "library-jump-highlight" : undefined}>
+                      {item !== undefined ? renderItem(item, index) : renderPlaceholder?.(index) ?? null}
+                    </div>
+                  );
+                })}
               </div>
             );
-          }
-
-          return (
-            <div
-              key={`row-${virtualRow.index}`}
-              data-index={virtualRow.index}
-              ref={virtualizer.measureElement}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                transform: `translateY(${virtualRow.start}px)`,
-                display: "grid",
-                gridTemplateColumns: `repeat(${cols}, 1fr)`,
-                gap: `0 ${GAP_X}px`,
-                alignItems: "start",
-                paddingBottom: `${GAP_Y}px`,
-              }}
-            >
-              {row.items.map((item, colIndex) => {
-                const index = row.startIndex + colIndex;
-                return (
-                  <div key={item !== undefined ? getKey(item, index) : `placeholder-${index}`} data-grid-index={index} className={highlightedIndex === index ? "library-jump-highlight" : undefined}>
-                    {item !== undefined ? renderItem(item, index) : renderPlaceholder?.(index) ?? null}
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })}
-      </div>
-
-      {footer && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${cols}, 1fr)`,
-            gap: `${GAP_Y}px ${GAP_X}px`,
-            marginTop: totalCount > 0 ? 0 : undefined,
-          }}
-        >
-          {footer}
+          })}
         </div>
-      )}
+
+        {footer && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+              gap: `${GAP_Y}px ${GAP_X}px`,
+              marginTop: totalCount > 0 ? 0 : undefined,
+            }}
+          >
+            {footer}
+          </div>
+        )}
+      </PosterOffscreenPaintContext.Provider>
     </div>
   );
 }
