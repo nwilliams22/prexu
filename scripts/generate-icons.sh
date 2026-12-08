@@ -10,6 +10,10 @@
 #   3. Add the Linux hicolor sizes Tauri does not make by default (24/48/256/512).
 #   4. Use the pixel-fitted assets/brand/prexu-logo-16.svg for every 16 px slot (16x16.png and the
 #      16 px entry inside icon.ico) instead of a blurred downscale of the master.
+#   5. Build icon.icns (only) from a macOS variant of the master on Apple's Big Sur icon grid: the
+#      tile scaled into an 824 px rounded rectangle (185 px corner radius) centred on the 1024 px
+#      canvas, with a transparent margin and a soft drop shadow, so the Dock shows the same shape
+#      and size as system apps. Linux and Windows icons keep the full-bleed tile.
 #
 # Only desktop icons are written; Tauri's android/ and ios/ output is discarded (no mobile target).
 # Needs node_modules (npm ci) and python3 (assembles icon.ico).
@@ -60,8 +64,29 @@ with open(out, "wb") as f:
     f.write(struct.pack("<HHH", 0, 1, len(pngs)) + entries + b"".join(pngs))
 PY
 
+# 5. macOS variant: wrap the master (nested <svg>) in Apple's 1024 grid and clip it to the
+# rounded rectangle. Rendered straight from SVG so every .icns size is a sharp rasterisation.
+{
+  cat <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="macos-squircle"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <filter id="macos-shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" filter="url(#macos-shadow)"/>
+  <g clip-path="url(#macos-squircle)">
+SVG
+  sed -e '/^<svg /{s/ width="1024" height="1024"//;s/<svg /<svg x="100" y="100" width="824" height="824" /;}' \
+    "$brand/prexu-logo.svg"
+  printf '  </g>\n</svg>\n'
+} >"$work/prexu-logo-macos.svg"
+icon "$work/prexu-logo-macos.svg" -o "$work/macos"
+
 mkdir -p "$out"
-cp -f "$work"/std/*.png "$work/std/icon.icns" "$out/"
+cp -f "$work"/std/*.png "$out/"
+cp -f "$work/macos/icon.icns" "$out/"
 cp -f "$work"/extra/*.png "$out/"
 cp -f "$work/px16/16x16.png" "$work/icon.ico" "$out/"
 
