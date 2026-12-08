@@ -159,6 +159,7 @@ const makeDetailData = (
     moreWithActors: { name: string; items: Record<string, unknown>[] }[];
     collectionItems: { collection: Record<string, unknown>; items: Record<string, unknown>[] } | null;
     shelvesLoading: boolean;
+    relatedLoading: boolean;
     collectionLoading: boolean;
     setShowFixMatch: (v: boolean) => void;
   }> = {}
@@ -187,6 +188,9 @@ const makeDetailData = (
   setIsLoading: vi.fn(),
   setEpisodes: vi.fn(),
   ...overrides,
+  // The related row tracks its own flag (BAD-712); unless a test sets it,
+  // it follows the shared shelf flag as it did before the split.
+  relatedLoading: overrides.relatedLoading ?? overrides.shelvesLoading ?? false,
 });
 
 const movieItem = {

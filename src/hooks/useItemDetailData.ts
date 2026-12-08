@@ -42,6 +42,9 @@ export interface ItemDetailData {
   collectionItems: { collection: PlexCollection; items: PlexMediaItem[] } | null;
   /** True while the related/extras/more-with-actor shelves are still being fetched for the current item. */
   shelvesLoading: boolean;
+  /** True while the related shelf alone is still being fetched. Cleared as
+   *  soon as /similar answers, without waiting for extras or actor shelves. */
+  relatedLoading: boolean;
   /** True while the collection shelf is still being resolved for the current item. */
   collectionLoading: boolean;
   showFixMatch: boolean;
@@ -381,6 +384,7 @@ export function useItemDetailData(): ItemDetailData {
   // is detected (see isDifferentItem below) so the skeleton reservation
   // lands in the SAME commit as the newly-painted core content.
   const [shelvesLoading, setShelvesLoading] = useState(true);
+  const [relatedLoading, setRelatedLoading] = useState(true);
   const [collectionLoading, setCollectionLoading] = useState(true);
   const [showFixMatch, setShowFixMatch] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -446,6 +450,7 @@ export function useItemDetailData(): ItemDetailData {
       // Reserve shelf space from the same commit that paints core content —
       // see the shelvesLoading/collectionLoading state declarations above.
       setShelvesLoading(true);
+      setRelatedLoading(true);
       setCollectionLoading(true);
     }
 
@@ -499,6 +504,7 @@ export function useItemDetailData(): ItemDetailData {
       // against this — see isShelfEligible's doc comment). A same-item
       // revalidation re-derives the same values here, which is a no-op.
       setShelvesLoading(isShelfEligible(cached.data));
+      setRelatedLoading(isShelfEligible(cached.data));
       setCollectionLoading(isCollectionEligible(cached.data.item));
       logger.debug("detail", "useItemDetailData: core content commit (cache hit)", {
         ratingKey,
@@ -564,6 +570,7 @@ export function useItemDetailData(): ItemDetailData {
         // Same correction as the cache-hit path above — derive the
         // reserved-space flags from the bundle that was actually applied.
         setShelvesLoading(isShelfEligible(bundle));
+        setRelatedLoading(isShelfEligible(bundle));
         setCollectionLoading(isCollectionEligible(bundle.item));
         logger.debug("detail", "useItemDetailData: core content commit (cold load)", {
           ratingKey,
@@ -710,6 +717,22 @@ export function useItemDetailData(): ItemDetailData {
       target.type,
       controller.signal,
     );
+    // Paint the related row as soon as it arrives — it is one small request
+    // and must not wait on the per-section actor fan-out (BAD-712).
+    relatedPromise
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setRelated(items);
+        setRelatedLoading(false);
+        logger.debug("detail", "useItemDetailData: related shelf commit", {
+          ratingKey,
+          deltaMs: Math.round(performance.now() - entryTsRef.current),
+          relatedCount: items.length,
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRelatedLoading(false);
+      });
 
     Promise.allSettled([
       relatedPromise,
@@ -717,7 +740,6 @@ export function useItemDetailData(): ItemDetailData {
       Promise.all(actorSearches),
     ]).then(([relResult, extResult, actorResult]) => {
       if (controller.signal.aborted) return;
-      if (relResult.status === "fulfilled") setRelated(relResult.value);
       if (extResult.status === "fulfilled") setExtras(extResult.value);
       const actorShelves = actorResult.status === "fulfilled"
         ? actorResult.value.filter((a) => a.items.length > 0)
@@ -839,6 +861,7 @@ export function useItemDetailData(): ItemDetailData {
     moreWithActors,
     collectionItems,
     shelvesLoading,
+    relatedLoading,
     collectionLoading,
     showFixMatch,
     setShowFixMatch,

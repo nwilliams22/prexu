@@ -295,6 +295,34 @@ describe("useItemDetailData", () => {
       expect(result.current.isLoading).toBe(false);
     });
 
+    it("commits the related row as soon as it arrives, without waiting for slower shelves (BAD-712)", async () => {
+      mockGetItemMetadata.mockResolvedValueOnce({
+        ...makeMovie("1", "Cached Movie"),
+        Role: [{ tag: "Lead Actor" }],
+      });
+      await warmItemDetailCache(stableServer, "1");
+
+      mockGetRelatedItems.mockResolvedValueOnce([makeMovie("99", "Related Movie")]);
+      let releaseActor: (v: unknown[]) => void = () => {};
+      mockGetMediaByActor.mockReturnValueOnce(
+        new Promise((resolve) => {
+          releaseActor = resolve;
+        }),
+      );
+
+      const { result } = renderHook(() => useItemDetailData());
+
+      await waitFor(() => expect(result.current.relatedLoading).toBe(false));
+      expect(result.current.related.map((r) => r.title)).toEqual(["Related Movie"]);
+      // The actor shelf is still in flight, so the shared shelf flag holds.
+      expect(result.current.shelvesLoading).toBe(true);
+
+      await act(async () => {
+        releaseActor([]);
+      });
+      await waitFor(() => expect(result.current.shelvesLoading).toBe(false));
+    });
+
     it("collectionLoading reserves space across the async collection lookup, then clears when it resolves", async () => {
       const cachedMovie = {
         ...makeMovie("1", "Cached Movie"),

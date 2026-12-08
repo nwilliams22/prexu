@@ -57,6 +57,7 @@ function ItemDetail() {
     moreWithActors,
     collectionItems,
     shelvesLoading,
+    relatedLoading,
     collectionLoading,
     showFixMatch,
     setShowFixMatch,
@@ -262,7 +263,7 @@ function ItemDetail() {
 
   /** Render related items row */
   const renderRelated = (title = "Related") => {
-    if (shelvesLoading) return <ShelfSkeleton shelf="related" />;
+    if (relatedLoading) return <ShelfSkeleton shelf="related" />;
     if (related.length === 0) return null;
     return (
       <div style={styles.section}>
