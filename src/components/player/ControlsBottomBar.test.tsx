@@ -132,7 +132,7 @@ describe("ControlsBottomBar responsive compaction (prexu-52ky)", () => {
       expect(lastPin(onPanelPinChange)).toBe(false);
     });
 
-    it("pins while the popup is open and releases after a mouse pick, keeping focus", () => {
+    it("pins while the popup is open, releases after a mouse pick and returns focus to the player", () => {
       const onPanelPinChange = vi.fn();
       const onActivity = vi.fn();
       render(<ControlsBottomBar {...baseProps({ onPanelPinChange, onActivity })} />);
@@ -141,10 +141,26 @@ describe("ControlsBottomBar responsive compaction (prexu-52ky)", () => {
       fireEvent.mouseDown(select, { button: 0, clientX: 10, clientY: 10 });
       expect(lastPin(onPanelPinChange)).toBe(true);
       fireEvent.change(select, { target: { value: "1.25" } });
+      expect(lastPin(onPanelPinChange)).toBe(false);
+      // Space must pause again after a mouse pick, not reopen the menu.
+      expect(document.activeElement).not.toBe(select);
+      expect(onActivity).toHaveBeenCalled();
+    });
+
+    it("keeps keyboard focus on the select after a keyboard pick", () => {
+      const onPanelPinChange = vi.fn();
+      render(<ControlsBottomBar {...baseProps({ onPanelPinChange })} />);
+      const select = screen.getByRole("combobox", { name: "Playback speed" });
+      // A pointer-opened popup dismissed without a pick must not leak into
+      // the next keyboard pick.
+      fireEvent.mouseDown(select, { button: 0 });
+      fireEvent.mouseDown(select, { button: 0 });
+      select.focus();
+      fireEvent.keyDown(select, { key: " " });
+      expect(lastPin(onPanelPinChange)).toBe(true);
       fireEvent.change(select, { target: { value: "1" } });
       expect(lastPin(onPanelPinChange)).toBe(false);
       expect(document.activeElement).toBe(select);
-      expect(onActivity).toHaveBeenCalled();
     });
 
     it("releases after a keyboard-opened pick", () => {

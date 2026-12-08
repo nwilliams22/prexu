@@ -61,9 +61,13 @@ export function usePlayerKeyboardShortcuts(deps: KeyboardShortcutDeps): void {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A focused <select> (the speed menu) owns Space/arrows/Enter: taking
+      // them here toggled playback and preventDefault() stopped the native
+      // select from opening or changing, so it was unusable by keyboard.
       if (
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
       )
         return;
 

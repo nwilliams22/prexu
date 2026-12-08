@@ -148,6 +148,10 @@ function ControlsBottomBar({
   // the page (which only arrives once the popup has released the pointer).
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const speedOpenPointRef = useRef<{ x: number; y: number } | null>(null);
+  // How the popup was last opened. After a pointer pick the select gives
+  // focus back so player shortcuts (Space = pause) work as before the pick;
+  // a keyboard pick keeps focus where the keyboard user left it.
+  const speedOpenedByPointerRef = useRef(false);
 
   const anyPanelOpen =
     subtitleMenuOpen ||
@@ -461,12 +465,15 @@ function ControlsBottomBar({
               onChange={(event) => {
                 player.setPlaybackRate(Number(event.target.value));
                 setSpeedMenuOpen(false);
+                if (speedOpenedByPointerRef.current) event.currentTarget.blur();
+                speedOpenedByPointerRef.current = false;
                 // Restart the normal idle countdown from the pick.
                 onActivity?.();
               }}
               onMouseDown={(event) => {
                 if (event.button !== 0) return;
                 speedOpenPointRef.current = { x: event.clientX, y: event.clientY };
+                speedOpenedByPointerRef.current = true;
                 // A mousedown on an open select closes its popup.
                 setSpeedMenuOpen((open) => !open);
                 onActivity?.();
@@ -478,6 +485,7 @@ function ControlsBottomBar({
                   event.key === " ";
                 if (opens) {
                   speedOpenPointRef.current = null;
+                  speedOpenedByPointerRef.current = false;
                   setSpeedMenuOpen(true);
                 } else if (event.key === "Escape" || event.key === "Enter" || event.key === "Tab") {
                   setSpeedMenuOpen(false);
