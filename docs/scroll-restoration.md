@@ -8,7 +8,7 @@ Actor, Watch history and Search results.
 
 | How the page is entered | Result |
 | --- | --- |
-| **Back / Forward** inside a session (e.g. library → details → Back) | Returns to where you were. Library grids return with the same item at the top of the window. |
+| **Back / Forward** inside a session (e.g. library → details → Back) | Returns to the saved position. Library grids aim for the same item at the top of the window; **not yet exact** on sections that load in pages (see "Known gap"). |
 | **Fresh entry**: sidebar or bottom-bar click, switching libraries, any in-app link | Starts at the top. The old saved position for that page is discarded. |
 | **App launch**, relaunch after a crash, or a webview reload | Starts at the top. All saved positions are cleared at startup (`clearSavedScrollPositions()` in `src/main.tsx`). |
 
@@ -38,13 +38,22 @@ JSON `{ top, anchor? }`. A position is not overwritten while a restore is
 still pending (for example React StrictMode's simulated remount, or leaving
 the page before the restore lands).
 
+## Known gap (BAD-638, open)
+
+On a large section the grid fetches pages for the visible range. On Back the
+anchor is applied before the landing rows have loaded and been measured, so
+the view still ends up about 10 rows past the saved item (paged E2E mock and
+the real desktop app on the QA server's "Prexu QA Grid" section). Small
+sections that render without virtualisation restore exactly. A first attempt
+to hold the anchor until the rows load (`b69e6f7`) was reverted (`27ac5d0`).
+
 ## Tests
 
 - Unit: `src/hooks/useScrollRestoration.test.ts`. PUSH starts at the top,
   POP restores by anchor, saving keeps the anchor, a pending restore is not
   overwritten, and startup clearing removes only scroll keys.
-- Chromium E2E: `e2e/scroll-restoration.spec.ts`, 400-item section at
-  800x600, 1024x700, 1280x800 and 1920x1080. It checks that the top item
-  (index and ratingKey) is the same before and after Back, within 2 px. It
-  then checks that sidebar entry and a reload start at the top. The sidebar
-  step is skipped at 800x600, where no sidebar is visible.
+- Chromium E2E: `e2e/scroll-restoration.spec.ts`, a 400-item section served
+  page by page, at 800x600, 1024x700, 1280x800 and 1920x1080. It checks that
+  sidebar entry and a reload start at the top. The sidebar step is skipped at
+  800x600, where no sidebar is visible. The Back test (same top item, within
+  2 px of the saved offset) is `test.fixme` until the known gap is fixed.
