@@ -481,3 +481,33 @@ Known limit: the policy cannot tell decode-bound drops from render-bound drops
 (the Xvfb case). On such a machine the offer steps down the ladder and stops
 at 480p. If this shows up on real hardware, gate the offer on
 `hwdecCurrent === "no"` or on drops improving after the first switch.
+
+## Linux hardware-GL web-process memory, 2200 detailed posters, 3840×2160 (BAD-691)
+
+Single run per build, 2026-12-08, RTX 5090 (`NVIDIA GeForce RTX 5090`, WebKit DMABUF
+renderer), 3840×2160 hidden KWin session, window maximised. QA server section
+`Prexu QA Detail` (key 5, 2200 movies, 1000×1500 noisy JPEG posters from
+`scripts/qa/gen-detailed-poster-library.sh`). Each build: 10 min fast scroll
+(~58k wheel clicks), then 5 min idle, sampled every 5 s by
+`scripts/perf/linux-gpu-detail-soak.sh`. Builds: v0.9.0 release AppImage; `main` 29e8d38
+CI AppImage. Raw series: `docs/perf-data/bad691/`.
+
+| MB | v0.9.0 start / peak / final | main start / peak / final |
+|---|---|---|
+| WebKitWebProcess RSS | 703 / 1547 / 1309 | 589 / 1079 / 848 |
+| WebKitWebProcess PSS | 524 / 1354 / 1115 | 411 / 899 / 667 |
+| Whole tree RSS | 1270 / 2176 / 1900 | 963 / 1453 / 1222 |
+| Whole tree PSS | 853 / 1716 / 1455 | 620 / 1107 / 876 |
+| GPU memory, total | 5519 / 7596 / 6675 | 4935 / 5439 / 5149 |
+| GPU memory, app | 1414 / 3459 / 2602 | 632 / 1233 / 1066 |
+| Idle slope (web RSS, last 5 min) | −3 MB/min | −15 MB/min |
+
+Verdict: **not reproduced as a freeze or ≥1.6 GB.** UI liveness probe (every 30 s) was
+`yes` throughout for both builds; no watchdog hang event. v0.9.0 peaked at 1547 MB web
+RSS, close to the owner's 1.6–1.9 GB, so the detailed-poster/4K combination does
+reproduce most of the gap. `main` peaks about 30 % lower (web RSS) and 64 % lower in
+app GPU memory, and releases memory when idle on both builds. Differences from the
+owner's setup: single 15-minute run, QA library not the owner's Movies library, hidden
+session rather than a real multi-output desktop, relay unreachable (repeated
+`watch:sync` reconnect log lines, unrelated).
+Not measured: `main` with `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`.
