@@ -38,6 +38,38 @@ fn ensure_c_numeric_locale() {
     });
 }
 
+/// mpv `ao` list used on Linux when no PipeWire socket is reachable.
+///
+/// mpv's default audio-output probe starts with `pipewire`. When no PipeWire
+/// daemon is running (headless/Xvfb hosts, ALSA-only or PulseAudio-only
+/// systems), the PipeWire AO fails to connect and then tears down its loop
+/// thread with `pw_thread_loop_stop`; that join has been observed to never
+/// return, wedging mpv's core thread and every later mpv API call (BAD-689).
+/// Skipping `pipewire` avoids starting a client that has nothing to talk to.
+/// `null` keeps A/V timing working when no real sink opens either.
+#[cfg(target_os = "linux")]
+const AO_WITHOUT_PIPEWIRE: &str = "pulse,alsa,null";
+
+/// Whether a PipeWire server socket exists, using libpipewire's own lookup:
+/// the socket name is `$PIPEWIRE_REMOTE` (default `pipewire-0`); an absolute
+/// name is used as-is, otherwise it is resolved against
+/// `$PIPEWIRE_RUNTIME_DIR`, then `$XDG_RUNTIME_DIR`. A socket-activated
+/// (systemd) PipeWire counts as present because its socket file exists.
+#[cfg(target_os = "linux")]
+fn pipewire_socket_present(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    use std::path::{Path, PathBuf};
+    let remote = env("PIPEWIRE_REMOTE")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "pipewire-0".into());
+    if Path::new(&remote).is_absolute() {
+        return Path::new(&remote).exists();
+    }
+    ["PIPEWIRE_RUNTIME_DIR", "XDG_RUNTIME_DIR"]
+        .iter()
+        .filter_map(|k| env(k).filter(|v| !v.is_empty()))
+        .any(|dir| PathBuf::from(dir).join(&remote).exists())
+}
+
 /// Construct the `Mpv` handle with our baseline playback config.
 ///
 /// `wid` is the host HWND (as i64) mpv renders into — `Some` on Windows where a
@@ -76,6 +108,12 @@ pub(super) fn configure_mpv_properties(wid: Option<i64>, composition: bool) -> R
                 init.set_option("terminal", "yes")?;
                 init.set_option("msg-level", "all=no,vd=debug,ad=debug,ao=debug")?;
             }
+        }
+
+        #[cfg(target_os = "linux")]
+        if !pipewire_socket_present(|k| std::env::var_os(k)) {
+            init.set_option("ao", AO_WITHOUT_PIPEWIRE)?;
+            log::info!("[player:lifecycle] no PipeWire socket found; ao={AO_WITHOUT_PIPEWIRE}");
         }
 
         if composition {
@@ -186,4 +224,69 @@ pub(super) fn spawn_teardown_task(mut inner: Inner, app: AppHandle) {
         // `inner` drops at end of closure. If pump released its Arc,
         // this is the last ref → mpv_terminate_destroy runs here.
     });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::pipewire_socket_present;
+    use std::collections::HashMap;
+    use std::ffi::OsString;
+
+    fn env_of(pairs: &[(&str, &std::path::Path)]) -> impl Fn(&str) -> Option<OsString> {
+        let map: HashMap<String, OsString> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.as_os_str().to_owned()))
+            .collect();
+        move |k| map.get(k).cloned()
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("prexu-pw-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn no_runtime_dir_means_no_pipewire() {
+        assert!(!pipewire_socket_present(|_| None));
+    }
+
+    #[test]
+    fn missing_socket_in_xdg_runtime_dir() {
+        let dir = scratch("missing");
+        assert!(!pipewire_socket_present(env_of(&[(
+            "XDG_RUNTIME_DIR",
+            &dir
+        )])));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn default_socket_in_xdg_runtime_dir() {
+        let dir = scratch("default");
+        std::fs::write(dir.join("pipewire-0"), b"").unwrap();
+        assert!(pipewire_socket_present(env_of(&[(
+            "XDG_RUNTIME_DIR",
+            &dir
+        )])));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pipewire_runtime_dir_and_custom_remote() {
+        let dir = scratch("custom");
+        std::fs::write(dir.join("pw-test"), b"").unwrap();
+        let remote = std::path::Path::new("pw-test");
+        assert!(pipewire_socket_present(env_of(&[
+            ("PIPEWIRE_RUNTIME_DIR", &dir),
+            ("PIPEWIRE_REMOTE", remote),
+        ])));
+        let abs = dir.join("pw-test");
+        assert!(pipewire_socket_present(env_of(&[(
+            "PIPEWIRE_REMOTE",
+            &abs
+        )])));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
