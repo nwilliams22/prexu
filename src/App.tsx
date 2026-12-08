@@ -11,6 +11,7 @@ import { useAutoUpdate } from "./hooks/useAutoUpdate";
 import { useAuth, useAuthState, AuthProvider, type AuthContextValue } from "./hooks/useAuth";
 import AppProviders from "./contexts/AppProviders";
 import { prefetchDashboardData } from "./utils/dashboardPrefetch";
+import { dashboardCacheKey } from "./utils/dashboardCacheKeys";
 import { logger } from "./services/logger";
 import { cacheGet } from "./services/api-cache";
 
@@ -113,8 +114,8 @@ function AppRoutes() {
     // Restore persisted payloads before waiting on the network quorum. Keep
     // prefetching in the background; cacheGet preserves the original age so
     // useDashboard can still revalidate stale data.
-    const hasDashboardCache = ["movies", "shows", "deck"].every(
-      (section) => cacheGet(`dashboard:${server.uri}:${section}`) !== null,
+    const hasDashboardCache = (["movies", "shows", "deck"] as const).every(
+      (section) => cacheGet(dashboardCacheKey(server.uri, section)) !== null,
     );
     if (hasDashboardCache) {
       setAppReady(true);

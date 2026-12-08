@@ -3,6 +3,7 @@ import type {
   PlexMovie,
   PlexEpisode,
   PlexSeason,
+  PlexShow,
   GroupedRecentItem,
 } from "../types/library";
 
@@ -10,8 +11,10 @@ import type {
  * Groups recently added items so that TV episodes/seasons from the same show
  * are collapsed into a single card, while movies remain individual.
  *
- * Handles both `type === "episode"` (episode-level data from some API
- * endpoints) and `type === "season"` (the default from /library/recentlyAdded).
+ * Handles `type === "episode"` (episode-level data), `type === "season"`
+ * (the default from /library/recentlyAdded) and `type === "show"` (a whole
+ * show, which /hubs/home/recentlyAdded returns after a bulk add). A show that
+ * appears more than once still yields one card.
  *
  * The group's position in the list is determined by the first item
  * encountered (preserves recency ordering from the API).
@@ -84,6 +87,35 @@ export function groupRecentlyAdded(
           episodeCount: season.leafCount || 0,
           seasonIndices: season.index !== undefined ? [season.index] : [],
           itemRatingKeys: [item.ratingKey],
+        };
+        showGroupMap.set(showKey, group);
+        result.push(group);
+      }
+    } else if (item.type === "show") {
+      // /hubs/home/recentlyAdded returns a whole show as one `show` item
+      // when several of its seasons were added together (BAD-705).
+      // leafCount is the show's total, so it replaces rather than adds to
+      // any count already gathered, and the season filter is dropped so
+      // EpisodeExpander lists every season.
+      const show = item as PlexShow;
+      const showKey = show.ratingKey;
+      const existing = showGroupMap.get(showKey);
+
+      if (existing) {
+        existing.episodeCount = Math.max(existing.episodeCount, show.leafCount || 0);
+        existing.seasonIndices = [];
+        existing.itemRatingKeys.push(show.ratingKey);
+      } else {
+        const group: GroupedRecentItem = {
+          kind: "show-group",
+          representativeItem: show,
+          groupKey: showKey,
+          title: show.title,
+          thumb: show.thumb,
+          episodes: [],
+          episodeCount: show.leafCount || 0,
+          seasonIndices: [],
+          itemRatingKeys: [show.ratingKey],
         };
         showGroupMap.set(showKey, group);
         result.push(group);

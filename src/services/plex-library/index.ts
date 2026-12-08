@@ -4,7 +4,8 @@
  * All consumers import from "services/plex-library" which resolves here.
  * Internal modules are organized by domain:
  *   - base.ts        — fetchJson helper, getLibrarySections
- *   - items.ts       — getRecentlyAdded, getRecentlyAddedBySection, getOnDeck
+ *   - items.ts       — getRecentlyAdded, getRecentlyAddedBySection,
+ *                      getRecentlyAddedShows, getOnDeck
  *   - filter.ts      — getLibraryItems, getFilterOptions
  *   - detail.ts      — getItemMetadata, getItemChildren
  *   - episodes.ts    — getNextEpisode, getPreviousEpisode
@@ -22,6 +23,8 @@ export {
   getLibraryItems,
   getRecentlyAdded,
   getRecentlyAddedBySection,
+  getRecentlyAddedShows,
+  getRecentlyAddedShowsHub,
   getOnDeck,
 } from "./items";
 export { getFilterOptions, getSectionFirstCharacter } from "./filter";

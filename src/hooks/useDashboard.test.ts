@@ -28,9 +28,11 @@ vi.mock("./useServerActivity", () => ({
 }));
 
 const mockGetRecentlyAddedBySection = vi.fn(() => Promise.resolve([]));
+const mockGetRecentlyAddedShows = vi.fn(() => Promise.resolve([]));
 const mockGetOnDeck = vi.fn(() => Promise.resolve([]));
 vi.mock("../services/plex-library", () => ({
   getRecentlyAddedBySection: (...args: unknown[]) => mockGetRecentlyAddedBySection(...args),
+  getRecentlyAddedShows: (...args: unknown[]) => mockGetRecentlyAddedShows(...args),
   getOnDeck: (...args: unknown[]) => mockGetOnDeck(...args),
 }));
 
@@ -55,6 +57,9 @@ vi.mock("../services/api-cache", () => ({
 }));
 
 const now = Date.now();
+// BAD-705: the TV row moved to a v2 key; the old key is only ever dropped.
+const SHOWS_KEY = "dashboard:v2:https://plex.test:shows";
+const LEGACY_SHOWS_KEY = "dashboard:https://plex.test:shows";
 
 function makeMovie(key: string, title: string) {
   return { ratingKey: key, title, type: "movie", addedAt: now };
@@ -71,6 +76,7 @@ describe("useDashboard", () => {
     mockCacheGet.mockReturnValue(null);
     mockCacheGetAge.mockReturnValue(null);
     mockGetRecentlyAddedBySection.mockResolvedValue([]);
+    mockGetRecentlyAddedShows.mockResolvedValue([]);
     mockGetOnDeck.mockResolvedValue([]);
     mockGroupRecentlyAdded.mockImplementation((items: unknown[]) => items);
     __clearOffsetFloorsForTests();
@@ -78,6 +84,7 @@ describe("useDashboard", () => {
 
   it("starts with all sections loading on mount", () => {
     mockGetRecentlyAddedBySection.mockReturnValue(new Promise(() => {}));
+    mockGetRecentlyAddedShows.mockReturnValue(new Promise(() => {}));
     mockGetOnDeck.mockReturnValue(new Promise(() => {}));
 
     const { result } = renderHook(() => useDashboard());
@@ -101,16 +108,19 @@ describe("useDashboard", () => {
       [{ key: "1", title: "Movies", type: "movie", updatedAt: 0 }],
       30,
     );
-    expect(mockGetRecentlyAddedBySection).toHaveBeenCalledWith(
+    expect(mockGetRecentlyAddedBySection).toHaveBeenCalledTimes(1);
+    expect(mockGetRecentlyAddedShows).toHaveBeenCalledWith(
       "https://plex.test", "token",
       [{ key: "2", title: "TV Shows", type: "show", updatedAt: 0 }],
-      30, expect.any(Function),
+      expect.any(Function),
     );
     expect(mockGetOnDeck).toHaveBeenCalledWith("https://plex.test", "token");
-    for (const section of ["movies", "shows", "deck"]) {
-      expect(mockCacheSet).toHaveBeenCalledWith(
-        `dashboard:https://plex.test:${section}`, [], 60 * 60 * 1000, true,
-      );
+    for (const key of [
+      "dashboard:https://plex.test:movies",
+      SHOWS_KEY,
+      "dashboard:https://plex.test:deck",
+    ]) {
+      expect(mockCacheSet).toHaveBeenCalledWith(key, [], 60 * 60 * 1000, true);
     }
   });
 
@@ -135,14 +145,7 @@ describe("useDashboard", () => {
   });
 
   it("groups TV items via groupRecentlyAdded", async () => {
-    mockGetRecentlyAddedBySection.mockImplementation(
-      (_uri: unknown, _token: unknown, sections: { type: string }[]) => {
-        if (sections[0]?.type === "show") {
-          return Promise.resolve([makeTvItem("2", "Episode B")]);
-        }
-        return Promise.resolve([]);
-      },
-    );
+    mockGetRecentlyAddedShows.mockResolvedValue([makeTvItem("2", "Episode B")]);
     mockGroupRecentlyAdded.mockReturnValue([{ grouped: true }]);
 
     const { result } = renderHook(() => useDashboard());
@@ -153,6 +156,35 @@ describe("useDashboard", () => {
 
     expect(mockGroupRecentlyAdded).toHaveBeenCalled();
     expect(result.current.recentShows).toEqual([{ grouped: true }]);
+  });
+
+  // BAD-705: the hub already orders the list. A re-sort by addedAt would
+  // move a bulk-added show (whose `show` item carries the show's own
+  // addedAt) away from where Plex put it.
+  it("keeps the TV hub order when grouping", async () => {
+    const hubOrder = [
+      { ratingKey: "s1", type: "show", title: "Bulk Show", addedAt: 100 },
+      { ratingKey: "e1", type: "episode", title: "Ep", addedAt: 200 },
+    ];
+    mockGetRecentlyAddedShows.mockResolvedValue(hubOrder);
+
+    const { result } = renderHook(() => useDashboard());
+    await waitFor(() => { expect(result.current.loading.shows).toBe(false); });
+
+    expect(mockGroupRecentlyAdded).toHaveBeenLastCalledWith(hubOrder);
+  });
+
+  it("drops the pre-BAD-705 TV row and never reads it", async () => {
+    mockCacheGet.mockImplementation((key: string) =>
+      key === LEGACY_SHOWS_KEY ? [{ grouped: "old five" }] : null,
+    );
+
+    const { result } = renderHook(() => useDashboard());
+
+    expect(result.current.recentShows).toEqual([]);
+    await waitFor(() => { expect(result.current.loading.shows).toBe(false); });
+    expect(mockCacheInvalidate).toHaveBeenCalledWith(LEGACY_SHOWS_KEY);
+    expect(mockCacheGet).not.toHaveBeenCalledWith(LEGACY_SHOWS_KEY);
   });
 
   it("shows cached movies immediately without loading flag", () => {
@@ -218,7 +250,7 @@ describe("useDashboard", () => {
     act(() => { result.current.refresh(); });
 
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:movies");
-    expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:shows");
+    expect(mockCacheInvalidate).toHaveBeenCalledWith(SHOWS_KEY);
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:deck");
   });
 
@@ -226,12 +258,13 @@ describe("useDashboard", () => {
     const { result } = renderHook(() => useDashboard());
 
     await waitFor(() => { expect(result.current.loading.deck).toBe(false); });
+    mockCacheInvalidate.mockClear();
 
     act(() => { result.current.refresh("deck"); });
 
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:deck");
     expect(mockCacheInvalidate).not.toHaveBeenCalledWith("dashboard:https://plex.test:movies");
-    expect(mockCacheInvalidate).not.toHaveBeenCalledWith("dashboard:https://plex.test:shows");
+    expect(mockCacheInvalidate).not.toHaveBeenCalledWith(SHOWS_KEY);
   });
 
   it("returns empty arrays with no server", () => {
@@ -263,7 +296,7 @@ describe("useDashboard", () => {
     await waitFor(() => {
       expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:movies");
     });
-    expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:shows");
+    expect(mockCacheInvalidate).toHaveBeenCalledWith(SHOWS_KEY);
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:deck");
   });
 

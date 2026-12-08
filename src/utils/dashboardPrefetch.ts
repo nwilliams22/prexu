@@ -21,9 +21,11 @@ import type { ServerData } from "../types/plex";
 import {
   getLibrarySections,
   getRecentlyAddedBySection,
+  getRecentlyAddedShows,
   getOnDeck,
 } from "../services/plex-library";
 import { groupRecentlyAdded } from "./groupRecentlyAdded";
+import { dashboardCacheKey, dropLegacyShowsCache } from "./dashboardCacheKeys";
 import { cacheSet } from "../services/api-cache";
 import { logger } from "../services/logger";
 
@@ -74,17 +76,20 @@ export function prefetchDashboardData(server: ServerData): DashboardPrefetchHand
       getRecentlyAddedBySection(uri, accessToken, movieSections, 30)
         .then((items) => {
           const sorted = items.sort((a, b) => b.addedAt - a.addedAt);
-          cacheSet(`dashboard:${uri}:movies`, sorted, 60 * 60 * 1000, true);
+          cacheSet(dashboardCacheKey(uri, "movies"), sorted, 60 * 60 * 1000, true);
         })
         .catch((err) => {
           logger.warn("splash", "movies prefetch failed", String(err));
         })
         .finally(() => resolveMovies());
 
-      getRecentlyAddedBySection(uri, accessToken, tvSections, 30)
+      // Same fetch and grouping as useDashboard's fetchShows (BAD-705), so
+      // the row does not change once the splash screen is gone.
+      dropLegacyShowsCache(uri);
+      getRecentlyAddedShows(uri, accessToken, tvSections)
         .then((items) => {
-          const grouped = groupRecentlyAdded(items.sort((a, b) => b.addedAt - a.addedAt));
-          cacheSet(`dashboard:${uri}:shows`, grouped, 60 * 60 * 1000, true);
+          const grouped = groupRecentlyAdded(items);
+          cacheSet(dashboardCacheKey(uri, "shows"), grouped, 60 * 60 * 1000, true);
         })
         .catch((err) => {
           logger.warn("splash", "shows prefetch failed", String(err));
@@ -93,7 +98,7 @@ export function prefetchDashboardData(server: ServerData): DashboardPrefetchHand
 
       getOnDeck(uri, accessToken)
         .then((items) => {
-          cacheSet(`dashboard:${uri}:deck`, items, 60 * 60 * 1000, true);
+          cacheSet(dashboardCacheKey(uri, "deck"), items, 60 * 60 * 1000, true);
         })
         .catch((err) => {
           logger.warn("splash", "deck prefetch failed", String(err));

@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "./useAuth";
 import { useLibrary } from "./useLibrary";
 import { useCompletionCounter } from "./useServerActivity";
-import { getRecentlyAddedBySection, getOnDeck } from "../services/plex-library";
+import { getRecentlyAddedBySection, getRecentlyAddedShows, getOnDeck } from "../services/plex-library";
 import { cacheGet, cacheGetAge, cacheSet, cacheInvalidate } from "../services/api-cache";
 import { onWatchStateChangedDetail } from "../services/watch-state-events";
 import { applyOffsetFloors, DECK_INVALIDATION_DELAY_MS } from "../services/cache-invalidators";
 import { groupRecentlyAdded } from "../utils/groupRecentlyAdded";
+import { dashboardCacheKey, dropLegacyShowsCache } from "../utils/dashboardCacheKeys";
 import { logger } from "../services/logger";
 import type { PlexMediaItem, GroupedRecentItem, LibrarySection } from "../types/library";
 
@@ -31,9 +32,9 @@ const CACHE_TTL = 60 * 60 * 1000;
 // existing visibilitychange handler already treats as "still fresh".
 const STALE_THRESHOLD = 2 * 60 * 1000;
 
-function moviesKey(uri: string) { return `dashboard:${uri}:movies`; }
-function showsKey(uri: string) { return `dashboard:${uri}:shows`; }
-function deckKey(uri: string) { return `dashboard:${uri}:deck`; }
+function moviesKey(uri: string) { return dashboardCacheKey(uri, "movies"); }
+function showsKey(uri: string) { return dashboardCacheKey(uri, "shows"); }
+function deckKey(uri: string) { return dashboardCacheKey(uri, "deck"); }
 
 /**
  * Whether a cache entry aged `ageMs` is fresh enough to skip a mount-time
@@ -171,13 +172,15 @@ export function useDashboard(): UseDashboardResult {
     async (cancel: { cancelled: boolean }, tvSections: LibrarySection[], uri: string, token: string) => {
       const startedAt = performance.now();
       try {
-        const items = await getRecentlyAddedBySection(uri, token, tvSections, 30, (partial) => {
+        // BAD-705: the Home hub is grouped by Plex, so one bulk-added
+        // series no longer uses up the whole row. Keep the order it returns.
+        const items = await getRecentlyAddedShows(uri, token, tvSections, (partial) => {
           if (cancel.cancelled || partial.length === 0) return;
           setRecentShowsIfChanged(groupRecentlyAdded(partial));
           setLoading(prev => prev.shows ? { ...prev, shows: false } : prev);
         });
         if (cancel.cancelled) return;
-        const grouped = groupRecentlyAdded(items.sort((a, b) => b.addedAt - a.addedAt));
+        const grouped = groupRecentlyAdded(items);
         setRecentShowsIfChanged(grouped);
         setErrors((prev) => (prev.shows === null ? prev : { ...prev, shows: null }));
         cacheSet(showsKey(uri), grouped, CACHE_TTL, true);
@@ -261,6 +264,7 @@ export function useDashboard(): UseDashboardResult {
   useEffect(() => {
     if (!serverUri || !serverToken || sectionsKey === "") return;
     const cancel = { cancelled: false };
+    dropLegacyShowsCache(serverUri);
     const key = showsKey(serverUri);
     const cached = cacheGet<GroupedRecentItem[]>(key);
     const ageMs = cacheGetAge(key);
