@@ -74,17 +74,19 @@ describe("SearchBar", () => {
     expect(input).toHaveValue("");
   });
 
-  it("clears input on Escape key", async () => {
+  it("Escape leaves search, keeps the text and closes the dropdown (BAD-706)", async () => {
     const user = userEvent.setup();
     renderSearchBar();
 
     const input = screen.getByPlaceholderText("Search movies, shows, episodes...");
     await user.type(input, "test");
-    // First Escape closes the autocomplete dropdown, second clears input
-    await user.keyboard("{Escape}");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
     await user.keyboard("{Escape}");
 
-    expect(input).toHaveValue("");
+    expect(input).not.toHaveFocus();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveValue("test");
   });
 
   it("renders a magnifying glass SVG icon", () => {

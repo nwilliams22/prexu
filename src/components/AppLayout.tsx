@@ -11,6 +11,7 @@ import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useRouteAnnouncer } from "../hooks/useRouteAnnouncer";
 import { useNewContent } from "../hooks/useNewContent";
+import { useShellSearchOpen } from "../hooks/useShellSearch";
 import { createLeadingTrailingGate } from "../utils/resize-tick";
 import { createResizeLatencyTracker } from "../utils/resize-latency";
 
@@ -306,6 +307,7 @@ function AppLayout() {
         )}
 
         <div className="shell-stage">
+          <SearchDim onResultsPage={location.pathname.startsWith("/search")} />
           {/* Back / Forward float top-left over the art */}
           <div className="shell-float shell-float-left">
             {mobile && (
@@ -368,6 +370,23 @@ function AppLayout() {
       {/* Mobile: bottom navigation */}
       {mobile && <BottomNav />}
     </div>
+  );
+}
+
+/**
+ * Dims the page while search is open (BAD-706), so the eye goes from the rail
+ * to the field. Its own component so opening search does not re-render the
+ * layout. Clicking it blurs the field, which closes search.
+ */
+function SearchDim({ onResultsPage }: { onResultsPage: boolean }) {
+  const open = useShellSearchOpen();
+  return (
+    <div
+      className="shell-search-dim"
+      data-testid="shell-search-dim"
+      data-visible={open && !onResultsPage ? "true" : "false"}
+      aria-hidden="true"
+    />
   );
 }
 

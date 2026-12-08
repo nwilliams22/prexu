@@ -9,6 +9,13 @@ import {
   removeRecentSearch,
 } from "../services/storage";
 import SearchDropdown, { DROPDOWN_ID, getDropdownItemCount } from "./SearchDropdown";
+import {
+  clearSearchOrigin,
+  rememberSearchOrigin,
+  setShellSearchOpen,
+  takeSearchOrigin,
+  useShellSearchOpen,
+} from "../hooks/useShellSearch";
 
 const DEBOUNCE_MS = 300;
 
@@ -37,7 +44,32 @@ function SearchBar() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+      setShellSearchOpen(false);
+      clearSearchOrigin();
     };
+  }, []);
+
+  // Ctrl/Cmd+K focuses search from anywhere in the shell (BAD-706). Skipped
+  // while a modal dialog is up or the shell is hidden behind the player.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "k") return;
+      const input = inputRef.current;
+      if (!input) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (typeof input.checkVisibility === "function" &&
+          !input.checkVisibility({ visibilityProperty: true } as CheckVisibilityOptions)) {
+        return;
+      }
+      e.preventDefault();
+      if (document.activeElement !== input) {
+        rememberSearchOrigin(document.activeElement);
+        input.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const loadRecents = useCallback(async () => {
@@ -76,8 +108,10 @@ function SearchBar() {
     [navigate, closeDropdown]
   );
 
-  const handleFocus = () => {
+  const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
     if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+    rememberSearchOrigin(e.relatedTarget, true);
+    setShellSearchOpen(true);
     setIsDropdownOpen(true);
     loadRecents();
   };
@@ -85,7 +119,21 @@ function SearchBar() {
   const handleBlur = () => {
     blurTimeoutRef.current = setTimeout(() => {
       closeDropdown();
+      setShellSearchOpen(false);
+      clearSearchOrigin();
     }, 150);
+  };
+
+  // Escape leaves search: close the dropdown and give focus back to where
+  // it came from (the rail entry, or whatever was focused before). The typed
+  // text stays so re-opening search picks up where the user left off.
+  const dismiss = () => {
+    if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+    closeDropdown();
+    const origin = takeSearchOrigin();
+    setShellSearchOpen(false);
+    if (origin) origin.focus();
+    else inputRef.current?.blur();
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -115,12 +163,8 @@ function SearchBar() {
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
-      if (isDropdownOpen) {
-        closeDropdown();
-        e.preventDefault();
-      } else {
-        handleClear();
-      }
+      e.preventDefault();
+      dismiss();
       return;
     }
 
@@ -200,11 +244,14 @@ function SearchBar() {
   const activeOptionId =
     activeIndex >= 0 ? `search-option-${activeIndex}` : undefined;
 
+  const searchOpen = useShellSearchOpen();
+
   return (
     <div
       role="search"
       className="shell-search shell-pill"
       data-shell-search
+      data-active={searchOpen ? "true" : "false"}
       style={{
         ...styles.container,
         ...(mobile ? { width: "auto", flex: 1 } : {}),
@@ -242,6 +289,7 @@ function SearchBar() {
         aria-autocomplete="list"
         aria-controls={isDropdownOpen ? DROPDOWN_ID : undefined}
         aria-activedescendant={activeOptionId}
+        className="shell-search-input"
         style={styles.input}
         spellCheck={false}
       />
@@ -249,7 +297,9 @@ function SearchBar() {
       {/* Clear button */}
       {value && (
         <button
+          type="button"
           onClick={handleClear}
+          className="shell-search-clear"
           style={styles.clearButton}
           aria-label="Clear search"
         >
@@ -291,22 +341,21 @@ const styles: Record<string, React.CSSProperties> = {
   container: {
     display: "flex",
     alignItems: "center",
-    width: "min(320px, 40vw)",
     minWidth: 0,
     padding: "0 0.5rem 0 1rem",
     height: "44px",
     position: "relative",
   },
   icon: {
-    color: "var(--text-secondary)",
     flexShrink: 0,
   },
   input: {
     flex: 1,
     background: "transparent",
     border: "none",
+    // The focus indicator is the whole pill (.shell-search[data-active]
+    // in Rail.css): accent border, ring, solid surface (BAD-706).
     outline: "none",
-    color: "var(--text-primary)",
     fontSize: "var(--fs-body)",
     padding: "0 0.5rem",
     minWidth: 0,
@@ -317,7 +366,6 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     background: "transparent",
-    color: "var(--text-secondary)",
     padding: "2px",
     borderRadius: "4px",
     flexShrink: 0,

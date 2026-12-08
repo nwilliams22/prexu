@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   top-right, over the artwork. Watch Together shows a count only when invites
   are waiting and opens the invite list and the paste-a-link box. The account
   menu now names the server and its connection state.
+- The floating Back/Forward, Search and Watch Together buttons stay readable
+  over any artwork, including a bright window or a white sky in the Home
+  banner: they now have a near-solid dark surface and a visible edge instead
+  of a see-through one, in both Full and Reduced effects.
+- Search now looks active whenever it has focus. The field widens and gets an
+  accent edge and glow, the page behind it dims, and the rail's Search icon
+  lights up. Clicking the rail icon, pressing Ctrl+K (Cmd+K on a Mac),
+  clicking the field or tabbing to it all do this, and you can type at once.
+  Escape leaves search and puts focus back where it was; whatever you typed
+  is still there next time.
 - The sign-in and server screens, and every empty and error message, use the
   new look: an icon tile, a clear title, and gradient or outlined buttons.
 - Home's "Recently Added in TV Shows" no longer shrinks to a handful of

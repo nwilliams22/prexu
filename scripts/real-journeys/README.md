@@ -666,6 +666,24 @@ version (`TAURI_CONFIG='{"version":"0.8.2",...}'`) to also require the rail
 update badge from the real release feed. The QA episode's watch state must be
 unchanged at the end.
 
+For floating-pill readability and search activation (BAD-706), add
+`PREXU_JOURNEY_SHELL_SEARCH=1` to `PREXU_JOURNEY_SHELL=1` (driver
+`shell-search-driver.js`; sizes 800x600, 1280x800 or 1920x1080). After the
+real PIN sign-in and Dark theme, the driver replaces the Home hero's image
+with a generated near-white image (a bright window) and then a near-black one,
+and captures the idle pills and the field after a real click on the rail's
+Search entry, in Full and Reduced. Every activation must focus the field and
+set the active state on the field, the rail entry and the page dim; a real
+Escape must return focus to the rail entry. Then, with real keys: Shift+Tab
+from Watch Together into the field and Escape back, Ctrl+K from a hero control
+and Escape back, typing `qa` straight after a rail click, a second rail click
+that keeps focus and text, and Escape after typing. Measure the screenshots
+with
+`node scripts/real-journeys/measure-shell-contrast.mjs REPORT.json SHOTS_DIR`:
+text and placeholder need 4.5:1, enabled icons and pill edges 3:1 (disabled
+Back/Forward are listed separately). Add `PREXU_JOURNEY_SHELL_SEARCH_BASELINE=1`
+to record an older build without failing its checks.
+
 `PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
 binary must load the same port, so build it with
 `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}' cargo build`.

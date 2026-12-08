@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { useLibrary } from "../hooks/useLibrary";
+import { rememberSearchOrigin, useShellSearchOpen } from "../hooks/useShellSearch";
 import { useDownloads } from "../hooks/useDownloads";
 import { useContentRequests } from "../hooks/useContentRequests";
 import {
@@ -212,11 +213,20 @@ function Sidebar({
     onNavigate?.();
   };
 
-  const focusSearch = () => {
+  const searchOpen = useShellSearchOpen();
+
+  // Clicking Search hands focus to the floating field; Escape there returns
+  // it to this entry. Clicking again while search is open keeps the field
+  // focused and its text (the mousedown never takes focus away).
+  const focusSearch = (e: React.MouseEvent<HTMLButtonElement>) => {
     onNavigate?.();
     const input = document.querySelector<HTMLInputElement>(SHELL_SEARCH_INPUT);
-    if (input) input.focus();
-    else navigate("/search");
+    if (!input) {
+      navigate("/search");
+      return;
+    }
+    rememberSearchOrigin(e.currentTarget);
+    input.focus();
   };
 
   const openSectionMenu = (e: React.MouseEvent, sectionKey: string) => {
@@ -298,6 +308,7 @@ function Sidebar({
       aria-label="Main navigation"
       className="rail"
       data-expanded={expanded ? "true" : "false"}
+      data-search-open={searchOpen ? "true" : undefined}
     >
       <button
         type="button"
@@ -316,8 +327,13 @@ function Sidebar({
           type="button"
           className="rail-item"
           onClick={focusSearch}
+          onMouseDown={(e) => {
+            if (searchOpen) e.preventDefault();
+          }}
           aria-label="Search"
           aria-current={isActive("/search") ? "page" : undefined}
+          data-search-entry
+          data-active={searchOpen ? "true" : undefined}
           data-tip="Search"
         >
           <span className="rail-icon">
