@@ -144,6 +144,30 @@ establish audible silence on a physical output device. The lobby acceptance
 must mount `usePlayer(key, offset, { initiallyPaused: true })`, report readiness
 from `isPrepared`, and explicitly start only on relay `phase=playback`.
 
+## Library scroll
+
+Build the debug app from the commit being checked, then run:
+
+```sh
+PREXU_JOURNEY_SCROLL_RESTORE=1 PREXU_JOURNEY_SCROLL_SECTION='QA Grid' \
+  PREXU_JOURNEY_SCREENSHOTS=/tmp/prexu-scroll-shots \
+  PREXU_JOURNEY_REPORT=/tmp/prexu-scroll.json \
+  node scripts/real-journeys/native.mjs
+```
+
+This mode signs in through the real app, opens the library section whose
+sidebar title matches `PREXU_JOURNEY_SCROLL_SECTION` (default `movie`) at
+1280×800, and reports three rows. `native-library-deep-fill` jumps `<main>` to
+30, 60, 90 and 45 % of the section and requires the rendered grid rows to
+cover the viewport (gap ≤ 2 px) 1.5 s after each jump. The time for the
+rows to cover the viewport is recorded, but it is not a pass condition.
+`native-library-back-anchor` opens a card at 60 % and requires Back to restore
+the same top item to within 2 px. `native-library-fresh-top` requires sidebar
+re-entry to start at the top. `scrollMetrics` in the JSON holds the
+measurements. Use **Prexu QA Grid** (about 500 items, virtualised and paged)
+for deep-scroll checks; Movies is too small to virtualise. Nothing is written to
+the server.
+
 ## Watch Together lobby
 
 `node scripts/real-journeys/lobby.mjs` runs two isolated native app clients with
