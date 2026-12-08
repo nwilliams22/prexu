@@ -69,7 +69,7 @@ function proc(pid) {
   return {
     pid, name, cpu: (+f[11] + +f[12]) / CLK, rssKb: num('VmRSS'),
     ctx: num('voluntary_ctxt_switches') + num('nonvoluntary_ctxt_switches'),
-    rbytes: ion('read_bytes'), wbytes: ion('write_bytes'), fds, threads: num('Threads'),
+    rbytes: ion('read_bytes'), wbytes: ion('write_bytes'), rchar: ion('rchar'), wchar: ion('wchar'), fds, threads: num('Threads'),
   };
 }
 
@@ -88,6 +88,7 @@ const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const before = machine(); const fpBefore = footprint();
 const samples = []; const machineMid = [];
 let prev = null; let prevT = Date.now();
+const ioFirst = {}; const ioLast = {};
 const end = Date.now() + duration * 1000;
 while (Date.now() < end) {
   const pids = children(); const procs = pids.map(proc).filter(Boolean); const now = Date.now();
@@ -98,11 +99,13 @@ while (Date.now() < end) {
     for (const [k, p] of Object.entries(cur.byName)) { const q = prev.byName[k]; if (q) { cpu += p.cpu - q.cpu; ctx += p.ctx - q.ctx; } }
     samples.push({ t: now, rssMb: cur.rss / 1024, procs: cur.n, fds: cur.fds, threads: cur.thr, cpuPct: (cpu / dt) * 100, wakeups: ctx / dt });
   }
+  for (const [k, p] of Object.entries(cur.byName)) { ioFirst[k] ??= p; ioLast[k] = p; }
   machineMid.push(machine());
   prev = cur; prevT = now; await sleep(interval);
 }
 const after = machine(); const fpAfter = footprint();
-const sumIo = (k) => Object.values(prev?.byName ?? {}).reduce((a, p) => a + p[k], 0);
+// Delta over the run, including processes that exited (last seen minus first seen).
+const sumIo = (k) => Object.keys(ioLast).reduce((a, n) => a + (ioLast[n][k] - ioFirst[n][k]), 0);
 const rss = samples.map((s) => s.rssMb);
 // RSS slope in MB/hour by least squares over the run (leak indicator).
 let slope = null;
@@ -118,7 +121,7 @@ const result = {
   cpuPct: { avg: avg(samples.map((s) => s.cpuPct)), peak: Math.max(...samples.map((s) => s.cpuPct), 0), p95: pct(samples.map((s) => s.cpuPct), 0.95) },
   wakeupsPerS: { avg: avg(samples.map((s) => s.wakeups)), peak: Math.max(...samples.map((s) => s.wakeups), 0) },
   fds: { first: samples[0]?.fds ?? null, last: samples.at(-1)?.fds ?? null, peak: Math.max(...samples.map((s) => s.fds), 0) },
-  ioBytesAtEnd: { read: sumIo('rbytes'), write: sumIo('wbytes') },
+  ioDelta: { readBytes: sumIo('rbytes'), writeBytes: sumIo('wbytes'), rchar: sumIo('rchar'), wchar: sumIo('wchar') },
   footprintBytes: { before: fpBefore, after: fpAfter },
   machine: { before, after, busySamples, totalMachineSamples: machineMid.length + 2,
     thresholds: { psiSomeAvg10Max: PSI_MAX, loadPerCoreMax: LOAD_PER_CORE } },
