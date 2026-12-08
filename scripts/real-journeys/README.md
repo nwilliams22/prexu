@@ -565,7 +565,7 @@ then presses real Tab keys from the top of the page, recording each focused
 control's name and focus ring, presses Return on Playlists, opens the first
 library (`shell-library`: the active rail entry must be in view, all 27 A–Z
 letters on screen and the bar clear of the floating pills; an overflowing
-rail list must carry its edge-fade cue), and finally signs
+rail list must show its "more below" chevron), and finally signs
 out through the account menu and captures the sign-in screen in Full and
 Reduced. Set `GTK_THEME=Adwaita:dark` to give WebKit a dark system preference:
 signed-out screens follow the system theme, not the signed-in user's choice.

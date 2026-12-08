@@ -59,32 +59,31 @@
   background: var(--bg-3);
   border-radius: 2px;
 }
-/* Fade the edge that has more entries past it. Sidebar sets the attributes
-   from the scroll position; no mask at all when nothing overflows. */
-.rail-scroll[data-more-above="true"],
-.rail-scroll[data-more-below="true"] {
-  --rail-fade-top: 0px;
-  --rail-fade-bottom: 0px;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--rail-fade-top),
-    #000 calc(100% - var(--rail-fade-bottom)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--rail-fade-top),
-    #000 calc(100% - var(--rail-fade-bottom)),
-    transparent 100%
-  );
-}
+/* Fade the top edge once entries have scrolled past it. The bottom edge is
+   not faded: the next entry peeking out is itself part of the cue, and the
+   .rail-scroll-more chevron below carries the rest (BAD-700). */
 .rail-scroll[data-more-above="true"] {
-  --rail-fade-top: 28px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
 }
-.rail-scroll[data-more-below="true"] {
-  --rail-fade-bottom: 28px;
+
+.rail-scroll-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 20px;
+  margin: 0 var(--space-3);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.rail-scroll-more:hover {
+  background: var(--bg-2);
+  color: var(--text-1);
 }
 
 .rail-footer {

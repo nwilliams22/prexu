@@ -318,6 +318,15 @@ describe("Sidebar — short-window scroll cue (BAD-700)", () => {
     expect(list).toHaveAttribute("data-more-above", "true");
   });
 
+  it("shows the more-below chevron only while entries are below the fold", () => {
+    const { container } = renderAt("/");
+    expect(screen.getByRole("button", { name: "Scroll the rail down" })).toBeInTheDocument();
+    const list = container.querySelector(".rail-scroll") as HTMLElement;
+    list.scrollTop = 200;
+    fireEvent.scroll(list);
+    expect(screen.queryByRole("button", { name: "Scroll the rail down" })).not.toBeInTheDocument();
+  });
+
   it("scrolls the active library entry into view", () => {
     const { container } = renderAt("/library/2");
     const list = container.querySelector(".rail-scroll") as HTMLElement;

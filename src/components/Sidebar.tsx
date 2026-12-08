@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, memo, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   Download,
@@ -161,6 +162,7 @@ function Sidebar({
   const railRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<SectionMenuState | null>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
 
   const isActive = (path: string) =>
     location.pathname === path ||
@@ -176,6 +178,7 @@ function Sidebar({
       const below = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
       el.dataset.moreAbove = above ? "true" : "false";
       el.dataset.moreBelow = below ? "true" : "false";
+      setMoreBelow(below);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
@@ -379,6 +382,25 @@ function Sidebar({
           );
         })}
       </div>
+      {moreBelow && (
+        // A visible "more below" cue: WebKitGTK hides overlay scrollbars at
+        // rest, so a short window otherwise gives no hint (BAD-700). Keyboard
+        // users reach the entries with Tab, so it stays out of the tab order.
+        <button
+          type="button"
+          className="rail-scroll-more"
+          tabIndex={-1}
+          aria-label="Scroll the rail down"
+          onClick={() =>
+            scrollRef.current?.scrollBy({
+              top: scrollRef.current.clientHeight * 0.75,
+              behavior: "smooth",
+            })
+          }
+        >
+          <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
 
       <div className="rail-footer">
         <UpdateNotification collapsed={collapsed} />
