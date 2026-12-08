@@ -311,7 +311,7 @@ process tree. 2 runs that ended busy were discarded and re-run (kept under `x-*-
 | 4K HEVC Main10, paused (30 s window) | not logged (1) | 0.8 / 3 | 1199 MB | 0.0 | 23.2 | n/a | n/a |
 | 4K HEVC Main10, pop-out | nvdec x3 | 5.8 / 12 | 1286 MB | 2.5 | 27.6 | 32.8 / 49.0 ms | 0 / 0 / 0 |
 | 4K HEVC Main10, **fullscreen** | **nvdec x3** | 15.2 / 21 | 1310 MB | 2.4 | 32.3 | 32.8 / 49.0 ms | 0 / 0 / 0 |
-| 4K HEVC Main10, forced transcode | **not measured** (2) | - | - | - | - | - | - |
+| 4K HEVC Main10, forced transcode (build `29e8d38`) (2) | nvdec x3 | 9.8 / 12 | 1020 MB | 0.7 | 3.9 | 32.7 / 49.4 ms | 0 / 0 / 0 |
 
 Means of the 3 per-run values; CPU = prexu + WebKitWebProcess + WebKitNetworkProcess, % of
 one core, 1 s `/proc` samples. Drops are the per-file totals from the last `[player:stats]`
@@ -319,9 +319,14 @@ line of each run.
 
 1. The stats line is only emitted while frames are rendering, so the paused runs have no
    `hwdec-current` reading. Hardware decode before the pause is not shown by these runs.
-2. The QA server returned HTTP 400 on `start.m3u8` in 7 of 8 transcode starts, and the one
-   that played was contaminated by GPU load. Cause (server or client) is not established.
-   Tracked in BAD-690; forced transcode stays there.
+2. On `01806c9` the QA server returned HTTP 400 on `start.m3u8` in 7 of 8 transcode starts.
+   Cause was the client: it requested `start.m3u8` without first calling the transcode
+   `/decision` endpoint (BAD-690, fixed in `c33f73d`). This row is a separate 3-run
+   measurement of the CI AppImage from `main` `29e8d38` (Release run 48053846611), taken
+   2026-12-08 13:20-13:23 UTC with the same driver (`run.sh hevc-transcode`, BAD-693):
+   3 of 3 starts played. GPU sm read 3.5-4.2 %, consistent with an otherwise idle GPU. Each run still logs about 20 mpv `HTTP error 400` lines on HLS segment
+   requests in the first seconds; mpv reconnects and no frames were dropped (bead
+   `prexu-y2mq`).
 
 Readings:
 
