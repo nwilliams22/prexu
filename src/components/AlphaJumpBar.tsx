@@ -51,7 +51,7 @@ function AlphaJumpBar({ onJump, availableLetters }: AlphaJumpBarProps) {
               background: isActive
                 ? "var(--accent)"
                 : isHovered
-                  ? "rgba(255, 255, 255, 0.1)"
+                  ? "var(--bg-3)"
                   : "transparent",
             }}
             aria-label={`Jump to ${letter === "#" ? "numbers" : letter}`}
@@ -83,8 +83,9 @@ const styles: Record<string, React.CSSProperties> = {
     zIndex: 50,
     padding: "8px 4px",
     borderRadius: "12px",
-    background: "rgba(0, 0, 0, 0.4)",
-    backdropFilter: "blur(6px)",
+    background: "var(--overlay-bg)",
+    backdropFilter: "var(--overlay-blur)",
+    border: "1px solid var(--border)",
   },
   letter: {
     width: "44px",
