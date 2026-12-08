@@ -87,7 +87,10 @@ function ActorDetailView({
     server?.accessToken,
     actorName,
     extraTitles,
-    !tmdb.isLoading && !plexPerson.isLoading,
+    // Plex's filmography is preferred, so once it has answered with credits
+    // the follow-up title searches need nothing from TMDb. Waiting on the
+    // relay here held them back by up to its 5 s probe timeout (BAD-712).
+    !plexPerson.isLoading && (plexKnownFor.length > 0 || !tmdb.isLoading),
   );
   const collaborators = useFrequentCollaborators(
     actorName,
@@ -106,8 +109,10 @@ function ActorDetailView({
   const person = plexPerson.person;
   const tmdbDetail = tmdb.personDetail;
 
-  // Photo: Plex person photo, then the role-tag thumb we were linked with,
-  // then TMDb.
+  // Photo: the role-tag thumb we were linked with (it is known at once, and
+  // is the same Plex person image the cast card showed), then the Plex
+  // person photo, then TMDb. Preferring the lookup result instead swapped
+  // the photo in place once plex.tv answered (BAD-712).
   // External Plex/TMDb image URLs go through the server's photo transcoder,
   // as role-tag thumbs already do, so they load like every other image.
   const viaServer = (url: string | null, w: number, h: number) =>
@@ -120,7 +125,7 @@ function ActorDetailView({
   const tmdbPhotoUrl = tmdbDetail?.profile_path
     ? getTmdbImageUrl(tmdbDetail.profile_path, "w500")
     : null;
-  const photoUrl = plexPersonPhoto ?? plexPhotoUrl ?? tmdbPhotoUrl;
+  const photoUrl = plexPhotoUrl ?? plexPersonPhoto ?? tmdbPhotoUrl;
 
   const posterUrl = (path?: string) =>
     path && server

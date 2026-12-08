@@ -230,3 +230,89 @@ describe("ActorDetail without a relay (BAD-645)", () => {
     expect(screen.getByText("Movies on Server (1)")).toBeInTheDocument();
   });
 });
+
+describe("ActorDetail first-visit latency (BAD-712)", () => {
+  const PERSON_WITH_CREDITS = {
+    person: null,
+    credits: [
+      { id: "zzz", title: "Voice Role", type: "movie", year: 2018, role: "Voice", thumb: null, ratingCount: 5 },
+    ],
+    isLoading: false,
+  };
+
+  beforeEach(() => {
+    mockCollaborators.mockReturnValue([]);
+    mockTmdb.mockReset();
+    mockPlex.mockReset();
+    mockPlexPerson.mockReset();
+  });
+
+  const extraTitlesReadyArg = () => mockPlex.mock.calls.at(-1)?.[4];
+
+  it("starts the follow-up title searches from Plex credits while TMDb is still loading", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, isLoading: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue(PERSON_WITH_CREDITS);
+
+    renderPage();
+
+    expect(mockPlex.mock.calls.at(-1)?.[3]).toEqual(["Voice Role"]);
+    expect(extraTitlesReadyArg()).toBe(true);
+  });
+
+  it("waits for TMDb only when Plex has no filmography to search with", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, isLoading: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue(EMPTY_PLEX_PERSON);
+
+    renderPage();
+
+    expect(extraTitlesReadyArg()).toBe(false);
+  });
+
+  it("does not start the title searches before the Plex person lookup answers", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, unavailable: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue({ ...EMPTY_PLEX_PERSON, isLoading: true });
+
+    renderPage();
+
+    expect(extraTitlesReadyArg()).toBe(false);
+  });
+
+  it("shows the cast-card photo at once and keeps it when the Plex person photo arrives", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, isLoading: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue({ ...EMPTY_PLEX_PERSON, isLoading: true });
+
+    const { rerender } = render(
+      <MemoryRouter
+        initialEntries={[{ pathname: "/actor/Some%20Actor", state: { thumb: "/library/metadata/9/thumb" } }]}
+      >
+        <Routes>
+          <Route path="/actor/:actorName" element={<ActorDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const photo = () => screen.getByRole("img", { name: "Some Actor" });
+    expect(photo()).toHaveAttribute("src", "transcode:/library/metadata/9/thumb");
+
+    mockPlexPerson.mockReturnValue({
+      ...EMPTY_PLEX_PERSON,
+      person: {
+        id: "p1", name: "Some Actor", summary: null, bornAt: null, diedAt: null,
+        birthPlace: null, knownFor: "Acting", thumb: "https://metadata-static.plex.tv/p.jpg",
+      },
+    });
+    rerender(
+      <MemoryRouter
+        initialEntries={[{ pathname: "/actor/Some%20Actor", state: { thumb: "/library/metadata/9/thumb" } }]}
+      >
+        <Routes>
+          <Route path="/actor/:actorName" element={<ActorDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(photo()).toHaveAttribute("src", "transcode:/library/metadata/9/thumb");
+  });
+});

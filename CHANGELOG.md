@@ -55,6 +55,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loads once they come near the view. They now show a plain placeholder until
   then. On a 4K hardware-GL Linux desktop, idle Home dropped from about 3% to
   about 1% of one core.
+- Movie and show pages open their Related row much sooner. Prexu asked the
+  server for every similar title (200 full items, about 2.4-3.8 MB and about
+  1 s on a real library) to show a row of 20. It now asks for 20, which the
+  same server answered in about 155 ms with about 300 KB, and the row appears
+  as soon as it arrives instead of waiting for the "More with" rows.
+- Actor pages fill in sooner on a first visit. The actor's photo is the one
+  the cast card already showed, so it no longer swaps when Plex's details
+  arrive; Plex's bio and filmography are fetched together instead of one
+  after the other; and the search for extra on-server titles starts from
+  Plex's filmography without waiting for TMDb, which an unreachable relay
+  could hold back for up to 5 s.
 
 ### Playback
 
