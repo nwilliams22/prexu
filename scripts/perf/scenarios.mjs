@@ -50,7 +50,7 @@ try {
     await sleep(5000);
     if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
     // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
-    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 410], 'grid-scroll': [258, 492] };
+    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614] };
     if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
     const child = spawn('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',

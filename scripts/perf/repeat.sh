@@ -8,6 +8,7 @@ for i in $(seq 1 "$n"); do
   node scripts/perf/scenarios.mjs "$sc" --out "$d/tmp$i" "$@"; echo "run $i exit $?"
   [ -f "$d/tmp$i/$sc.json" ] && mv -f "$d/tmp$i/$sc.json" "$d/run$i.json"
   [ -f "$d/tmp$i/$sc-home.png" ] && mv -f "$d/tmp$i/$sc-home.png" "$d/run$i.png"
+  [ -f "$d/tmp$i/$sc-grid.png" ] && mv -f "$d/tmp$i/$sc-grid.png" "$d/run$i-grid.png"
   rm -rf "$d/tmp$i"
 done
 node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null
