@@ -1,0 +1,1 @@
+scenario=hevc-popout rep=2 n=30 cpu_avg=5.8 cpu_peak=7.0 rss_avg=1247 rss_peak=1284 gpu_sm_avg=27.4 nvdec_avg=2.0 hwdec=nvdec stat_windows=8 render_p50=0.31 render_p95=0.48 interval_p50=32.81 interval_p95=48.99 drop=0 dec_drop=0 vo_delayed=0

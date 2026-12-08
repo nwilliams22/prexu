@@ -1,0 +1,1 @@
+scenario=hevc-fs rep=3 n=30 cpu_avg=15.2 cpu_peak=20.0 rss_avg=1314 rss_peak=1374 gpu_sm_avg=33.5 nvdec_avg=2.3 hwdec=nvdec stat_windows=8 render_p50=0.33 render_p95=0.59 interval_p50=32.72 interval_p95=48.96 drop=0 dec_drop=0 vo_delayed=0

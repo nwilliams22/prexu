@@ -1,0 +1,1 @@
+scenario=hevc-hidden rep=3 n=30 cpu_avg=11.3 cpu_peak=17.0 rss_avg=1270 rss_peak=1314 gpu_sm_avg=61.6 nvdec_avg=2.0 hwdec=nvdec stat_windows=7 render_p50=0.36 render_p95=0.65 interval_p50=32.71 interval_p95=49.1 drop=0 dec_drop=0 vo_delayed=0

@@ -1,0 +1,1 @@
+scenario=hevc-ovl rep=1 n=30 cpu_avg=9.0 cpu_peak=13.0 rss_avg=1344 rss_peak=1403 gpu_sm_avg=4.9 nvdec_avg=2.0 hwdec=nvdec stat_windows=7 render_p50=0.3 render_p95=0.36 interval_p50=32.83 interval_p95=49.14 drop=0 dec_drop=0 vo_delayed=0

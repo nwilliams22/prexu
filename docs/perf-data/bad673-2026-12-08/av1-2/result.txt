@@ -1,0 +1,1 @@
+scenario=av1 rep=2 n=30 cpu_avg=6.5 cpu_peak=12.0 rss_avg=923 rss_peak=974 gpu_sm_avg=26.1 nvdec_avg=0.5 hwdec=nvdec stat_windows=5 render_p50=0.28 render_p95=0.46 interval_p50=32.93 interval_p95=48.98 drop=0 dec_drop=0 vo_delayed=0

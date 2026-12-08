@@ -1,0 +1,62 @@
+01:56:03 start h264-1 pre=[free (GPU 2%)]
+01:57:21 end h264-1 post=[free (GPU 2%)] scenario=h264 rep=1 n=30 cpu_avg=9.5 cpu_peak=12.0 rss_avg=943 rss_peak=949 gpu_sm_avg=3.8 nvdec_avg=0.0 hwdec=nvdec stat_windows=7 render_p50=0.25 render_p95=0.3 interval_p50=32.8 interval_p95=49.03 drop=0 dec_drop=0 vo_delayed=0
+01:57:21 start av1-1 pre=[free (GPU 2%)]
+01:58:35 end av1-1 post=[free (GPU 1%)] scenario=av1 rep=1 n=30 cpu_avg=5.9 cpu_peak=12.0 rss_avg=943 rss_peak=994 gpu_sm_avg=3.4 nvdec_avg=0.8 hwdec=nvdec stat_windows=5 render_p50=0.26 render_p95=0.32 interval_p50=32.9 interval_p95=49.07 drop=0 dec_drop=0 vo_delayed=0
+01:58:35 start hevc-ovl-1 pre=[free (GPU 1%)]
+01:59:48 end hevc-ovl-1 post=[free (GPU 1%)] scenario=hevc-ovl rep=1 n=30 cpu_avg=9.0 cpu_peak=13.0 rss_avg=1344 rss_peak=1403 gpu_sm_avg=4.9 nvdec_avg=2.0 hwdec=nvdec stat_windows=7 render_p50=0.3 render_p95=0.36 interval_p50=32.83 interval_p95=49.14 drop=0 dec_drop=0 vo_delayed=0
+01:59:48 start hevc-hidden-1 pre=[free (GPU 1%)]
+02:01:02 end hevc-hidden-1 post=[free (GPU 2%)] scenario=hevc-hidden rep=1 n=30 cpu_avg=9.0 cpu_peak=12.0 rss_avg=1260 rss_peak=1299 gpu_sm_avg=4.5 nvdec_avg=2.0 hwdec=nvdec stat_windows=7 render_p50=0.3 render_p95=0.36 interval_p50=32.77 interval_p95=49.01 drop=0 dec_drop=0 vo_delayed=0
+02:01:02 start hevc-pause-1 pre=[free (GPU 2%)]
+02:02:17 end hevc-pause-1 post=[busy: GPU at 85%] scenario=hevc-pause rep=1 n=30 cpu_avg=19.9 cpu_peak=30.0 rss_avg=1288 rss_peak=1306 gpu_sm_avg=47.7 nvdec_avg=0.0 hwdec=nvdec stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:04:18 start hevc-popout-1 pre=[free (GPU 25%)]
+02:05:34 end hevc-popout-1 post=[free (GPU 23%)] scenario=hevc-popout rep=1 n=30 cpu_avg=5.7 cpu_peak=12.0 rss_avg=1335 rss_peak=1389 gpu_sm_avg=26.0 nvdec_avg=2.9 hwdec=nvdec stat_windows=8 render_p50=0.31 render_p95=0.45 interval_p50=32.81 interval_p95=48.98 drop=0 dec_drop=0 vo_delayed=0
+02:05:34 start hevc-fs-1 pre=[free (GPU 23%)]
+02:06:51 end hevc-fs-1 post=[free (GPU 25%)] scenario=hevc-fs rep=1 n=30 cpu_avg=15.2 cpu_peak=21.0 rss_avg=1319 rss_peak=1377 gpu_sm_avg=33.6 nvdec_avg=2.0 hwdec=nvdec stat_windows=8 render_p50=0.33 render_p95=0.49 interval_p50=32.84 interval_p95=48.95 drop=0 dec_drop=0 vo_delayed=0
+02:06:51 start h264-2 pre=[free (GPU 27%)]
+02:08:04 end h264-2 post=[free (GPU 24%)] scenario=h264 rep=2 n=30 cpu_avg=10.4 cpu_peak=13.0 rss_avg=932 rss_peak=934 gpu_sm_avg=31.7 nvdec_avg=0.0 hwdec=nvdec stat_windows=7 render_p50=0.27 render_p95=0.47 interval_p50=32.87 interval_p95=49.03 drop=0 dec_drop=0 vo_delayed=0
+02:08:04 start av1-2 pre=[free (GPU 24%)]
+02:09:18 end av1-2 post=[free (GPU 24%)] scenario=av1 rep=2 n=30 cpu_avg=6.5 cpu_peak=12.0 rss_avg=923 rss_peak=974 gpu_sm_avg=26.1 nvdec_avg=0.5 hwdec=nvdec stat_windows=5 render_p50=0.28 render_p95=0.46 interval_p50=32.93 interval_p95=48.98 drop=0 dec_drop=0 vo_delayed=0
+02:09:18 start hevc-ovl-2 pre=[free (GPU 24%)]
+02:10:31 end hevc-ovl-2 post=[free (GPU 22%)] scenario=hevc-ovl rep=2 n=30 cpu_avg=10.3 cpu_peak=16.0 rss_avg=1278 rss_peak=1326 gpu_sm_avg=28.5 nvdec_avg=3.0 hwdec=nvdec stat_windows=7 render_p50=0.32 render_p95=0.46 interval_p50=32.84 interval_p95=49.07 drop=0 dec_drop=0 vo_delayed=0
+02:10:31 start hevc-hidden-2 pre=[free (GPU 22%)]
+02:11:45 end hevc-hidden-2 post=[free (GPU 23%)] scenario=hevc-hidden rep=2 n=30 cpu_avg=10.2 cpu_peak=16.0 rss_avg=1265 rss_peak=1313 gpu_sm_avg=27.1 nvdec_avg=2.3 hwdec=nvdec stat_windows=7 render_p50=0.32 render_p95=0.43 interval_p50=32.7 interval_p95=49.05 drop=0 dec_drop=0 vo_delayed=0
+02:11:45 start hevc-pause-2 pre=[free (GPU 23%)]
+02:13:01 end hevc-pause-2 post=[free (GPU 24%)] scenario=hevc-pause rep=2 n=30 cpu_avg=0.9 cpu_peak=3.0 rss_avg=1199 rss_peak=1201 gpu_sm_avg=23.8 nvdec_avg=0.0 hwdec=nvdec stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:13:01 start hevc-popout-2 pre=[free (GPU 24%)]
+02:14:17 end hevc-popout-2 post=[free (GPU 25%)] scenario=hevc-popout rep=2 n=30 cpu_avg=5.8 cpu_peak=7.0 rss_avg=1247 rss_peak=1284 gpu_sm_avg=27.4 nvdec_avg=2.0 hwdec=nvdec stat_windows=8 render_p50=0.31 render_p95=0.48 interval_p50=32.81 interval_p95=48.99 drop=0 dec_drop=0 vo_delayed=0
+02:14:17 start hevc-fs-2 pre=[free (GPU 25%)]
+02:15:34 end hevc-fs-2 post=[free (GPU 22%)] scenario=hevc-fs rep=2 n=30 cpu_avg=15.1 cpu_peak=18.0 rss_avg=1296 rss_peak=1333 gpu_sm_avg=29.9 nvdec_avg=2.8 hwdec=nvdec stat_windows=8 render_p50=0.32 render_p95=0.44 interval_p50=32.76 interval_p95=48.98 drop=0 dec_drop=0 vo_delayed=0
+02:15:34 start h264-3 pre=[free (GPU 24%)]
+02:16:52 end h264-3 post=[free (GPU 24%)] scenario=h264 rep=3 n=30 cpu_avg=9.5 cpu_peak=12.0 rss_avg=932 rss_peak=935 gpu_sm_avg=27.2 nvdec_avg=0.0 hwdec=nvdec stat_windows=7 render_p50=0.27 render_p95=0.42 interval_p50=32.78 interval_p95=49.07 drop=0 dec_drop=0 vo_delayed=0
+02:16:53 start av1-3 pre=[free (GPU 24%)]
+02:18:06 end av1-3 post=[free (GPU 24%)] scenario=av1 rep=3 n=30 cpu_avg=6.7 cpu_peak=15.0 rss_avg=922 rss_peak=976 gpu_sm_avg=25.6 nvdec_avg=0.2 hwdec=nvdec stat_windows=5 render_p50=0.28 render_p95=0.43 interval_p50=32.9 interval_p95=49.03 drop=0 dec_drop=0 vo_delayed=0
+02:18:06 start hevc-ovl-3 pre=[free (GPU 24%)]
+02:19:19 end hevc-ovl-3 post=[free (GPU 1%)] scenario=hevc-ovl rep=3 n=30 cpu_avg=9.4 cpu_peak=12.0 rss_avg=1256 rss_peak=1293 gpu_sm_avg=6.7 nvdec_avg=2.0 hwdec=nvdec stat_windows=7 render_p50=0.3 render_p95=0.37 interval_p50=32.84 interval_p95=49.12 drop=0 dec_drop=0 vo_delayed=0
+02:19:20 start hevc-hidden-3 pre=[free (GPU 1%)]
+02:20:33 end hevc-hidden-3 post=[busy: GPU at 61%] scenario=hevc-hidden rep=3 n=30 cpu_avg=11.3 cpu_peak=17.0 rss_avg=1270 rss_peak=1314 gpu_sm_avg=61.6 nvdec_avg=2.0 hwdec=nvdec stat_windows=7 render_p50=0.36 render_p95=0.65 interval_p50=32.71 interval_p95=49.1 drop=0 dec_drop=0 vo_delayed=0
+02:22:33 start hevc-pause-3 pre=[free (GPU 27%)]
+02:23:49 end hevc-pause-3 post=[free (GPU 25%)] scenario=hevc-pause rep=3 n=30 cpu_avg=0.7 cpu_peak=3.0 rss_avg=1204 rss_peak=1206 gpu_sm_avg=22.6 nvdec_avg=0.0 hwdec=nvdec stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:23:49 start hevc-popout-3 pre=[free (GPU 25%)]
+02:25:05 end hevc-popout-3 post=[free (GPU 27%)] scenario=hevc-popout rep=3 n=30 cpu_avg=5.9 cpu_peak=12.0 rss_avg=1275 rss_peak=1330 gpu_sm_avg=29.4 nvdec_avg=2.5 hwdec=nvdec stat_windows=8 render_p50=0.31 render_p95=0.47 interval_p50=32.84 interval_p95=48.98 drop=0 dec_drop=0 vo_delayed=0
+02:25:05 start hevc-fs-3 pre=[free (GPU 26%)]
+02:26:22 end hevc-fs-3 post=[free (GPU 25%)] scenario=hevc-fs rep=3 n=30 cpu_avg=15.2 cpu_peak=20.0 rss_avg=1314 rss_peak=1374 gpu_sm_avg=33.5 nvdec_avg=2.3 hwdec=nvdec stat_windows=8 render_p50=0.33 render_p95=0.59 interval_p50=32.72 interval_p95=48.96 drop=0 dec_drop=0 vo_delayed=0
+ALLDONE
+02:33:10 start hevc-pause-1 pre=[free (GPU 22%)]
+02:34:26 end hevc-pause-1 post=[free (GPU 22%)] scenario=hevc-pause rep=1 n=30 cpu_avg=0.8 cpu_peak=2.0 rss_avg=1194 rss_peak=1196 gpu_sm_avg=23.2 nvdec_avg=0.0 hwdec=nvdec stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:34:26 start hevc-hidden-3 pre=[free (GPU 24%)]
+02:35:39 end hevc-hidden-3 post=[free (GPU 22%)] scenario=hevc-hidden rep=3 n=30 cpu_avg=10.2 cpu_peak=17.0 rss_avg=1268 rss_peak=1316 gpu_sm_avg=26.6 nvdec_avg=3.0 hwdec=nvdec stat_windows=7 render_p50=0.31 render_p95=0.47 interval_p50=32.82 interval_p95=49.01 drop=0 dec_drop=0 vo_delayed=0
+ALLDONE
+02:38:35 start hevc-transcode-1 pre=[free (GPU 2%)]
+02:39:48 end hevc-transcode-1 post=[busy: GPU at 76%] scenario=hevc-transcode rep=1 n=30 cpu_avg=12.7 cpu_peak=16.0 rss_avg=1078 rss_peak=1093 gpu_sm_avg=75.2 nvdec_avg=1.0 hwdec=nvdec stat_windows=7 render_p50=0.35 render_p95=0.74 interval_p50=32.68 interval_p95=48.98 drop=0 dec_drop=0 vo_delayed=0
+02:41:18 start hevc-transcode-2 pre=[free (GPU 26%)]
+02:42:32 end hevc-transcode-2 post=[free (GPU 23%)] scenario=hevc-transcode rep=2 n=30 cpu_avg=19.6 cpu_peak=23.0 rss_avg=885 rss_peak=886 gpu_sm_avg=30.4 nvdec_avg=0.0 hwdec=MISSING stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:42:32 start hevc-transcode-3 pre=[free (GPU 24%)]
+02:43:45 end hevc-transcode-3 post=[free (GPU 26%)] scenario=hevc-transcode rep=3 n=30 cpu_avg=19.6 cpu_peak=21.0 rss_avg=891 rss_peak=894 gpu_sm_avg=32.6 nvdec_avg=0.0 hwdec=MISSING stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+ALLDONE
+02:43:57 start hevc-transcode-1 pre=[free (GPU 27%)]
+02:45:10 end hevc-transcode-1 post=[free (GPU 26%)] scenario=hevc-transcode rep=1 n=30 cpu_avg=19.9 cpu_peak=23.0 rss_avg=885 rss_peak=886 gpu_sm_avg=33.4 nvdec_avg=0.0 hwdec=MISSING stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:45:10 start hevc-transcode-2 pre=[free (GPU 27%)]
+02:46:24 end hevc-transcode-2 post=[free (GPU 24%)] scenario=hevc-transcode rep=2 n=30 cpu_avg=20.2 cpu_peak=22.0 rss_avg=894 rss_peak=897 gpu_sm_avg=30.4 nvdec_avg=0.0 hwdec=MISSING stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+02:46:24 start hevc-transcode-3 pre=[free (GPU 24%)]
+02:47:42 end hevc-transcode-3 post=[free (GPU 24%)] scenario=hevc-transcode rep=3 n=30 cpu_avg=20.3 cpu_peak=22.0 rss_avg=898 rss_peak=904 gpu_sm_avg=30.5 nvdec_avg=0.0 hwdec=MISSING stat_windows=0 render_p50=NA render_p95=NA interval_p50=NA interval_p95=NA drop=None dec_drop=None vo_delayed=None
+ALLDONE

@@ -1,0 +1,1 @@
+scenario=h264 rep=2 n=30 cpu_avg=10.4 cpu_peak=13.0 rss_avg=932 rss_peak=934 gpu_sm_avg=31.7 nvdec_avg=0.0 hwdec=nvdec stat_windows=7 render_p50=0.27 render_p95=0.47 interval_p50=32.87 interval_p95=49.03 drop=0 dec_drop=0 vo_delayed=0
