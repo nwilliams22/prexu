@@ -305,7 +305,7 @@ export default function PostPlayScreen({
             }}
           >
             <img
-              src={posterUrl(heroImage.path, 1280, 720)}
+              src={posterUrl(heroImage.path, 1920, 1080)}
               alt=""
               data-testid="postplay-hero-image"
               data-fallback={heroImage.fallback ? "true" : "false"}
@@ -395,7 +395,7 @@ export default function PostPlayScreen({
                   type="checkbox"
                   checked={autoPlayEnabled}
                   onChange={handleToggleAutoPlay}
-                  style={{ accentColor: "var(--accent)" }}
+                  style={styles.autoPlayCheckbox}
                 />
                 AUTO PLAY ON
               </label>
@@ -557,7 +557,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     flexDirection: "column",
     gap: "clamp(1rem, 2.5vh, 2.5rem)",
-    padding: "clamp(1.5rem, 3.5vw, 5rem)",
+    padding: "clamp(1.5rem, 3.5vw, 8.4rem)",
     overflow: "hidden",
   },
   header: {
@@ -569,7 +569,7 @@ const styles: Record<string, React.CSSProperties> = {
   transitionBanner: {
     background: "var(--accent)",
     color: "var(--on-accent)",
-    fontSize: "clamp(0.7rem, 0.8vw, 1rem)",
+    fontSize: "clamp(0.7rem, 0.8vw, 1.92rem)",
     fontWeight: 700,
     letterSpacing: "0.1em",
     padding: "0.3rem 0.65rem",
@@ -577,7 +577,7 @@ const styles: Record<string, React.CSSProperties> = {
     textTransform: "uppercase",
   },
   headerLabel: {
-    fontSize: "clamp(0.8rem, 0.9vw, 1.2rem)",
+    fontSize: "clamp(0.8rem, 0.9vw, 2.16rem)",
     fontWeight: 700,
     color: TEXT_SECONDARY,
     letterSpacing: "0.12em",
@@ -587,7 +587,7 @@ const styles: Record<string, React.CSSProperties> = {
     minHeight: 0,
     display: "flex",
     alignItems: "center",
-    gap: "clamp(1.5rem, 3.5vw, 5rem)",
+    gap: "clamp(1.5rem, 3.5vw, 8.4rem)",
   },
   heroStacked: {
     flexDirection: "column",
@@ -619,7 +619,7 @@ const styles: Record<string, React.CSSProperties> = {
     left: 0,
     right: 0,
     bottom: 0,
-    height: "5px",
+    height: "clamp(5px, 0.25vw, 10px)",
     background: "rgba(255,255,255,0.15)",
   },
   watchedChip: {
@@ -628,7 +628,7 @@ const styles: Record<string, React.CSSProperties> = {
     left: "0.75rem",
     background: "rgba(0,0,0,0.75)",
     color: TEXT_PRIMARY,
-    fontSize: "clamp(0.65rem, 0.7vw, 0.95rem)",
+    fontSize: "clamp(0.65rem, 0.7vw, 1.68rem)",
     fontWeight: 700,
     letterSpacing: "0.08em",
     padding: "0.25rem 0.55rem",
@@ -640,6 +640,9 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "clamp(0.4rem, 0.8vh, 0.9rem)",
     flex: "1 1 0",
     minWidth: 0,
+    // The column's own font size scales with the window so its 70ch measure
+    // grows with the type instead of staying ~600 px wide at 4K.
+    fontSize: "clamp(1rem, 1vw, 2.4rem)",
     maxWidth: "70ch",
   },
   badgeRow: {
@@ -651,36 +654,36 @@ const styles: Record<string, React.CSSProperties> = {
   seasonEpisodeBadge: {
     background: "var(--accent)",
     color: "var(--on-accent)",
-    fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
+    fontSize: "clamp(0.85rem, 0.9vw, 2.16rem)",
     fontWeight: 700,
     padding: "0.2rem 0.55rem",
     borderRadius: "4px",
     letterSpacing: "0.02em",
   },
   progressLine: {
-    fontSize: "clamp(0.8rem, 0.85vw, 1.15rem)",
+    fontSize: "clamp(0.8rem, 0.85vw, 2.04rem)",
     fontWeight: 600,
     color: TEXT_SECONDARY,
     letterSpacing: "0.02em",
   },
   eyebrow: {
-    fontSize: "clamp(0.95rem, 1.1vw, 1.6rem)",
+    fontSize: "clamp(0.95rem, 1.1vw, 2.64rem)",
     fontWeight: 600,
     color: TEXT_SECONDARY,
   },
   title: {
-    fontSize: "clamp(1.75rem, 2.6vw, 4rem)",
+    fontSize: "clamp(1.75rem, 2.6vw, 6.24rem)",
     fontWeight: 700,
     color: TEXT_PRIMARY,
     margin: 0,
     lineHeight: 1.15,
   },
   subtitle: {
-    fontSize: "clamp(1rem, 1.1vw, 1.6rem)",
+    fontSize: "clamp(1rem, 1.1vw, 2.64rem)",
     color: TEXT_SECONDARY,
   },
   synopsis: {
-    fontSize: "clamp(0.95rem, 1vw, 1.45rem)",
+    fontSize: "clamp(0.95rem, 1vw, 2.4rem)",
     color: TEXT_PRIMARY,
     opacity: 0.85,
     lineHeight: 1.55,
@@ -693,7 +696,7 @@ const styles: Record<string, React.CSSProperties> = {
   metaRow: {
     display: "flex",
     gap: "0.4rem",
-    fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
+    fontSize: "clamp(0.85rem, 0.9vw, 2.16rem)",
     color: TEXT_SECONDARY,
     alignItems: "center",
   },
@@ -701,7 +704,7 @@ const styles: Record<string, React.CSSProperties> = {
     opacity: 0.6,
   },
   creditLine: {
-    fontSize: "clamp(0.85rem, 0.9vw, 1.25rem)",
+    fontSize: "clamp(0.85rem, 0.9vw, 2.16rem)",
     color: TEXT_SECONDARY,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -719,22 +722,22 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "0.45rem",
   },
   countdownLabel: {
-    fontSize: "clamp(0.85rem, 0.95vw, 1.3rem)",
+    fontSize: "clamp(0.85rem, 0.95vw, 2.28rem)",
     fontWeight: 600,
     color: TEXT_PRIMARY,
     letterSpacing: "0.03em",
   },
   countdownTrack: {
     width: "100%",
-    height: "6px",
+    height: "clamp(6px, 0.3vw, 12px)",
     background: "rgba(255,255,255,0.15)",
-    borderRadius: "3px",
+    borderRadius: "999px",
     overflow: "hidden",
   },
   countdownFill: {
     height: "100%",
     background: "var(--accent)",
-    borderRadius: "3px",
+    borderRadius: "999px",
     transition: "width 1s linear",
   },
   buttonRow: {
@@ -745,7 +748,7 @@ const styles: Record<string, React.CSSProperties> = {
   playNowButton: {
     background: "var(--accent)",
     color: "var(--on-accent)",
-    fontSize: "clamp(1rem, 1.05vw, 1.5rem)",
+    fontSize: "clamp(1rem, 1.05vw, 2.52rem)",
     fontWeight: 700,
     padding: "0.7em 1.8em",
     borderRadius: "8px",
@@ -755,7 +758,7 @@ const styles: Record<string, React.CSSProperties> = {
   stopButton: {
     background: "rgba(255,255,255,0.12)",
     color: TEXT_PRIMARY,
-    fontSize: "clamp(1rem, 1.05vw, 1.5rem)",
+    fontSize: "clamp(1rem, 1.05vw, 2.52rem)",
     fontWeight: 500,
     padding: "0.7em 1.8em",
     borderRadius: "8px",
@@ -772,14 +775,20 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     gap: "0.5rem",
-    fontSize: "clamp(0.75rem, 0.8vw, 1.1rem)",
+    fontSize: "clamp(0.75rem, 0.8vw, 1.92rem)",
     fontWeight: 700,
     color: "var(--accent)",
     letterSpacing: "0.05em",
     cursor: "pointer",
   },
+  autoPlayCheckbox: {
+    accentColor: "var(--accent)",
+    width: "1.15em",
+    height: "1.15em",
+    margin: 0,
+  },
   shortcutHint: {
-    fontSize: "clamp(0.75rem, 0.8vw, 1.1rem)",
+    fontSize: "clamp(0.75rem, 0.8vw, 1.92rem)",
     color: TEXT_SECONDARY,
     letterSpacing: "0.04em",
     opacity: 0.8,
@@ -788,7 +797,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   upNextLabel: {
-    fontSize: "clamp(0.75rem, 0.85vw, 1.15rem)",
+    fontSize: "clamp(0.75rem, 0.85vw, 2.04rem)",
     fontWeight: 700,
     color: TEXT_SECONDARY,
     letterSpacing: "0.12em",
@@ -799,10 +808,10 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     padding: 0,
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(clamp(200px, 15vw, 520px), 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(clamp(200px, 15vw, 640px), 1fr))",
     gridTemplateRows: "auto",
     gridAutoRows: 0,
-    columnGap: "clamp(0.75rem, 1.2vw, 1.75rem)",
+    columnGap: "clamp(0.75rem, 1.2vw, 2.88rem)",
     rowGap: 0,
     overflow: "hidden",
   },
@@ -854,18 +863,18 @@ const styles: Record<string, React.CSSProperties> = {
   upNextBadge: {
     background: "rgb(var(--accent-rgb) / 0.18)",
     color: "var(--accent)",
-    fontSize: "clamp(0.65rem, 0.7vw, 0.95rem)",
+    fontSize: "clamp(0.65rem, 0.7vw, 1.68rem)",
     fontWeight: 700,
     padding: "0.1rem 0.4rem",
     borderRadius: "3px",
     letterSpacing: "0.04em",
   },
   upNextRuntime: {
-    fontSize: "clamp(0.7rem, 0.75vw, 1rem)",
+    fontSize: "clamp(0.7rem, 0.75vw, 1.8rem)",
     color: TEXT_SECONDARY,
   },
   upNextTitle: {
-    fontSize: "clamp(0.85rem, 0.95vw, 1.3rem)",
+    fontSize: "clamp(0.85rem, 0.95vw, 2.28rem)",
     fontWeight: 600,
     color: TEXT_PRIMARY,
     overflow: "hidden",

@@ -502,7 +502,7 @@ describe("PostPlayScreen", () => {
           upNext={[showEp(20, { episodeThumb: "/t" })]}
         />,
       );
-      expect(posterUrl).toHaveBeenCalledWith("/h", 1280, 720);
+      expect(posterUrl).toHaveBeenCalledWith("/h", 1920, 1080);
       expect(posterUrl).toHaveBeenCalledWith("/t", 480, 270);
     });
   });
