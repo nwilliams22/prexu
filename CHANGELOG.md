@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Actor pages
+
+- Actor pages work without a relay. They used to show only an error with an
+  internal relay address when no relay was set up. They now show the movies
+  and shows on your server straight away, and take the bio, photo, birth
+  details and filmography from Plex. TMDb details, when a relay with a TMDb key
+  is set up, only fill gaps. If nothing is known, a small note says more
+  details are unavailable.
+- Without a relay, Watch Together says it isn't set up on this server, and the
+  request dialog explains that it needs a relay. Neither shows an internal
+  address any more.
+
 ### Linux
 
 - A hung web view now recovers by itself. WebKitGTK 2.54 can deadlock its web

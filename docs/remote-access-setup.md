@@ -7,9 +7,31 @@ DNS, firewall, certificates, and service deployment depend on the actual host.
 ## Features and endpoints
 
 Plex browsing and playback communicate with Plex. Watch Together needs the
-relay WebSocket endpoint; TMDb search, actor details, and TMDb-backed request
-search use the relay HTTP proxy. Set `TMDB_API_KEY` in the relay environment
-for TMDb access; the server sends it as a Bearer token.
+relay WebSocket endpoint; TMDb search, TMDb-backed request search and the
+optional TMDb extras on actor pages use the relay HTTP proxy. Set
+`TMDB_API_KEY` in the relay environment for TMDb access; the server sends it
+as a Bearer token. The key lives on the relay because anything shipped inside
+the desktop app can be extracted from it.
+
+Everything works without a relay except Watch Together, requests and pages for
+titles that are not on the server. Actor pages are Plex-first: on-server
+movies and shows come from the Plex server (`actor=` section filter plus hub
+search), and the bio, photo, birth details and filmography come from Plex's
+own metadata provider with the user's plex.tv token, the same service Plex
+Web's person pages use (verified 2026-12-08):
+
+| Request (`https://discover.provider.plex.tv`) | Used for |
+| --- | --- |
+| `/library/search?query=<name>&searchTypes=people&searchProviders=discover` | Person id (exact name match only) |
+| `/library/people/<id>` | `summary`, `bornAt`, `diedAt`, `birthPlace`, `knownFor`, `thumb` |
+| `/library/people/<id>/credits` | `CreditGroup[type=actor].Credit[]`: `role`, `Metadata.{ratingKey,title,type,year,thumb,imdbRatingCount}` |
+
+A credit's `Metadata.ratingKey` is the id in a Plex-agent item's guid
+(`plex://movie/<id>`), so credits are matched to server items by id before
+title. TMDb fills only what Plex lacks. The client probes `/tmdb/status` once
+and caches the answer (five minutes when available; 30 seconds, doubling to
+ten minutes, when not), so a missing relay never produces an error page or a
+request per screen.
 
 | Endpoint | Purpose |
 | --- | --- |

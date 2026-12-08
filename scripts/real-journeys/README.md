@@ -56,6 +56,16 @@ slice reports as well as the required-row verdict. Attach it to the task;
   saved server identity (so discovery cannot repair the deliberate outage), restart the app,
   and verify local playback. Deleting the downloaded file must produce the
   explicit missing-file error. Download success alone is not offline acceptance.
+- `PREXU_JOURNEY_ACTOR=1 node scripts/real-journeys/native.mjs` (driver
+  `actor-driver.js`): with the relay address on a closed port, an actor Plex
+  knows (bio, birth details, filmography from Plex's metadata provider), an
+  actor matched only on the QA server (on-server rows, clickable, muted
+  "More details unavailable." note) and the Watch Together not-set-up state;
+  user-visible text must not contain a URL. Set
+  `PREXU_JOURNEY_ACTOR_RELAY_URL` to a running relay's `ws://…/ws` for the
+  relay-up variant: the same actor checks, and Watch Together connects. QA
+  fixtures carry no cast tags, so the role-tag `actor=` filter is not
+  exercised with a real person here.
 - `relay.mjs`: an isolated browser host and a real PIN-authenticated Tauri guest use
   the two identities and a fresh loopback production relay. Plain browser
   playback invokes native APIs, so the guest uses the supported native path. Session creation and invite dispatch use
