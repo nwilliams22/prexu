@@ -77,7 +77,7 @@ function blurredInPage() {
     const cs = getComputedStyle(el);
     const bf = cs.backdropFilter || cs.webkitBackdropFilter || 'none';
     return bf !== 'none';
-  }).map(el => el.className || el.tagName).slice(0, 5);
+  }).map(el => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : ''}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''} "${(el.textContent || '').trim().slice(0, 20)}"`).slice(0, 8);
 }
 const round = r => ({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
 function homeFacts() {

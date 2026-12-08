@@ -87,8 +87,9 @@ const styles: Record<string, React.CSSProperties> = {
     zIndex: 50,
     padding: "8px 4px",
     borderRadius: "12px",
-    background: "var(--overlay-bg)",
-    backdropFilter: "var(--overlay-blur)",
+    // Solid, no blur: the bar sits over the scrolling grid, and blurring
+    // what scrolls under it re-composites every frame (BAD-639).
+    background: "var(--bg-1)",
     border: "1px solid var(--border)",
   },
   letter: {

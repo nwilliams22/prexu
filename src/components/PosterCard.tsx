@@ -342,7 +342,6 @@ function PosterCard({
             onMouseLeave={() => setPlayHovered(false)}
             style={{
               ...styles.playOverlay,
-              backdropFilter: hovered ? "blur(4px)" : undefined,
               opacity: hovered ? 1 : 0,
               pointerEvents: hovered ? "auto" : "none",
               transform: playHovered
@@ -654,7 +653,6 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
     color: "var(--accent)",
     border: "2px solid rgba(255,255,255,0.15)",
-    backdropFilter: "blur(4px)",
     zIndex: 3,
   },
   mediaBadgeRow: {
@@ -673,7 +671,6 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "3px",
     background: "rgba(0, 0, 0, 0.75)",
     color: "rgba(255, 255, 255, 0.9)",
-    backdropFilter: "blur(4px)",
     letterSpacing: "0.02em",
     lineHeight: "1.4",
     textTransform: "uppercase" as const,
