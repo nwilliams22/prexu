@@ -589,7 +589,8 @@ PREXU_JOURNEY_HOME=1` with `PREXU_JOURNEY_SCREENSHOTS` and
 (`home-driver.js`) signs in, picks Dark, and captures in Full and Reduced:
 Home (hero, Continue Watching row) and Home scrolled to the poster rows, the
 Movies library, a real mouse hover on the first library card (the lift is
-recorded in px), Collections, Playlists and History. It also captures a
+recorded in px), the library at Settings › Poster Size Small and Large (the
+column count must fall as the size grows; Medium is put back), Collections, Playlists and History. It also captures a
 Continue card hovered and its More menu when the QA account has items on
 deck. The report records hero geometry and cross-fade duration, Continue
 card art size, library column count and card size, and any element inside

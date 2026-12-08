@@ -221,6 +221,24 @@ async function run() {
     await level('full');
     await emit(stage);
 
+    // ST-23: Settings > Poster Size still changes the grid (Small fits more
+    // columns, Large fewer). Medium is put back at the end.
+    report.posterSize = {};
+    for (const size of ['small', 'large', 'medium']) {
+      go('/settings/appearance');
+      await until(() => document.querySelector(`input[type="radio"][value="${size}"]`), 30000, `poster-${size}`);
+      await click(document.querySelector(`input[type="radio"][value="${size}"]`));
+      await sleep(600);
+      go('/library/' + lib.dataset.sectionKey);
+      await until(() => main().querySelector('[data-grid-index] .poster-card'), 30000, 'grid');
+      await settle();
+      const facts = await libraryFacts();
+      report.posterSize[size] = { columns: facts.columns, cardWidth: facts.card?.w };
+      if (size !== 'medium') await shot(`library-${size}`);
+    }
+    note('poster-size-changes-grid', report.posterSize.small.columns > report.posterSize.medium.columns && report.posterSize.medium.columns > report.posterSize.large.columns, report.posterSize);
+    await emit('home-poster-size');
+
     for (const [name, path] of [['collections', '/collections'], ['playlists', '/playlists'], ['history', '/history']]) {
       stage = `home-${name}`;
       go(path);
