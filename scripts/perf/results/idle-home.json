@@ -1,66 +1,68 @@
 {
   "scenario": "idle-home",
-  "rootPid": 1137274,
+  "rootPid": 1519901,
   "durationS": 600,
   "intervalS": 2,
   "nSamples": 298,
   "rssMb": {
-    "avg": 1061.4876913800335,
-    "peak": 1092.5703125,
-    "slopeMbPerHour": 623.7671237841231
+    "avg": 844.7568818162752,
+    "peak": 1098.1171875,
+    "slopeMbPerHour": -5739.605243406595
   },
   "procs": {
-    "avg": 3,
+    "avg": 2.3859060402684564,
     "peak": 3
   },
   "cpuPct": {
-    "avg": 35.07787198739354,
-    "peak": 137.87954206072655,
-    "p95": 119.52191235059728
+    "avg": 31.909272814429116,
+    "peak": 177.14002968827313,
+    "p95": 133.26703132769728
   },
   "wakeupsPerS": {
-    "avg": 177.33927762686898,
-    "peak": 380.9758501724988
+    "avg": 123.26380161753339,
+    "peak": 467.4291397314768
   },
   "fds": {
-    "first": 133,
-    "last": 123,
-    "peak": 133
+    "first": 132,
+    "last": 0,
+    "peak": 132
   },
-  "ioBytesAtEnd": {
-    "read": 0,
-    "write": 0
+  "ioDelta": {
+    "readBytes": 0,
+    "writeBytes": 0,
+    "rchar": 1935848,
+    "wchar": 3781208
   },
   "footprintBytes": {
     "before": {
-      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/data": 906607,
-      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/config": 0,
-      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/cache": 2614441
+      "/tmp/paperclip-run-bad-641-7fb124c7-c8f-8GTPIf/prexu-perf-sK2QIP/data": 1073123,
+      "/tmp/paperclip-run-bad-641-7fb124c7-c8f-8GTPIf/prexu-perf-sK2QIP/config": 0,
+      "/tmp/paperclip-run-bad-641-7fb124c7-c8f-8GTPIf/prexu-perf-sK2QIP/cache": 2585315
     },
     "after": {
-      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/data": 1622548,
-      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/config": 0,
-      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/cache": 2614441
+      "/tmp/paperclip-run-bad-641-7fb124c7-c8f-8GTPIf/prexu-perf-sK2QIP/data": 1565882,
+      "/tmp/paperclip-run-bad-641-7fb124c7-c8f-8GTPIf/prexu-perf-sK2QIP/config": 0,
+      "/tmp/paperclip-run-bad-641-7fb124c7-c8f-8GTPIf/prexu-perf-sK2QIP/cache": 2585315
     }
   },
   "machine": {
     "before": {
-      "t": "2026-12-08T00:32:52.999Z",
-      "load1": 5.87,
-      "load5": 7.09,
+      "t": "2026-12-08T06:02:11.912Z",
+      "load1": 7.38,
+      "load5": 10.52,
       "cores": 12,
-      "psi_some_avg10": 10.67,
-      "psi_some_avg60": 6.76
+      "psi_some_avg10": 5.9,
+      "psi_some_avg60": 4.73
     },
     "after": {
-      "t": "2026-12-08T00:42:54.640Z",
-      "load1": 7.5,
-      "load5": 8.75,
+      "t": "2026-12-08T06:12:13.750Z",
+      "load1": 5.18,
+      "load5": 6.12,
       "cores": 12,
-      "psi_some_avg10": 10.54,
-      "psi_some_avg60": 9.92
+      "psi_some_avg10": 1.84,
+      "psi_some_avg60": 2.49
     },
-    "busySamples": 292,
+    "busySamples": 78,
     "totalMachineSamples": 301,
     "thresholds": {
       "psiSomeAvg10Max": 10,
@@ -68,6 +70,6 @@
     }
   },
   "valid": false,
-  "invalidReason": "292 machine samples exceeded busy thresholds; re-run on a quiet machine",
+  "invalidReason": "78 machine samples exceeded busy thresholds; re-run on a quiet machine",
   "note": "Xvfb/llvmpipe software rendering; numbers are not GPU numbers."
 }
