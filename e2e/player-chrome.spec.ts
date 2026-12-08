@@ -83,7 +83,9 @@ test.describe("Player chrome — play/pause", () => {
     await expect(video).toBeVisible();
     // Freeze only after startup: a single click must not need the 250ms timer.
     await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    // Pause relative to the page's own (just installed) clock: Node's
+    // `new Date()` can trail it and throw "Cannot fast-forward to the past".
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await video.click({ position: { x: 100, y: 100 } });
     await expect.poll(async () => (await page.evaluate(() => window.__playerChromeStub__!.getState())).isPlaying).toBe(true);
     await page.clock.runFor(300);
