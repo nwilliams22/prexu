@@ -290,9 +290,11 @@ pub(crate) const STATS_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Upper bound on samples kept per window, so a window that is never drained
 /// (paused with UI repaints, Windows) cannot grow without bound.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // only the Linux GLArea path records frames
 pub(crate) const FRAME_TIMES_CAP: usize = 4096;
 
 /// Render-path frame timings collected between two stats lines.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // only the Linux GLArea path records frames
 #[derive(Debug, Default)]
 pub(crate) struct FrameTimes {
     last_start: Option<Instant>,
@@ -305,6 +307,7 @@ impl FrameTimes {
         FrameTimes { last_start: None, render_us: Vec::new(), interval_us: Vec::new() }
     }
 
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))] // only the Linux GLArea path records frames
     fn record(&mut self, started: Instant, finished: Instant) {
         if let Some(prev) = self.last_start.replace(started) {
             if self.interval_us.len() < FRAME_TIMES_CAP {
@@ -328,6 +331,7 @@ impl FrameTimes {
     }
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // only the Linux GLArea path records frames
 fn micros(d: Duration) -> u32 {
     d.as_micros().min(u32::MAX as u128) as u32
 }
@@ -338,6 +342,7 @@ static FRAME_TIMES: std::sync::Mutex<FrameTimes> = std::sync::Mutex::new(FrameTi
 /// `finished` just after. Called from the render path (GTK main thread on
 /// Linux). Never blocks on a poisoned or contended lock for long: the pump
 /// holds it only to swap two vectors out.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // only the Linux GLArea path records frames
 pub(crate) fn record_frame(started: Instant, finished: Instant) {
     if let Ok(mut ft) = FRAME_TIMES.lock() {
         ft.record(started, finished);
