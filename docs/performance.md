@@ -282,3 +282,55 @@ distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
     evicts stale entries as the Downloads list grows.
 
 Bounded: logs (20 MB cap), `secure-store.json` (bounded by login count), HSTS, mediakeys.
+
+---
+
+# Linux GPU playback, RTX 5090 (BAD-640, bead `prexu-wl3b.2`)
+
+Measured for BAD-640 / `prexu-wl3b.2` on the GPU lab PC (RTX 5090) on 2026-12-07/08.
+
+**Build under test:** released v0.9.0 `Prexu_0.9.0_amd64.AppImage`,
+SHA-256 `cfaaca4cfa255e574258ac2cf5346d5182d5eb2939947e9247f1c44b73d69b7f`.
+This is the latest *release*, **not** a build of `main` at the time of writing.
+
+**Setup:** hidden 1920x1080 input session, null audio, Prexu QA Test Server fixtures,
+fresh profile. CPU = prexu + WebKitWebProcess + WebKitNetworkProcess, % of one core,
+1 s `/proc` samples. ctx-sw/s = sum of per-thread context switches per second, an
+approximation of wake-ups. GPU = `nvidia-smi dmon` sm. Each row is a **single run**.
+The GPU also served other processes on some runs, so treat figures as indicative.
+
+| Scenario | hwdec-current | CPU avg / peak | ctx-sw/s | RSS | GPU sm avg |
+|---|---|---|---|---|---|
+| H.264 1080p direct play, 42 s | nvdec | 8.8 / 11.5 | ~1377 | 1062 MB | 4 % |
+| AV1 10-bit 1080p direct play, 26 s | nvdec | 7.2 / 14.4 | ~122 | 944 MB | 3 % |
+| 4K HEVC Main10, windowed, 60 s, overlay shown | nvdec | 9.4 / 12.5 | ~1445 | 1331 MB | 4.1 % |
+| 4K HEVC Main10, windowed, overlay hidden | nvdec | 9.4 / 16 | ~1438 | 1320 MB | 4.4 % |
+| 4K HEVC Main10, paused 30 min | nvdec | 0.38-0.45 / 6 | ~142 | 1263 -> 1233 MB | 0.24 % |
+| 4K HEVC Main10, pop-out (480x270), 24 s | nvdec | 4.9 / 6.8 | ~1217 | 1366 MB | 3.3 % |
+| 4K HEVC Main10, forced transcode (Always transcode), 60 s | nvdec | 9.3 / 13.5 | ~1405 | 1114 MB | 3.3 % |
+| 4K HEVC Main10, fullscreen | **no** (software) | 63.4 / 85.9 | - | 2310 MB | - |
+
+Readings:
+
+- Hardware decode engaged in every run except the fullscreen one.
+- Paused: the 60 Hz frame pump costs about 0.4 % of a core and memory stayed flat for
+  30 min. About 140 wake-ups/s remain (`prexu-wl3b.15`).
+- Hiding the overlay changed nothing measurable.
+- Pop-out is cheaper on CPU than the full window. The pop-out window was only 24 s long.
+- Forced transcode costs the client the same as direct play; the transcode itself runs on
+  the QA server and was not measured.
+
+## Not measured / limits
+
+- **Fullscreen with hardware decode** has no valid figure: the only fullscreen run fell
+  back to software (`prexu-wl3b.13`). It needs a re-run.
+- **Frame-time p50/p95, dropped frames and demuxer cache size** were not measured: the
+  app log does not print them.
+- All rows are single runs on a released build, not `main`. Wake-up counts can drift
+  when threads exit.
+
+## Findings filed
+
+- `prexu-wl3b.13` 4K HEVC10 intermittently starts with `hwdec-current=no` (2 of 4 early runs).
+- `prexu-wl3b.14` `mpv error: Raw(-15)` at clip end (2 occurrences).
+- `prexu-wl3b.15` ~140 context switches/s while paused.
