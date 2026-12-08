@@ -43,6 +43,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2 s. If the page gives no answer for 10 s, Prexu restarts the web process and
   reloads to Home, not to the page that froze. Set
   `PREXU_NO_WEBVIEW_WATCHDOG=1` to turn this off.
+- On machines without GPU acceleration (software GL, such as VMs or Mesa
+  llvmpipe), Prexu uses much less memory. WebKit drew through a software GL
+  stack that kept every poster as a texture in the web view's own memory, so
+  a large library grid held about 400 MB more after scrolling. Prexu now uses
+  WebKit's CPU renderer when GL is software-only. Measured on a 520-item
+  library: Home dropped from about 490 to 350 MB, and the memory kept after
+  scrolling dropped from about +400 MB to +120 MB. Machines with a GPU are
+  unchanged. Set `PREXU_WEBKIT_GPU_RENDERING=1` to keep the GL renderer.
 - The native player no longer stays in software decoding for a whole file
   when the hardware decoder fails at start. This was seen with 4K HEVC 10-bit
   on an RTX 5090 when other programs held almost all of the GPU memory: the

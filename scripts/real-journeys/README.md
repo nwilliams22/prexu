@@ -204,6 +204,25 @@ measurements. Use **Prexu QA Grid** (about 500 items, virtualised and paged)
 for deep-scroll checks; Movies is too small to virtualise. Nothing is written to
 the server.
 
+### Grid memory
+
+`PREXU_JOURNEY_GRID_MEMORY=1` (with `PREXU_JOURNEY_SCREENSHOTS`) opens Prexu QA
+Grid and samples WebKitWebProcess RSS from `/proc` signed out (`boot`), on Home,
+at grid open, every 30 s of a sustained scroll (`PREXU_JOURNEY_GRID_SCROLL_MS`,
+default 180000) and after 20 s idle. `scrollMetrics` holds the samples.
+
+- `PREXU_JOURNEY_DIST=<dir>` serves that `vite build` output as the app instead
+  of the dev server, so the release bundle (no React dev mode) is measured.
+  Build it with `npx vite build --outDir <dir>`.
+- `PREXU_JOURNEY_GRID_EXPERIMENT` is a comma list of on/off switches:
+  `noanim` (no CSS animations or transitions), `nolayers` (no `will-change`,
+  filters or backdrop filters), `hideimg` (posters load but are never painted).
+- `PREXU_WEBKIT_*`, `WEBKIT_*`, `MALLOC_*` and `GLIBC_TUNABLES` are passed to
+  the app for WebKit and allocator A/B runs. Under Xvfb Prexu selects WebKit's
+  CPU renderer (software GL); `PREXU_WEBKIT_GPU_RENDERING=1` keeps the GL path.
+- Run-to-run noise on retained RSS is about ±40 MB; compare several runs before
+  calling a smaller change.
+
 ## Watch Together lobby
 
 `node scripts/real-journeys/lobby.mjs` runs two isolated native app clients with
