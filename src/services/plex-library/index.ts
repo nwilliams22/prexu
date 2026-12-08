@@ -32,6 +32,7 @@ export type { FirstCharacterBucket } from "./filter";
 export {
   getItemMetadata,
   getItemChildren,
+  getItemsMetadata,
   getAllShowEpisodes,
 } from "./detail";
 export { getNextEpisode, getPreviousEpisode } from "./episodes";

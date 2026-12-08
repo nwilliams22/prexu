@@ -564,6 +564,107 @@ describe("useItemDetailData", () => {
     expect(result.current.item?.title).toBe("Show A");
   });
 
+  // BAD-711: a single-season show's season page stands in for the show page,
+  // so it carries the show's extras / related / "more with" shelves.
+  describe("season page shelves (BAD-711)", () => {
+    const showCast = [
+      { tag: "Hana", role: "Signal Keeper", thumb: "/hana.jpg" },
+      { tag: "Ivo", role: "Ferryman", thumb: "/ivo.jpg" },
+      { tag: "June", role: "Clerk", thumb: "/june.jpg" },
+    ];
+    function serveShow(seasonKeys: string[]) {
+      const show = { ratingKey: "1", type: "show", title: "Show A", Role: showCast, studio: "QA Studio" };
+      const seasons = seasonKeys.map((k, i) => ({
+        ratingKey: k, type: "season", title: `Season ${i + 1}`, index: i + 1, parentRatingKey: "1",
+      }));
+      mockGetItemMetadata.mockImplementation((_u: string, _t: string, key: string) =>
+        Promise.resolve(key === "1" ? show : seasons.find((s) => s.ratingKey === key)),
+      );
+      mockGetItemChildren.mockImplementation((_u: string, _t: string, key: string) =>
+        Promise.resolve(
+          key === "1"
+            ? seasons
+            : [{ ratingKey: `${key}-e1`, type: "episode", title: "Ep 1", Role: [{ tag: "Hana" }] }],
+        ),
+      );
+    }
+    function setSkip(skipSingleSeason: boolean) {
+      mockUsePreferences.mockReturnValue({
+        preferences: { appearance: { skipSingleSeason } },
+        updatePreferences: vi.fn(),
+        resetPreferences: vi.fn(),
+      });
+    }
+
+    it("skip on: the show redirects to its season, and the season page loads the show's shelves after the episodes", async () => {
+      setSkip(true);
+      serveShow(["s1"]);
+      mockGetRelatedItems.mockResolvedValue([{ ratingKey: "r1", type: "show", title: "Related" }]);
+      mockGetExtras.mockResolvedValue([{ ratingKey: "x1", type: "clip", title: "Trailer" }]);
+      mockGetMediaByActor.mockResolvedValue([
+        { ratingKey: "1", type: "show", title: "Show A" },
+        { ratingKey: "m9", type: "movie", title: "Other" },
+      ]);
+
+      const first = renderHook(() => useItemDetailData());
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/item/s1", { replace: true }));
+      first.unmount();
+
+      currentRatingKey = "s1";
+      const { result } = renderHook(() => useItemDetailData());
+      await waitFor(() => expect(result.current.item?.type).toBe("season"));
+      expect(result.current.episodes).toHaveLength(1);
+      expect(result.current.parentShow?.title).toBe("Show A");
+      expect(result.current.shelvesLoading).toBe(true);
+
+      await waitFor(() => expect(result.current.shelvesLoading).toBe(false));
+      expect(mockGetRelatedItems).toHaveBeenCalledWith("https://plex.test", "token", "1", "show", expect.any(AbortSignal));
+      expect(mockGetExtras).toHaveBeenCalledWith("https://plex.test", "token", "1", expect.any(AbortSignal));
+      expect(mockGetMediaByActor.mock.calls.map((c) => c[2])).toEqual(["Hana", "Ivo"]);
+      expect(result.current.related.map((r) => r.title)).toEqual(["Related"]);
+      expect(result.current.extras.map((r) => r.title)).toEqual(["Trailer"]);
+      // The show itself is not listed under "More with".
+      expect(result.current.moreWithActors[0]?.items.map((m) => m.title)).toEqual(["Other"]);
+      expect(document.title).toBe("Show A - Prexu");
+    });
+
+    it("skip off: the show page stays, and its season page still carries the show's shelves", async () => {
+      setSkip(false);
+      serveShow(["s1"]);
+
+      const showPage = renderHook(() => useItemDetailData());
+      await waitFor(() => expect(showPage.result.current.item?.type).toBe("show"));
+      expect(mockNavigate).not.toHaveBeenCalled();
+      showPage.unmount();
+      vi.clearAllMocks();
+      mockGetRelatedItems.mockResolvedValue([]);
+      mockGetExtras.mockResolvedValue([]);
+      mockGetMediaByActor.mockResolvedValue([]);
+      serveShow(["s1"]);
+
+      currentRatingKey = "s1";
+      const { result } = renderHook(() => useItemDetailData());
+      await waitFor(() => expect(result.current.item?.type).toBe("season"));
+      await waitFor(() => expect(result.current.shelvesLoading).toBe(false));
+      expect(mockGetExtras).toHaveBeenCalledWith("https://plex.test", "token", "1", expect.any(AbortSignal));
+    });
+
+    it("several seasons: the season page stays focused and fetches no show shelves", async () => {
+      setSkip(true);
+      serveShow(["s1", "s2"]);
+      currentRatingKey = "s2";
+      const { result } = renderHook(() => useItemDetailData());
+      await waitFor(() => expect(result.current.item?.type).toBe("season"));
+      expect(result.current.siblingSeasons).toHaveLength(2);
+      expect(result.current.shelvesLoading).toBe(false);
+      expect(mockGetRelatedItems).not.toHaveBeenCalled();
+      expect(mockGetExtras).not.toHaveBeenCalled();
+      expect(mockGetMediaByActor).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(document.title).toBe("Season 2 - Prexu");
+    });
+  });
+
   // prexu-lz4t: hovering the same item right after a stop-write used to log
   // "already warm, skipping" forever (up to the 30s TTL) because nothing
   // invalidated the item-detail cache on watch-state change — only the

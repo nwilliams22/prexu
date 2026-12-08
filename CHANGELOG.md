@@ -32,6 +32,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens to all of its seasons. A row saved by an older version is discarded
   instead of shown.
 
+### Season pages
+
+- Season pages show the full cast with photos and character names. They used
+  to show only about three people, as initials, because Plex trims the
+  episode list a season page loads to a few bare names per episode. The page
+  now starts from the show's cast at once, with the season's people first,
+  and for shows with several seasons refines it to exactly that season's
+  people from one extra request per 50 episodes, so anthology seasons still
+  list their own cast. Initials appear only for people with no photo.
+- A show with one season opens on its season page when "Skip seasons page for single-season shows" is on, so that
+  page now carries the show's information: the show's title as the heading,
+  year, content rating, ratings, genres, summary, cast and studio, then its
+  extras, related shows and "More with" rows, which load after the episodes.
+  Season pages of shows with several seasons stay focused on the season.
+
 ### Performance
 
 - An idle Home screen uses about a third of the CPU it used to. Poster cards

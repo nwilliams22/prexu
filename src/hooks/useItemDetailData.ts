@@ -16,6 +16,7 @@ import { cacheGetStale, cacheSet } from "../services/api-cache";
 import { applyOffsetFloors } from "../services/cache-invalidators";
 import { onWatchStateChangedDetail } from "../services/watch-state-events";
 import { logger } from "../services/logger";
+import { isSingleSeasonPage } from "../utils/season-cast";
 import type {
   PlexMediaItem,
   PlexMovie,
@@ -190,6 +191,36 @@ async function fetchDetailBundle(
 /** Item types the related/extras/more-with-actor shelf effect fetches for — see {@link isShelfEligible}. */
 const SHELF_ELIGIBLE_TYPES = new Set(["movie", "show", "episode"]);
 
+/** What the related/extras/more-with-actor shelves are fetched for, if anything. */
+interface ShelfTarget {
+  ratingKey: string;
+  type: string;
+  roles: PlexRole[];
+}
+
+/**
+ * The item whose shelves the page shows: the item itself for movies, shows
+ * and episodes; the parent show for a single-season show's season page.
+ */
+function shelfTarget(
+  item: PlexMediaItem | null,
+  parentShow: PlexShow | null,
+  siblingSeasons: readonly PlexSeason[],
+): ShelfTarget | null {
+  if (!item) return null;
+  if (SHELF_ELIGIBLE_TYPES.has(item.type)) {
+    return {
+      ratingKey: item.ratingKey,
+      type: item.type,
+      roles: (item as PlexMovie | PlexShow | PlexEpisode).Role ?? [],
+    };
+  }
+  if (isSingleSeasonPage(item, parentShow, siblingSeasons)) {
+    return { ratingKey: parentShow.ratingKey, type: "show", roles: parentShow.Role ?? [] };
+  }
+  return null;
+}
+
 /**
  * Whether `item` can ever show the related/extras/more-with-actor shelves —
  * mirrors the type gate in the related/extras/actors fetch effect exactly,
@@ -202,8 +233,8 @@ const SHELF_ELIGIBLE_TYPES = new Set(["movie", "show", "episode"]);
  * effect would otherwise race with a stale-item setShelvesLoading(false)
  * from the shelf effect finishing its own pass over the outgoing item).
  */
-function isShelfEligible(itemType: string): boolean {
-  return SHELF_ELIGIBLE_TYPES.has(itemType);
+function isShelfEligible(bundle: DetailCachePayload): boolean {
+  return shelfTarget(bundle.item, bundle.parentShow, bundle.siblingSeasons) !== null;
 }
 
 /** Whether `item` can ever show the "In This Collection" shelf — see {@link isShelfEligible}. */
@@ -467,7 +498,7 @@ export function useItemDetailData(): ItemDetailData {
       // left to the shelf/collection effects' own bail-out, which can race
       // against this — see isShelfEligible's doc comment). A same-item
       // revalidation re-derives the same values here, which is a no-op.
-      setShelvesLoading(isShelfEligible(cached.data.item.type));
+      setShelvesLoading(isShelfEligible(cached.data));
       setCollectionLoading(isCollectionEligible(cached.data.item));
       logger.debug("detail", "useItemDetailData: core content commit (cache hit)", {
         ratingKey,
@@ -532,7 +563,7 @@ export function useItemDetailData(): ItemDetailData {
         applyBundle(bundle);
         // Same correction as the cache-hit path above — derive the
         // reserved-space flags from the bundle that was actually applied.
-        setShelvesLoading(isShelfEligible(bundle.item.type));
+        setShelvesLoading(isShelfEligible(bundle));
         setCollectionLoading(isCollectionEligible(bundle.item));
         logger.debug("detail", "useItemDetailData: core content commit (cold load)", {
           ratingKey,
@@ -562,9 +593,12 @@ export function useItemDetailData(): ItemDetailData {
   }, [server, ratingKey, refreshKey, preferences.appearance.skipSingleSeason, navigate]);
 
   // Update page title when item loads
+  const singleSeasonShowTitle = isSingleSeasonPage(item, parentShow, siblingSeasons)
+    ? parentShow.title
+    : null;
   useEffect(() => {
-    if (item) document.title = `${item.title} - Prexu`;
-  }, [item]);
+    if (item) document.title = `${singleSeasonShowTitle ?? item.title} - Prexu`;
+  }, [item, singleSeasonShowTitle]);
 
   // Keep the MOUNTED item/episode-child state in sync with watch-state
   // changes that happen while this page stays mounted (prexu-kwqe) — the
@@ -644,23 +678,26 @@ export function useItemDetailData(): ItemDetailData {
     return unsubscribe;
   }, [ratingKey]);
 
-  // Fetch related + extras + "more with actor" (non-critical)
+  // Fetch related + extras + "more with actor" (non-critical). For a
+  // single-season show's season page these are the show's shelves; they
+  // start only once the bundle (including the episode list) has been applied,
+  // so they never hold up the episodes.
+  const target = shelfTarget(item, parentShow, siblingSeasons);
+  const targetKey = target?.ratingKey;
   useEffect(() => {
-    if (!server || !ratingKey || !item) return;
+    if (!server || !ratingKey || !target) return;
     // shelvesLoading is already correct for this item — set by the primary
     // effect from the same bundle this closure's `item` comes from (see
     // isShelfEligible's doc comment for why it isn't decided here).
-    if (item.type !== "movie" && item.type !== "show" && item.type !== "episode") return;
     const controller = new AbortController();
+    const shelfKey = target.ratingKey;
 
-    const roles: PlexRole[] =
-      (item as PlexMovie | PlexShow | PlexEpisode).Role ?? [];
-    const leadActors = roles.slice(0, 2).map((r) => r.tag);
+    const leadActors = target.roles.slice(0, 2).map((r) => r.tag);
 
     const actorSearches = leadActors.map((name) =>
       getMediaByActor(server.uri, server.accessToken, name, controller.signal)
         .then((allItems) => {
-          const items = allItems.filter((m) => m.ratingKey !== ratingKey);
+          const items = allItems.filter((m) => m.ratingKey !== shelfKey);
           return { name, items };
         })
         .catch(() => ({ name, items: [] as PlexMediaItem[] }))
@@ -669,14 +706,14 @@ export function useItemDetailData(): ItemDetailData {
     const relatedPromise = getRelatedItems(
       server.uri,
       server.accessToken,
-      ratingKey,
-      item.type,
+      shelfKey,
+      target.type,
       controller.signal,
     );
 
     Promise.allSettled([
       relatedPromise,
-      getExtras(server.uri, server.accessToken, ratingKey, controller.signal),
+      getExtras(server.uri, server.accessToken, shelfKey, controller.signal),
       Promise.all(actorSearches),
     ]).then(([relResult, extResult, actorResult]) => {
       if (controller.signal.aborted) return;
@@ -694,6 +731,7 @@ export function useItemDetailData(): ItemDetailData {
         "useItemDetailData: shelf state arrival (related/extras/actors) commit",
         {
           ratingKey,
+          shelfKey,
           deltaMs: Math.round(performance.now() - entryTsRef.current),
           relatedCount: relResult.status === "fulfilled" ? relResult.value.length : 0,
           extrasCount: extResult.status === "fulfilled" ? extResult.value.length : 0,
@@ -710,7 +748,7 @@ export function useItemDetailData(): ItemDetailData {
     // `item` object identity (same underlying data) doesn't abort in-flight
     // shelf fetches and restart them from scratch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server, ratingKey, item?.ratingKey]);
+  }, [server, ratingKey, item?.ratingKey, targetKey]);
 
   // Fetch collection items if this movie belongs to a collection
   useEffect(() => {

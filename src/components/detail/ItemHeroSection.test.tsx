@@ -57,7 +57,7 @@ vi.mock("../../services/plex-library", async (importOriginal) => ({
 }));
 
 import ItemHeroSection from "./ItemHeroSection";
-import type { PlexMovie } from "../../types/library";
+import type { PlexMovie, PlexSeason, PlexShow } from "../../types/library";
 
 const MOVIE = {
   ratingKey: "67632",
@@ -290,5 +290,68 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     expect(loadCalls[0][0]).toContain("[detail]");
 
     debugSpy.mockRestore();
+  });
+});
+
+// BAD-711: a single-season show's season page leads with the show's information.
+describe("season hero", () => {
+  const SEASON = {
+    ratingKey: "s1",
+    type: "season",
+    title: "Season 1",
+    index: 1,
+    parentRatingKey: "1",
+    parentTitle: "Agent Kim Reactivated",
+    thumb: "/s1/thumb",
+    leafCount: 8,
+    viewedLeafCount: 0,
+    summary: "",
+  } as unknown as PlexSeason;
+  const SHOW = {
+    ratingKey: "1",
+    type: "show",
+    title: "Agent Kim Reactivated",
+    year: 2023,
+    contentRating: "TV-14",
+    summary: "A retired agent is pulled back in.",
+    Genre: [{ tag: "Action" }, { tag: "Comedy" }],
+    art: "/1/art",
+  } as unknown as PlexShow;
+
+  const renderSeason = (singleSeason: boolean, season = SEASON) =>
+    render(
+      <MemoryRouter>
+        <ItemHeroSection
+          item={season}
+          artUrl={(p) => p}
+          posterUrl={(p) => p}
+          isAdmin={false}
+          onFixMatch={() => {}}
+          refreshItem={() => {}}
+          parentShow={SHOW}
+          singleSeason={singleSeason}
+        />
+      </MemoryRouter>,
+    );
+
+  it("single season: show title as the heading, with year, rating, genres and summary", () => {
+    renderSeason(true);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Agent Kim Reactivated");
+    const meta = screen.getByTestId("hero-meta-row").textContent ?? "";
+    expect(meta).toContain("2023");
+    expect(meta).toContain("TV-14");
+    expect(meta).toContain("Season 1");
+    expect(meta).toContain("8 episodes");
+    expect(screen.getByTestId("hero-genre-row").textContent).toBe("ActionComedy");
+    expect(screen.getByText("A retired agent is pulled back in.")).toBeInTheDocument();
+  });
+
+  it("several seasons: season title as the heading, show link, season's own summary only", () => {
+    renderSeason(false, { ...SEASON, summary: "The season's own summary." } as PlexSeason);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Season 1");
+    expect(screen.getByRole("button", { name: "Agent Kim Reactivated" })).toBeInTheDocument();
+    expect(screen.getByText("The season's own summary.")).toBeInTheDocument();
+    expect(screen.queryByText("A retired agent is pulled back in.")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hero-genre-row")).not.toBeInTheDocument();
   });
 });

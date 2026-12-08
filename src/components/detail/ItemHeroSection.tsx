@@ -47,7 +47,13 @@ interface ItemHeroSectionProps {
   /** For season detail: fade during season switch */
   seasonFading?: boolean;
   /** For season: parent show info */
-  parentShow?: { art?: string } | null;
+  parentShow?: PlexShow | null;
+  /**
+   * For season: the show has only this season, so the season page stands in
+   * for the show page and leads with the show's title, year, rating, genres
+   * and summary (BAD-711).
+   */
+  singleSeason?: boolean;
   /** Server connection for subtitle search */
   serverUri?: string;
   serverToken?: string;
@@ -62,6 +68,7 @@ function ItemHeroSection({
   refreshItem,
   seasonFading,
   parentShow,
+  singleSeason,
   serverUri,
   serverToken,
 }: ItemHeroSectionProps) {
@@ -601,6 +608,61 @@ function ItemHeroSection({
               ...(mobile ? { alignSelf: "center" } : {}),
             }}
           />
+          {singleSeason && parentShow ? (
+            <div style={{
+              ...styles.heroInfo,
+              ...(mobile ? { alignItems: "center" } : {}),
+            }}>
+              <h1 style={{
+                ...styles.heroTitle,
+                fontSize: mobile ? "1.6rem" : bp === "large" ? "2.8rem" : "2.4rem",
+                ...(mobile ? { textAlign: "center" } : {}),
+              }}>{parentShow.title}</h1>
+              <div
+                data-testid="hero-meta-row"
+                style={{
+                  ...styles.metaRow,
+                  ...(mobile ? { justifyContent: "center" } : {}),
+                }}
+              >
+                {parentShow.year && <span>{String(parentShow.year)}</span>}
+                {parentShow.contentRating && typeof parentShow.contentRating === "string" && (
+                  <span style={styles.rating}>{parentShow.contentRating}</span>
+                )}
+                <span>{season.title}</span>
+                <span>{season.leafCount} episode{season.leafCount !== 1 ? "s" : ""}</span>
+                {season.viewedLeafCount > 0 && (
+                  <span>
+                    {season.viewedLeafCount === season.leafCount
+                      ? "All watched"
+                      : `${season.viewedLeafCount} watched`}
+                  </span>
+                )}
+                {renderRatings(
+                  parentShow.Rating,
+                  parentShow.rating,
+                  parentShow.audienceRating,
+                  parentShow.ratingImage,
+                  parentShow.audienceRatingImage
+                )}
+              </div>
+              {parentShow.Genre && parentShow.Genre.length > 0 && (
+                <div data-testid="hero-genre-row" style={styles.genreRow}>
+                  {parentShow.Genre.map((g) => (
+                    <span key={g.tag} style={styles.genreTag}>{g.tag}</span>
+                  ))}
+                </div>
+              )}
+              {(parentShow.summary || season.summary) && (
+                <p style={{
+                  ...styles.summary,
+                  maxWidth: bp === "large" ? "1000px" : "800px",
+                  marginTop: "0.25rem",
+                  ...(mobile ? { textAlign: "center" } : {}),
+                }}>{decodeHtmlEntities(parentShow.summary || season.summary)}</p>
+              )}
+            </div>
+          ) : (
           <div style={{
             ...styles.heroInfo,
             ...(mobile ? { alignItems: "center" } : {}),
@@ -639,6 +701,7 @@ function ItemHeroSection({
               }}>{decodeHtmlEntities(season.summary)}</p>
             )}
           </div>
+          )}
         </div>
       </>
     );
