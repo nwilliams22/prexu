@@ -22,14 +22,22 @@ async function rss() {
   return response.json();
 }
 const row = title => document.querySelector(`section[role="group"][aria-label="${title}"]`);
-/** One entry per card in the row: its title text (the card's first text line). */
+/** One entry per card in the row: its title (PosterCard's first text span). */
 function cardTitles(section) {
   if (!section) return [];
   return [...section.querySelectorAll('button[aria-label="More options"]')].map(button => {
-    const card = button.closest('div[style*="cursor: pointer"]') ?? button.parentElement;
-    return (card?.innerText ?? '').split('\n').map(s => s.trim()).filter(Boolean)[0] ?? '';
+    let card = button.parentElement;
+    while (card && card !== section) {
+      const text = card.lastElementChild;
+      if (text && !text.contains(button) && text.querySelector(':scope > span')) {
+        return text.querySelector(':scope > span').textContent.trim();
+      }
+      card = card.parentElement;
+    }
+    return '';
   });
 }
+const scroller = section => [...(section?.querySelectorAll('div') ?? [])].find(el => el.scrollWidth > el.clientWidth + 1);
 async function run() {
   let stage = 'native-login';
   const metrics = {};
@@ -67,13 +75,50 @@ async function run() {
     metrics.homeWebRssMB = r.webRssMB;
     metrics.homeWebPeakMB = r.webPeakMB;
     metrics.homeTreeRssMB = r.treeRssMB;
-    // The row scrolls horizontally; show its end too.
+    row(TV_ROW).scrollIntoView({ block: 'center' });
+    await sleep(2500);
     await shot('home-recent-tv');
-    const scroller = row(TV_ROW)?.querySelector('[style*="overflow"]');
-    if (scroller) { scroller.scrollLeft = scroller.scrollWidth; await sleep(1500); }
+    // The row scrolls horizontally; show its end too.
+    const strip = scroller(row(TV_ROW));
+    if (strip) { strip.scrollLeft = strip.scrollWidth; await sleep(2500); }
     await shot('home-recent-tv-end');
+
+    // First card: expand its episode list, then open the show from it.
+    if (strip) { strip.scrollLeft = 0; await sleep(500); }
+    metrics.step = 1;
+    row(TV_ROW).querySelector('button[aria-label="Expand details"]').click();
+    await until(() => document.querySelector('button[aria-label="Close episode list"]'), 20000);
+    metrics.step = 2;
+    // The expander panel: the closest ancestor of its close button that
+    // lists episodes, stopping before it would take in the TV row itself.
+    const EP = /S\d{2}E\d{2}/g;
+    const expander = () => {
+      let el = document.querySelector('button[aria-label="Close episode list"]');
+      while (el && !el.contains(row(TV_ROW))) {
+        if ((el.textContent.match(EP) ?? []).length) return el;
+        el = el.parentElement;
+      }
+      return null;
+    };
+    await until(expander, 20000);
+    const panel = expander();
+    metrics.step = 3;
+    metrics.expanderEpisodes = panel.textContent.match(EP).length;
+    panel.scrollIntoView({ block: 'end' });
+    for (let el = panel.parentElement; el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight;
+    await sleep(2500);
+    await shot('home-recent-tv-expanded');
+    [...panel.querySelectorAll('button')].find(b => b.textContent.includes('View Show')).click();
+    await until(() => location.pathname.startsWith('/item/'), 20000);
+    metrics.step = 4;
+    metrics.viewShowRatingKey = Number(location.pathname.split('/').pop());
+    // The detail page has loaded once its heading names the first card's show.
+    await until(() => [...document.querySelectorAll('h1')].some(h => h.textContent.trim() === titles[0]), 30000);
+    metrics.step = 5;
+    await sleep(2000);
+    await shot('home-recent-tv-show-detail');
     await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(metrics) });
-    await emit(stage, metrics.tvCards > 0 && metrics.tvDistinct === metrics.tvCards && metrics.tvBlankTitles === 0 ? 'PASS' : 'FAIL');
+    await emit(stage, metrics.tvCards > 0 && metrics.tvDistinct === metrics.tvCards && metrics.tvBlankTitles === 0 && metrics.expanderEpisodes > 0 && metrics.step === 5 ? 'PASS' : 'FAIL');
     await emit('native-driver');
   } catch {
     await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(metrics) }).catch(() => {});

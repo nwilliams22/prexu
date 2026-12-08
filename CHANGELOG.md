@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   menu now names the server and its connection state.
 - The sign-in and server screens, and every empty and error message, use the
   new look: an icon tile, a clear title, and gradient or outlined buttons.
+- Home's "Recently Added in TV Shows" no longer shrinks to a handful of
+  shows after a whole series is added. The row was built from the 30 newest
+  episodes, so a few bulk-added series could fill it on their own (one
+  library showed only five shows). It now uses the server's own grouped
+  Recently Added list, where a bulk-added show counts once, so the row shows
+  up to about 30 shows, newest first, one card each. A show added whole
+  opens to all of its seasons. A row saved by an older version is discarded
+  instead of shown.
 
 ### Performance
 
