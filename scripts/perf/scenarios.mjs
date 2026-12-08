@@ -10,7 +10,7 @@ const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
@@ -50,7 +50,7 @@ try {
     await sleep(5000);
     if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
     // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
-    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614] };
+    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614], filters: [243, 492], detail: [243, 492] };
     if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
     const child = spawn('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
@@ -62,7 +62,15 @@ try {
     // search = type a query, clear, repeat every 20 s.
     let n = 0;
     while (!finished && (NAV[name] || name === 'search')) {
-      if (NAV[name]) {
+      if (name === 'filters') {
+        // toggle the Unwatched filter on/off every 10 s (re-queries and re-renders the 320-show grid)
+        s.x('xdotool', 'mousemove', '1041', '264', 'click', '1'); if (n++ === 0) { await sleep(3000); s.shot(`${outDir}/filters-on.png`); }
+        await Promise.race([sleep(10000), done]);
+      } else if (name === 'detail') {
+        // open first show detail, hold 20 s, go back, repeat
+        s.x('xdotool', 'mousemove', '500', '440', 'click', '1'); await Promise.race([sleep(4000), done]); if (n++ === 0) s.shot(`${outDir}/detail-page.png`);
+        await Promise.race([sleep(16000), done]); s.x('xdotool', 'mousemove', '415', '126', 'click', '1'); await Promise.race([sleep(4000), done]);
+      } else if (NAV[name]) {
         const btn = Math.floor(n / 25) % 2 === 0 ? '5' : '4';
         s.x('xdotool', 'mousemove', '900', '500', 'click', btn); n++; await Promise.race([sleep(1000), done]);
       } else {
