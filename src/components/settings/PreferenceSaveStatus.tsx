@@ -10,6 +10,7 @@ export const preferenceRows = {
   "playback.playerEngine": ["P1", "playback", "Player Engine"],
   "playback.quality": ["P2", "playback", "Video Quality"],
   "playback.directPlayPreference": ["P3", "playback", "Direct Play Preference"],
+  "playback.autoLowerQuality": ["P8", "playback", "Lower quality automatically when playback stutters"],
   "playback.skipIntroEnabled": ["P4", "playback", "Show Skip Intro button"],
   "playback.skipCreditsEnabled": ["P5", "playback", "Show Skip Credits button"],
   "playback.autoPlayEnabled": ["P6", "playback", "Play next episode automatically"],

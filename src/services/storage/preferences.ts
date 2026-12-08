@@ -17,6 +17,7 @@ export function getDefaultPreferences(): Preferences {
       subtitleSize: 100,
       audioBoost: 100,
       directPlayPreference: "auto",
+      autoLowerQuality: false,
       volumeBoost: 1.0,
       normalizationPreset: "off",
       audioOffsetMs: 0,

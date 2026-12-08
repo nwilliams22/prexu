@@ -24,6 +24,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingSearchEntry[] = [
   entry("P1", "playback", "Video", "Player Engine", "Applies the next time you open the player.", ["mpv native html5"]),
   entry("P2", "playback", "Video", "Video Quality", "Direct play depends on format support and your Direct Play preference."),
   entry("P3", "playback", "Video", "Direct Play Preference", "Auto will direct play compatible files and transcode others."),
+  entry("P8", "playback", "Video", "Lower quality automatically when playback stutters", "When this computer drops too many frames, switch to a lower-resolution server transcode without asking.", ["dropped frames stutter lag slow cpu transcode"]),
   entry("P4", "playback", "Episodes", "Show Skip Intro button", "Show a Skip Intro button during detected intro segments."),
   entry("P5", "playback", "Episodes", "Show Skip Credits button", "Show a Skip Credits or Next Episode button during credits."),
   entry("P6", "playback", "Episodes", "Play next episode automatically", "Start the next available episode after the countdown.", ["auto-play autoplay"]),

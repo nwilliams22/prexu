@@ -27,6 +27,12 @@ import { useTimelineReporting } from "./player/useTimelineReporting";
 import { useStreamSelection } from "./player/useStreamSelection";
 import { useNativePlayer } from "./player/useNativePlayer";
 import {
+  useStarvationFallback,
+  type FallbackSource,
+  type QualityFallbackState,
+} from "./player/useStarvationFallback";
+import { sourceHeight, type FrameSample } from "./player/starvationPolicy";
+import {
   IS_NATIVE_PLAYER_PLATFORM,
   SUPPORTS_PLAYER_MINIMIZE,
   SUPPORTS_PLAYER_POPOUT,
@@ -165,6 +171,13 @@ export interface UsePlayerResult {
   engine: ResolvedEngine;
 
   /**
+   * CPU-starvation fallback (prexu-wl3b.19): an offer to reload at a lower
+   * server-transcode preset when playback cannot keep up. Optional so test
+   * doubles and stubs need not provide it.
+   */
+  qualityFallback?: QualityFallbackState;
+
+  /**
    * Identity-stable slice of this result: everything except the 4 Hz
    * time-pos values (`currentTime` / `buffered`). Both backends memoize
    * this object over stable callbacks + rarely-changing state only, so
@@ -255,6 +268,11 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
   const [itemType, setItemType] = useState("");
   const [parentRatingKey, setParentRatingKey] = useState("");
 
+  // CPU-starvation fallback (prexu-wl3b.19) — see useNativePlayer.
+  const qualityOverrideRef = useRef<string | null>(null);
+  const switchResumeMsRef = useRef<number | null>(null);
+  const [fallbackSource, setFallbackSource] = useState<FallbackSource | null>(null);
+
   // Stream selection sub-hook
   const streams = useStreamSelection(
     server,
@@ -264,6 +282,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
     prefsRef,
     setIsBuffering,
     setPlaybackError,
+    qualityOverrideRef,
   );
 
   // Direct play failure tracking
@@ -314,10 +333,12 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
         server,
         ratingKey,
         preferences: prefsRef.current.playback,
-        offsetOverride: offsetOverrideRef.current,
+        offsetOverride: switchResumeMsRef.current ?? offsetOverrideRef.current,
         directPlayFailed: directPlayFailedRef.current,
         skipCodecCheck: false,
+        qualityOverride: qualityOverrideRef.current ?? undefined,
       });
+      switchResumeMsRef.current = null;
       if (gen !== initGenRef.current) {
         logger.debug("player", "initPlayback superseded", { gen });
         return;
@@ -358,6 +379,13 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       video.playbackRate = playbackRateRef.current;
       video.volume = Math.min(volumeRef.current, 1);
       video.muted = isMutedRef.current;
+
+      setFallbackSource({
+        loadId: gen,
+        sourceKind: prepared.sourceKind,
+        transcodeQuality: prepared.transcodeQuality ?? null,
+        sourceHeightPx: sourceHeight(prepared.media?.videoResolution),
+      });
 
       if (prepared.sourceKind === "local") {
         const { convertFileSrc } = await import("@tauri-apps/api/core");
@@ -473,6 +501,8 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
   // Init on mount / when ratingKey changes
   useEffect(() => {
     directPlayFailedRef.current = false;
+    qualityOverrideRef.current = null;
+    switchResumeMsRef.current = null;
     initPlayback();
     return () => {
       initGenRef.current++;
@@ -486,6 +516,48 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
   const initPlaybackRef = useRef(initPlayback);
   initPlaybackRef.current = initPlayback;
 
+  // HTML5 frame samples: getVideoPlaybackQuality() deltas, polled at 1 Hz.
+  const subscribeQuality = useCallback((onSample: (s: FrameSample) => void) => {
+    let prev: { dropped: number; total: number; at: number } | null = null;
+    const id = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || typeof video.getVideoPlaybackQuality !== "function") return;
+      if (video.paused || video.seeking || document.hidden) {
+        prev = null;
+        return;
+      }
+      const q = video.getVideoPlaybackQuality();
+      const at = performance.now();
+      const cur = { dropped: q.droppedVideoFrames, total: q.totalVideoFrames, at };
+      if (prev && cur.total >= prev.total && cur.dropped >= prev.dropped) {
+        onSample({
+          atMs: at,
+          dropped: cur.dropped - prev.dropped,
+          expected: cur.total - prev.total,
+          intervalMs: Math.round(at - prev.at),
+        });
+      }
+      prev = cur;
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const switchQuality = useCallback((preset: string) => {
+    qualityOverrideRef.current = preset;
+    switchResumeMsRef.current = Math.round((videoRef.current?.currentTime ?? 0) * 1000);
+    directPlayFailedRef.current = false;
+    hlsLoader.destroyHls();
+    void initPlaybackRef.current();
+  }, [hlsLoader]);
+  const qualityFallback = useStarvationFallback({
+    ratingKey,
+    source: isLoading || playbackError ? null : fallbackSource,
+    isPlaying,
+    autoSwitch: preferences.playback?.autoLowerQuality ?? false,
+    subscribe: subscribeQuality,
+    onSwitch: switchQuality,
+  });
+  const noteSeekForFallback = qualityFallback.noteSeek;
+
   // ── Video event listeners ──
   useEffect(() => {
     const video = videoRef.current;
@@ -493,6 +565,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
 
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
+    const onSeeking = () => noteSeekForFallback();
     const onWaiting = () => setIsBuffering(true);
     const onPlaying = () => setIsBuffering(false);
     const onCanPlay = () => {
@@ -545,6 +618,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
     video.addEventListener("emptied", onEmptied);
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
+    video.addEventListener("seeking", onSeeking);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("playing", onPlaying);
     video.addEventListener("canplay", onCanPlay);
@@ -557,6 +631,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       video.removeEventListener("emptied", onEmptied);
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
+      video.removeEventListener("seeking", onSeeking);
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("canplay", onCanPlay);
@@ -565,7 +640,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onError);
     };
-  }, [server, ratingKey, hlsLoader, timeline]);
+  }, [server, ratingKey, hlsLoader, timeline, noteSeekForFallback]);
 
   // ── Fullscreen listener ──
   useEffect(() => {
@@ -766,6 +841,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       subscribeToEof,
       applySubtitleStyle,
       applyAudioEnhancement,
+      qualityFallback,
       engine: "html5",
     }),
     [
@@ -805,6 +881,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       subscribeToEof,
       applySubtitleStyle,
       applyAudioEnhancement,
+      qualityFallback,
     ],
   );
 

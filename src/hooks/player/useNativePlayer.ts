@@ -46,6 +46,9 @@ import type {
 } from "../../types/preferences";
 import type { PlayerChrome, PlayerLoadOptions, UsePlayerResult } from "../usePlayer";
 import { logger, redactUrl } from "../../services/logger";
+import { listenPlayerPerf } from "../../types/player-perf";
+import { frameSampleFromPerf, sourceHeight, type FrameSample } from "./starvationPolicy";
+import { useStarvationFallback, type FallbackSource } from "./useStarvationFallback";
 
 /** Shape of the player_engine_status IPC response (prexu-axj4.4 contract). */
 interface PlayerEngineStatus {
@@ -139,6 +142,12 @@ export function useNativePlayer(
   isMutedRef.current = isMuted;
   const offsetOverrideRef = useRef(offsetOverride);
   offsetOverrideRef.current = offsetOverride;
+  // CPU-starvation fallback (prexu-wl3b.19): a lower-quality reload of the
+  // same item forces a transcode at this preset, resuming from this position.
+  // Both are cleared when the item changes.
+  const qualityOverrideRef = useRef<string | null>(null);
+  const switchResumeMsRef = useRef<number | null>(null);
+  const [fallbackSource, setFallbackSource] = useState<FallbackSource | null>(null);
 
   // ── Linux-only reveal-mute workaround (prexu-axj4.5) ──
   // On Linux native, mpv's audio for a newly-loaded file starts slightly
@@ -405,10 +414,12 @@ export function useNativePlayer(
         server,
         ratingKey,
         preferences: prefsRef.current.playback,
-        offsetOverride: offsetOverrideRef.current,
+        offsetOverride: switchResumeMsRef.current ?? offsetOverrideRef.current,
         directPlayFailed: directPlayFailedRef.current,
         skipCodecCheck: true,
+        qualityOverride: qualityOverrideRef.current ?? undefined,
       });
+      switchResumeMsRef.current = null;
       if (gen !== initGenRef.current) {
         logger.debug("player", "initPlayback superseded", { gen });
         return;
@@ -466,6 +477,12 @@ export function useNativePlayer(
       })();
 
       logger.debug("player", "URL chosen", { kind: prepared.sourceKind, url: redactUrl(prepared.url) });
+      setFallbackSource({
+        loadId: gen,
+        sourceKind: prepared.sourceKind,
+        transcodeQuality: prepared.transcodeQuality ?? null,
+        sourceHeightPx: sourceHeight(prepared.media?.videoResolution),
+      });
 
       // load_url runs ensure_init server-side which actually creates the
       // mpv handle. Volume/mute commands assume an initialised handle, so
@@ -689,6 +706,8 @@ export function useNativePlayer(
   // unmount-only effect below.
   useEffect(() => {
     directPlayFailedRef.current = false;
+    qualityOverrideRef.current = null;
+    switchResumeMsRef.current = null;
     initPlayback();
     return () => {
       initGenRef.current++;
@@ -765,6 +784,39 @@ export function useNativePlayer(
   // slice and feeds long-lived consumers (keyboard handler, WT sync).
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
+
+  const subscribePerf = useCallback((onSample: (s: FrameSample) => void) => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void listenPlayerPerf((perf) => {
+      const sample = frameSampleFromPerf(perf, performance.now());
+      if (sample) onSample(sample);
+    }).then((u) => {
+      if (cancelled) u();
+      else unlisten = u;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+  const switchQuality = useCallback((preset: string) => {
+    qualityOverrideRef.current = preset;
+    switchResumeMsRef.current = Math.round(timeline.currentTimeRef.current * 1000);
+    directPlayFailedRef.current = false;
+    setPlaybackError(null);
+    initPlayback();
+  }, [initPlayback, timeline]);
+  const qualityFallback = useStarvationFallback({
+    ratingKey,
+    source: isLoading || playbackError ? null : fallbackSource,
+    isPlaying,
+    autoSwitch: preferences.playback?.autoLowerQuality ?? false,
+    subscribe: subscribePerf,
+    onSwitch: switchQuality,
+  });
+  const noteSeekForFallback = qualityFallback.noteSeek;
+
   const togglePlay = useCallback(() => {
     const playing = isPlayingRef.current;
     // A second click can arrive before mpv reports the first pause change.
@@ -776,8 +828,9 @@ export function useNativePlayer(
 
   const seek = useCallback((time: number) => {
     logger.debug("player", "seek", { seconds: time });
+    noteSeekForFallback();
     invoke("player_seek", { seconds: time }).catch(() => {});
-  }, []);
+  }, [noteSeekForFallback]);
 
   const setPlaybackRate = useCallback((rate: number) => {
     if (!Number.isFinite(rate) || rate < 0.5 || rate > 2) return;
@@ -1078,6 +1131,7 @@ export function useNativePlayer(
       subscribeToEof,
       applySubtitleStyle,
       applyAudioEnhancement,
+      qualityFallback,
       engine: "native",
     }),
     [
@@ -1117,6 +1171,7 @@ export function useNativePlayer(
       subscribeToEof,
       applySubtitleStyle,
       applyAudioEnhancement,
+      qualityFallback,
     ],
   );
 

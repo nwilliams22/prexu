@@ -384,3 +384,59 @@ Readings:
 - `prexu-wl3b.13` 4K HEVC10 intermittently starts with `hwdec-current=no` (2 of 4 early runs).
 - `prexu-wl3b.14` `mpv error: Raw(-15)` at clip end (2 occurrences).
 - `prexu-wl3b.15` ~140 context switches/s while paused.
+
+# Dropped-frame fallback (BAD-676, bead `prexu-wl3b.19`)
+
+What Prexu does when the machine cannot decode or present a direct-play
+stream fast enough (typically software decode of a codec the GPU does not
+support). Code: `src/hooks/player/starvationPolicy.ts` (rules, unit-tested in
+`starvationPolicy.test.ts`) and `src/hooks/player/useStarvationFallback.ts`
+(lifecycle, `useStarvationFallback.test.ts`).
+
+## Inputs
+
+- Native (Linux/Windows mpv): `player://perf`, at most 1 Hz while playing and
+  visible. Expected frames = `estimatedVfFps × intervalMs / 1000`; dropped =
+  `droppedDelta` (output + decoder drops). Samples without an fps estimate are
+  skipped.
+- HTML5: `video.getVideoPlaybackQuality()` polled at 1 Hz while playing, not
+  seeking and the document is visible. Expected = Δ`totalVideoFrames`,
+  dropped = Δ`droppedVideoFrames`.
+
+## Rule
+
+| Parameter | Value |
+| --- | --- |
+| Trigger | dropped / expected **> 5 %** over the window |
+| Window | sliding **10 s**; must cover **≥ 8 s** of samples before it can trigger |
+| Start grace | samples in the first **5 s** after a source loads are ignored |
+| Seek / resume grace | a seek or resume from pause empties the window and ignores the next **3 s** |
+
+These are the starting values from the ticket. Real-run tuning results are
+recorded below once measured; until then they are unverified on hardware.
+
+## Behaviour
+
+- Never fires while paused (no samples), during a seek grace, or when the
+  current source is already a transcode at the lowest preset (480p): that case
+  logs `player:perf` INFO once and offers nothing.
+- Next preset: direct play / local file → highest preset strictly below the
+  source height (4K → 1080p, 1080p → 720p; SD → 480p). Transcode at a preset
+  → one rung down (1080p → 720p → 480p).
+- Default: a non-blocking prompt, "Switch to <preset> (server transcode)" /
+  "Keep current quality". Accepting reloads the same item at the current
+  position as a server transcode at that preset (it also overrides the
+  preference for later audio/subtitle switches in that item). "Keep current
+  quality" hides the offer for the rest of the item; the next item starts
+  fresh.
+- Settings → Playback → "Lower quality automatically when playback
+  stutters" (`playback.autoLowerQuality`, default off) skips the prompt.
+- Logging (`player:perf`): WARN on trigger with drop ratio, source kind,
+  preset and offer; INFO on switch (accepted / automatic) and on dismiss.
+
+## Measured tuning
+
+Not yet run. Acceptance on BAD-676: real Linux app under the BAD-674 low-end
+cgroup profile with hwdec forced off — the QA 4K HEVC10 fixture must trigger
+the offer, accepting must continue from the same position with drops back
+under the threshold, and 1080p H.264 direct play must not trigger it.

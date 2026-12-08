@@ -45,6 +45,7 @@ import PopoutDragStrip from "../components/player/PopoutDragStrip";
 import PopoutExitButton from "../components/player/PopoutExitButton";
 import PopoutResizeZones from "../components/player/PopoutResizeZones";
 import SkipSegmentButton from "../components/player/SkipSegmentButton";
+import QualityFallbackPrompt from "../components/player/QualityFallbackPrompt";
 import QueuePanel from "../components/player/QueuePanel";
 import PostPlayScreen from "../components/player/PostPlayScreen";
 import KeyboardShortcutsOverlay from "../components/player/KeyboardShortcutsOverlay";
@@ -882,6 +883,15 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
           onDismiss={dismissSegment}
           hasNextEpisode={hasNextItem}
           onNextEpisode={canChangeItem ? handleNextEpisode : undefined}
+        />
+      )}
+
+      {/* CPU-starvation offer (prexu-wl3b.19): non-blocking, playback continues. */}
+      {player.qualityFallback?.offer && !player.isLoading && !player.playbackError && (
+        <QualityFallbackPrompt
+          offer={player.qualityFallback.offer}
+          onAccept={player.qualityFallback.accept}
+          onDismiss={player.qualityFallback.dismiss}
         />
       )}
 

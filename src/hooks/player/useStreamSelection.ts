@@ -27,6 +27,8 @@ export function useStreamSelection(
   prefsRef: React.MutableRefObject<{ playback: { quality: string; subtitleSize: number; audioBoost: number } }>,
   setIsBuffering: (v: boolean) => void,
   setPlaybackError: (msg: string | null) => void,
+  /** Starvation-fallback preset that overrides the preference (prexu-wl3b.19). */
+  qualityOverrideRef?: React.RefObject<string | null>,
 ): StreamSelectionResult {
   const [audioTracks, setAudioTracks] = useState<PlexStream[]>([]);
   const [subtitleTracks, setSubtitleTracks] = useState<PlexStream[]>([]);
@@ -53,7 +55,7 @@ export function useStreamSelection(
           audioStreamId: streamId,
           subtitleStreamId: selectedSubtitleId ?? undefined,
           audioCodec: newAudioCodec,
-          quality: pb.quality,
+          quality: qualityOverrideRef?.current ?? pb.quality,
           subtitleSize: pb.subtitleSize,
           audioBoost: pb.audioBoost,
           onError: (msg) => setPlaybackError(msg),
@@ -83,7 +85,7 @@ export function useStreamSelection(
           audioStreamId: selectedAudioId ?? undefined,
           subtitleStreamId: streamId ?? undefined,
           audioCodec: currentAudioCodec,
-          quality: pb.quality,
+          quality: qualityOverrideRef?.current ?? pb.quality,
           subtitleSize: pb.subtitleSize,
           audioBoost: pb.audioBoost,
           onError: (msg) => setPlaybackError(msg),

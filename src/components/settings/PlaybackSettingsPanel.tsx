@@ -29,6 +29,9 @@ export function PlaybackSettingsPanel({ playback: pb, updatePlayback }: Playback
           <option value="auto">Auto</option><option value="always">Always try direct play</option><option value="never">Always transcode</option>
         </select>}
       </PreferenceRow>
+      <PreferenceRow path="playback.autoLowerQuality" label="Lower quality automatically when playback stutters" help="When this computer drops too many frames, switch to a lower-resolution server transcode without asking. When off, the player asks first.">
+        {(props) => <input {...props} type="checkbox" checked={pb.autoLowerQuality} onChange={(e) => updatePlayback({ autoLowerQuality: e.target.checked })} />}
+      </PreferenceRow>
     </SettingsSection>
     <SettingsSection title="Episodes">
       {([

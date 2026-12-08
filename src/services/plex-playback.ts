@@ -423,6 +423,8 @@ export interface PreparedSource {
   sourceKind: SourceKind;
   /** True when the URL is a raw local file path from getLocalFilePath. */
   isLocal: boolean;
+  /** Preset the server transcode was requested at; undefined for local/direct. */
+  transcodeQuality?: string;
 }
 
 export interface PrepareSourceArgs {
@@ -435,6 +437,9 @@ export interface PrepareSourceArgs {
   /** True when the backend handles every codec natively (e.g. mpv) and the
    *  HTML5 canDirectPlay() codec whitelist should be bypassed. */
   skipCodecCheck?: boolean;
+  /** Force a server transcode at this preset, skipping local files and direct
+   *  play. Set by the CPU-starvation fallback (prexu-wl3b.19). */
+  qualityOverride?: string;
 }
 
 /** Minimal offline metadata from the existing persisted download record.
@@ -475,7 +480,7 @@ function offlineMetadata(download: DownloadItem): PlexMediaItem {
  *    transcode files it can decode natively.
  */
 export async function prepareSource(args: PrepareSourceArgs): Promise<PreparedSource> {
-  const { server, ratingKey, preferences: pb, offsetOverride, directPlayFailed = false, skipCodecCheck = false } = args;
+  const { server, ratingKey, preferences: pb, offsetOverride, directPlayFailed = false, skipCodecCheck = false, qualityOverride } = args;
 
   logger.debug("player", "prepareSource", { ratingKey, directPlayFailed, skipCodecCheck });
 
@@ -540,8 +545,9 @@ export async function prepareSource(args: PrepareSourceArgs): Promise<PreparedSo
     serverViewOffset: playable.viewOffset ?? 0,
   });
 
-  // Check for a locally downloaded file first.
-  if (localPath) {
+  // Check for a locally downloaded file first. A quality override needs the
+  // server, so it skips the local file.
+  if (localPath && !qualityOverride) {
     logger.debug("player", "URL chosen: local file", { ratingKey });
     return {
       url: localPath,
@@ -570,6 +576,7 @@ export async function prepareSource(args: PrepareSourceArgs): Promise<PreparedSo
   const codecOk = skipCodecCheck || pb.quality === "original" || await canDirectPlay(media, ratingKey);
   const directPlayPossible =
     !directPlayFailed &&
+    !qualityOverride &&
     (
       (pb.directPlayPreference === "always" && codecOk) ||
       (pb.directPlayPreference === "auto" && codecOk)
@@ -578,7 +585,8 @@ export async function prepareSource(args: PrepareSourceArgs): Promise<PreparedSo
   logger.info("playback", "sourceDecision", {
     ratingKey: diagnosticRatingKey(ratingKey),
     route: directPlayPossible ? "direct" : "transcode",
-    reason: directPlayFailed ? "previous-direct-play-failure"
+    reason: qualityOverride ? "starvation-quality-override"
+      : directPlayFailed ? "previous-direct-play-failure"
       : pb.directPlayPreference === "never" ? "preference-never"
       : !codecOk ? "codec-gate-rejected"
       : skipCodecCheck ? "native-gate-bypass"
@@ -616,11 +624,14 @@ export async function prepareSource(args: PrepareSourceArgs): Promise<PreparedSo
   const url = await buildTranscodeUrl(server.uri, server.accessToken, ratingKey, {
     audioStreamId: defaultAudio?.id,
     subtitleStreamId: defaultSub?.id,
-    quality: pb.quality,
+    quality: qualityOverride ?? pb.quality,
     subtitleSize: pb.subtitleSize,
     audioBoost: pb.audioBoost,
     audioCodec: defaultAudio?.codec ?? media.audioCodec,
   });
+  // buildTranscodeUrl maps unknown keys ("original") to 1080p; report that.
+  const requested = qualityOverride ?? pb.quality;
+  const transcodeQuality = QUALITY_PRESETS[requested] ? requested : "1080p";
   return {
     url,
     item,
@@ -633,6 +644,7 @@ export async function prepareSource(args: PrepareSourceArgs): Promise<PreparedSo
     defaultSub,
     sourceKind: "transcode",
     isLocal: false,
+    transcodeQuality,
   };
 }
 

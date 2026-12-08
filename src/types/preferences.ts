@@ -29,6 +29,10 @@ export interface PlaybackPreferences {
   subtitleSize: number;
   audioBoost: number;
   directPlayPreference: "auto" | "always" | "never";
+  /** Switch to the next lower server-transcode preset without asking when
+   *  playback drops frames it cannot keep up with (prexu-wl3b.19). Off by
+   *  default: the player offers the switch as a prompt instead. */
+  autoLowerQuality: boolean;
   volumeBoost: number;
   normalizationPreset: NormalizationPreset;
   audioOffsetMs: number;

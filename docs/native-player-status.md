@@ -41,6 +41,14 @@ archived for historical context; its resume instructions are obsolete.
   handler. Transition chrome hides while geometry is changing.
 - Linux mpv warmup, event-driven property observation, streaming local-file
   responses, and compositor quiescence outside active playback.
+- Dropped-frame fallback (`prexu-wl3b.19`): when playback cannot keep up
+  (native `player://perf`, HTML5 `getVideoPlaybackQuality()`), the player
+  offers a non-blocking switch to the next lower server-transcode preset at
+  the current position, or switches without asking when Settings → Playback
+  → "Lower quality automatically when playback stutters" is on (default
+  off). Thresholds and rules: `docs/performance.md`, "Dropped-frame
+  fallback". Unit-tested; real-app acceptance under the low-end profile is
+  tracked on BAD-676.
 
 ## Validation and remaining acceptance
 

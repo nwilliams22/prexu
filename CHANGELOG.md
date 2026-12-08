@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Playback
+
+- When this computer drops too many frames to keep up with a video, the player
+  now offers to switch to a lower-resolution server transcode from the same
+  position. A new Playback setting switches automatically instead (off by
+  default). Thresholds: `docs/performance.md`, "Dropped-frame fallback".
+
 ### Actor pages
 
 - Actor pages work without a relay. They used to show only an error with an
