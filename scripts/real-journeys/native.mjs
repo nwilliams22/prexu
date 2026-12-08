@@ -21,7 +21,10 @@ const moveMode = process.env.PREXU_JOURNEY_DOWNLOAD_MOVE === '1';
 const queueMode = moveMode || process.env.PREXU_JOURNEY_DOWNLOAD_QUEUE === '1';
 let queueFixtures, queueProxy, queueProxyUrl;
 const resumedRanges = [];
-const scrollMode = process.env.PREXU_JOURNEY_SCROLL_RESTORE === '1';
+// PREXU_JOURNEY_GRID_MEMORY=1 measures web-process RSS on the 520-item QA grid (BAD-634).
+const gridMode = process.env.PREXU_JOURNEY_GRID_MEMORY === '1';
+const scrollMode = gridMode || process.env.PREXU_JOURNEY_SCROLL_RESTORE === '1';
+const gridScrollMs = Number(process.env.PREXU_JOURNEY_GRID_SCROLL_MS || 180000);
 const actorMode = process.env.PREXU_JOURNEY_ACTOR === '1';
 let scrollMetrics;
 let displayNumber;
@@ -46,6 +49,33 @@ function child(command, args, env) {
   children.push(process);
   process.on('error', () => finish('child-start'));
   return process;
+}
+/** RSS of the app's process tree from /proc: WebKitWebProcess alone (current
+ *  and high-water mark) and the whole tree, in MiB. */
+async function appMemory() {
+  const { readdir } = await import('node:fs/promises');
+  const procs = new Map();
+  for (const pid of (await readdir('/proc')).filter(name => /^\d+$/.test(name))) {
+    try {
+      const status = await readFile(`/proc/${pid}/status`, 'utf8');
+      const field = name => Number(status.match(new RegExp(`^${name}:\\s+(\\S+)`, 'm'))?.[1] || 0);
+      procs.set(Number(pid), { ppid: field('PPid'), name: status.match(/^Name:\s+(.*)$/m)?.[1] || '', rss: field('VmRSS'), hwm: field('VmHWM') });
+    } catch { /* Exited while scanning. */ }
+  }
+  const tree = new Set(app?.pid ? [app.pid] : []);
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const [pid, p] of procs) if (!tree.has(pid) && tree.has(p.ppid)) { tree.add(pid); grown = true; }
+  }
+  let webRss = 0, webPeak = 0, treeRss = 0;
+  for (const pid of tree) {
+    const p = procs.get(pid);
+    if (!p) continue;
+    treeRss += p.rss;
+    if (p.name.startsWith('WebKitWebProces')) { webRss += p.rss; webPeak += p.hwm; }
+  }
+  const mb = kb => Math.round(kb / 1024);
+  return { webRssMB: mb(webRss), webPeakMB: mb(webPeak), treeRssMB: mb(treeRss) };
 }
 async function request(url, options = {}) {
   const response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -135,7 +165,7 @@ try {
         try {
           if (req.url === `${endpoint}/driver.js` && req.method === 'GET') {
             res.setHeader('Content-Type', 'text/javascript');
-            res.end((await readFile(new URL(actorMode ? './actor-driver.js' : scrollMode ? './scroll-restore-driver.js' : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')));
+            res.end((await readFile(new URL(actorMode ? './actor-driver.js' : scrollMode ? (gridMode ? './grid-memory-driver.js' : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')));
             return;
           }
           if (req.method !== 'POST') throw new Error('method');
@@ -204,12 +234,16 @@ try {
             if (!/^\d+$/.test(windowId || '')) throw new Error('event');
             const resized = spawnSync('xdotool', ['windowsize', windowId, searchMode ? '1200' : actorMode ? '1280' : '1900', searchMode ? '760' : actorMode ? '800' : '1000', 'windowmove', windowId, '0', '0'], { env, stdio: 'ignore', timeout: 1000 });
             if (resized.status !== 0) throw new Error('event');
+          } else if (gridMode && req.url === `${endpoint}/rss`) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(await appMemory()));
+            return;
           } else if (scrollMode && req.url === `${endpoint}/metrics`) {
             const input = JSON.parse(body);
             if (!input || typeof input !== 'object' || Object.values(input).some(v => typeof v !== 'number' || !Number.isFinite(v))) throw new Error('event');
             scrollMetrics = input;
           } else if ((cleanupMode || queueMode || storageMode || searchMode || scrollMode || actorMode) && req.url === `${endpoint}/screenshot`) {
-            if (![...(actorMode ? ['actor-plex-person', 'actor-on-server', 'watch-together-not-set-up', 'actor-plex-person-relay-up', 'actor-on-server-relay-up', 'watch-together-relay-up'] : []), ...(scrollMode ? ['library-before', 'library-after-back', 'library-fresh', 'library-deep-30', 'library-deep-60', 'library-deep-90', 'library-deep-45'] : []), 'setting-on', 'setting-off', 'same-session-on', 'same-session-off', 'enabled-removed', 'disabled-retained', 'failure', 'grouped', 'search-detail', 'paused', 'complete', 'diagnostic', 'storage-summary', 'storage-warning', 'move-confirm', 'move-complete', 'move-playback'].includes(body) || !displayNumber || !process.env.PREXU_JOURNEY_SCREENSHOTS) throw new Error('event');
+            if (![...(actorMode ? ['actor-plex-person', 'actor-on-server', 'watch-together-not-set-up', 'actor-plex-person-relay-up', 'actor-on-server-relay-up', 'watch-together-relay-up'] : []), ...(gridMode ? ['grid-loaded', 'grid-mid', 'grid-end'] : []), ...(scrollMode ? ['library-before', 'library-after-back', 'library-fresh', 'library-deep-30', 'library-deep-60', 'library-deep-90', 'library-deep-45'] : []), 'setting-on', 'setting-off', 'same-session-on', 'same-session-off', 'enabled-removed', 'disabled-retained', 'failure', 'grouped', 'search-detail', 'paused', 'complete', 'diagnostic', 'storage-summary', 'storage-warning', 'move-confirm', 'move-complete', 'move-playback'].includes(body) || !displayNumber || !process.env.PREXU_JOURNEY_SCREENSHOTS) throw new Error('event');
             await mkdir(process.env.PREXU_JOURNEY_SCREENSHOTS, { recursive: true });
             if (actorMode) {
               // WebKit under Xvfb can leave the last frame on screen; a size
@@ -287,7 +321,7 @@ try {
     if (!ending) launch();
   };
   launch();
-  const timer = setTimeout(() => finish('deadline'), 480000);
+  const timer = setTimeout(() => finish('deadline'), 480000 + (gridMode ? gridScrollMs : 0));
   const result = await completed;
   clearTimeout(timer);
   if (result !== 'PASS') { stage = result === 'FAIL' ? 'native-run' : result; throw new Error('native'); }
