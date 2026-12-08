@@ -412,8 +412,10 @@ support). Code: `src/hooks/player/starvationPolicy.ts` (rules, unit-tested in
 | Start grace | samples in the first **5 s** after a source loads are ignored |
 | Seek / resume grace | a seek or resume from pause empties the window and ignores the next **3 s** |
 
-These are the starting values from the ticket. Real-run tuning results are
-recorded below once measured; until then they are unverified on hardware.
+These are the values proposed on the ticket. They are kept after the GPU-lab
+run below: they separated a starved 4K decode (55 %) from clean playback
+(0 %) with a wide margin, and the offer appeared 15 s after Play. They have
+not been tested against real-world content with occasional single-frame drops.
 
 ## Behaviour
 
@@ -436,6 +438,28 @@ recorded below once measured; until then they are unverified on hardware.
 
 ## Measured tuning
 
+### GPU lab (RTX 5090), software decode under a CPU quota — acceptance run (2026-12-08)
+
+Release build of `89bd2cd` on the GPU lab PC (Ryzen 7 9850X3D, 16 threads,
+RTX 5090 presenting through NVIDIA GL), hidden 1920×1080 KWin session,
+`PREXU_MPV_HWDEC=no`, null audio, QA Test Server, Direct Play = Auto, driven
+through the real UI (search → item → Play) with AT-SPI. Single runs. Drop
+figures are summed from the `[player:perf]` samples.
+
+| App limit | Title | Result |
+| --- | --- | --- |
+| `taskset -c 0-1` | 4K HEVC10 direct | 0 drops in 64 s, no offer (on time, burned-in timecode 00:01:04) |
+| `taskset -c 0` | 4K HEVC10 direct | 0 drops in 65 s, no offer |
+| `CPUQuota=40%`, CPUs 0-3 | 4K HEVC10 direct | **213 / 386 frames dropped (55.2 %)**; offer "Switch to 1080p (server transcode)" 15 s after Play |
+| same | after accepting | `starvation-quality-override` → 1080p transcode resumed at ~12 s; **0 / 630 dropped** over 26 samples; no second offer |
+| same | 1080p H.264 direct (control) | **0 / 1420 dropped** over 58 samples; no offer |
+
+`CPUQuota` is a `systemd-run --user --scope` limit on the app, which stands in
+for the BAD-674 low-end profile until that exists. The QA 4K fixture is a
+low-complexity test pattern: one logical CPU of this machine decodes it in
+software in real time, so only a quota below one core starves it. Evidence
+is attached to BAD-676.
+
 ### bd-server, Xvfb, `PREXU_MPV_HWDEC=no` (2026-12-08, debug build, single runs)
 
 `PREXU_JOURNEY_STARVATION=1 node scripts/real-journeys/native.mjs` (see
@@ -447,19 +471,13 @@ when it triggered. Every drop was at the video output (`vo=`, `dec=0`).
 | `taskset -c 0-1` | offer at 48 % | offer again (720p) at 87 % | offer at 84 % |
 | all 12 cores | offer at 84 % | no second offer within 15 s | offer at 56 % |
 
-The offer, the accept path, the transcode at the same position and the
-dismiss path all ran in the real app. **These numbers do not tune or accept
-the policy.** Xvfb has no GPU: mpv's output and WebKit both render on Mesa
-llvmpipe, so even 1080p H.264 on 12 cores cannot be presented at 24 fps and a
-transcode does not help. The bottleneck there is rendering, not decoding.
-Tuning needs a machine whose GPU presents the video while mpv decodes in
-software (`PREXU_MPV_HWDEC=no`), under the BAD-674 low-end profile.
+Not usable for tuning or acceptance. Xvfb has no GPU, so mpv's output and
+WebKit both render on Mesa llvmpipe. Even 1080p H.264 on 12 cores cannot be
+presented at 24 fps there, and a transcode does not help because the
+bottleneck is rendering, not decoding. The journey mode is still useful as a
+smoke test of the offer/accept path.
 
-Open question for that run: the policy cannot tell decode-bound drops from
-render-bound drops. If render-bound drops show up on real hardware, gate the
-offer on `hwdecCurrent === "no"` or on drops improving after the first switch.
-
-Acceptance on BAD-676 is still pending: real Linux app under the BAD-674 low-end
-cgroup profile with hwdec forced off — the QA 4K HEVC10 fixture must trigger
-the offer, accepting must continue from the same position with drops back
-under the threshold, and 1080p H.264 direct play must not trigger it.
+Known limit: the policy cannot tell decode-bound drops from render-bound drops
+(the Xvfb case). On such a machine the offer steps down the ladder and stops
+at 480p. If this shows up on real hardware, gate the offer on
+`hwdecCurrent === "no"` or on drops improving after the first switch.

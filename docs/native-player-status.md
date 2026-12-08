@@ -47,8 +47,10 @@ archived for historical context; its resume instructions are obsolete.
   the current position, or switches without asking when Settings → Playback
   → "Lower quality automatically when playback stutters" is on (default
   off). Thresholds and rules: `docs/performance.md`, "Dropped-frame
-  fallback". Unit-tested; real-app acceptance under the low-end profile is
-  tracked on BAD-676.
+  fallback". Accepted on Linux on 2026-12-08 (BAD-676): GPU lab, software
+  decode, app under `CPUQuota=40%`. 4K HEVC10 raised the offer, the 1080p
+  transcode resumed at the same position with 0 drops, and 1080p H.264 did
+  not raise it. Windows and macOS HTML5 are not yet exercised in the real app.
 
 ## Validation and remaining acceptance
 
