@@ -19,6 +19,7 @@ mod probe_snapshot;
 // Other targets omit libmpv (see Cargo.toml per-target dependency tables).
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 mod player;
+mod system_hints;
 mod util;
 #[cfg(target_os = "linux")]
 mod webkit_stability;
@@ -750,6 +751,7 @@ pub fn run() {
         probe_commands::probe_driver,
         start_proxy,
         app_ready,
+        system_hints::get_hardware_hints,
         downloads::get_downloads_dir,
         downloads::relocation::choose_downloads_folder,
         downloads::relocation::move_downloads_folder,
@@ -802,6 +804,7 @@ pub fn run() {
         probe_commands::probe_driver,
         start_proxy,
         app_ready,
+        system_hints::get_hardware_hints,
         downloads::get_downloads_dir,
         downloads::relocation::choose_downloads_folder,
         downloads::relocation::move_downloads_folder,
@@ -843,6 +846,7 @@ pub fn run() {
         probe_commands::probe_driver,
         start_proxy,
         app_ready,
+        system_hints::get_hardware_hints,
         downloads::get_downloads_dir,
         downloads::relocation::choose_downloads_folder,
         downloads::relocation::move_downloads_folder,

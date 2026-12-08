@@ -76,6 +76,8 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_DirectComposition",
     "Win32_System_Com",
+    # prexu-6blw.1: GlobalMemoryStatusEx for the Auto visual-effects hints.
+    "Win32_System_SystemInformation",
     # Path C3d: harden the process DLL search path + Authenticode-verify the
     # ANGLE DLLs before loading (no sideloading/planting).
     "Win32_System_LibraryLoader",
