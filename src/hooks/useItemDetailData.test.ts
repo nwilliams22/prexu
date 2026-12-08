@@ -599,12 +599,27 @@ describe("useItemDetailData", () => {
     it("skip on: the show redirects to its season, and the season page loads the show's shelves after the episodes", async () => {
       setSkip(true);
       serveShow(["s1"]);
-      mockGetRelatedItems.mockResolvedValue([{ ratingKey: "r1", type: "show", title: "Related" }]);
-      mockGetExtras.mockResolvedValue([{ ratingKey: "x1", type: "clip", title: "Trailer" }]);
-      mockGetMediaByActor.mockResolvedValue([
-        { ratingKey: "1", type: "show", title: "Show A" },
-        { ratingKey: "m9", type: "movie", title: "Other" },
-      ]);
+      // Shelf fetches wait on a gate, so the loading state between the
+      // episodes and the shelves is observed rather than raced (prexu-or8x).
+      let releaseShelves!: () => void;
+      const shelvesGate = new Promise<void>((resolve) => {
+        releaseShelves = resolve;
+      });
+      mockGetRelatedItems.mockImplementation(async () => {
+        await shelvesGate;
+        return [{ ratingKey: "r1", type: "show", title: "Related" }];
+      });
+      mockGetExtras.mockImplementation(async () => {
+        await shelvesGate;
+        return [{ ratingKey: "x1", type: "clip", title: "Trailer" }];
+      });
+      mockGetMediaByActor.mockImplementation(async () => {
+        await shelvesGate;
+        return [
+          { ratingKey: "1", type: "show", title: "Show A" },
+          { ratingKey: "m9", type: "movie", title: "Other" },
+        ];
+      });
 
       const first = renderHook(() => useItemDetailData());
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/item/s1", { replace: true }));
@@ -617,6 +632,7 @@ describe("useItemDetailData", () => {
       expect(result.current.parentShow?.title).toBe("Show A");
       expect(result.current.shelvesLoading).toBe(true);
 
+      releaseShelves();
       await waitFor(() => expect(result.current.shelvesLoading).toBe(false));
       expect(mockGetRelatedItems).toHaveBeenCalledWith("https://plex.test", "token", "1", "show", expect.any(AbortSignal));
       expect(mockGetExtras).toHaveBeenCalledWith("https://plex.test", "token", "1", expect.any(AbortSignal));
