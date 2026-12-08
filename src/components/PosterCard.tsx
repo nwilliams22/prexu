@@ -14,8 +14,15 @@ interface PosterCardProps {
   subtitle?: string;
   badge?: string;
   onClick?: () => void;
-  width?: number;
+  /** Card width in px, or "fill" to take the width of its grid cell (the
+   *  library grid, BAD-663); the art keeps `aspectRatio` either way. */
+  width?: number | "fill";
   aspectRatio?: number; // height / width, default 1.5 (2:3 poster)
+  /** Title, subtitle and progress sit on the art over a bottom gradient
+   *  (Cinema landscape Continue cards, BAD-663) instead of below it. */
+  overlayText?: boolean;
+  /** Width hint for `sizes` when `width` is "fill" (px). */
+  sizesHint?: number;
   /** Optional progress bar (0-1) for continue watching */
   progress?: number;
   /** Right-click handler for context menu */
@@ -76,6 +83,8 @@ function PosterCard({
   onClick,
   width = 190,
   aspectRatio = 1.5,
+  overlayText = false,
+  sizesHint,
   progress,
   onContextMenu,
   showMoreButton,
@@ -152,7 +161,9 @@ function PosterCard({
   const [hovered, setHovered] = useState(false);
   const [active, setActive] = useState(false);
   const [playHovered, setPlayHovered] = useState(false);
-  const height = Math.round(width * aspectRatio);
+  const fill = width === "fill";
+  const height = fill ? undefined : Math.round(width * aspectRatio);
+  const imageSizes = fill ? (sizesHint ? `${sizesHint}px` : undefined) : `${width}px`;
 
   // Hover-intent prefetch timer (prexu-0szx.15). Latest props go through
   // refs so the timer callback never fires with a stale onHoverIntent.
@@ -226,7 +237,7 @@ function PosterCard({
       style={{
         ...styles.card,
         contentVisibility: deferOffscreenPaint ? "auto" : "visible",
-        width,
+        width: fill ? "100%" : width,
         cursor: "pointer",
         willChange: hovered ? "transform" : undefined,
         transform: active
@@ -246,7 +257,14 @@ function PosterCard({
       }}
     >
       {/* Image container */}
-      <div ref={containerRef} style={{ ...styles.imageContainer, height }}>
+      <div
+        ref={containerRef}
+        style={{
+          ...styles.imageContainer,
+          height,
+          aspectRatio: fill ? `1 / ${aspectRatio}` : undefined,
+        }}
+      >
         {/* Skeleton shown until placeholder or image loads — but only once
             the card is near the viewport (`shouldLoad`). `.shimmer` is an
             infinite CSS animation, and every off-screen card (rows below
@@ -279,7 +297,7 @@ function PosterCard({
             ref={setFullResImgNode}
             src={imageUrl}
             srcSet={srcSet || undefined}
-            sizes={srcSet ? `${width}px` : undefined}
+            sizes={srcSet ? imageSizes : undefined}
             alt=""
             onLoad={onLazyLoad}
             onError={onLazyError}
@@ -395,7 +413,7 @@ function PosterCard({
 
         {/* Media quality badges (4K, HDR, Atmos, etc.) */}
         {mediaBadges && mediaBadges.length > 0 && (
-          <div style={styles.mediaBadgeRow}>
+          <div style={overlayText ? { ...styles.mediaBadgeRow, ...styles.mediaBadgeRowTop } : styles.mediaBadgeRow}>
             {mediaBadges.map((b) => (
               <span
                 key={b.label}
@@ -410,9 +428,17 @@ function PosterCard({
           </div>
         )}
 
+        {/* Title on the art (landscape Continue cards) */}
+        {overlayText && (
+          <div className="poster-card-overlay" style={styles.overlayText}>
+            <span style={{ ...styles.title, ...styles.overlayTitle }}>{title}</span>
+            {subtitle && <span style={{ ...styles.subtitle, ...styles.overlaySubtitle }}>{subtitle}</span>}
+          </div>
+        )}
+
         {/* Progress bar */}
         {progress !== undefined && progress > 0 && (
-          <div style={styles.progressTrack}>
+          <div style={overlayText ? { ...styles.progressTrack, ...styles.overlayProgressTrack } : styles.progressTrack}>
             <div
               style={{
                 ...styles.progressBar,
@@ -427,10 +453,12 @@ function PosterCard({
       </div>
 
       {/* Text below image */}
-      <div style={styles.textContainer}>
-        <span style={styles.title}>{title}</span>
-        {subtitle && <span style={styles.subtitle}>{subtitle}</span>}
-      </div>
+      {!overlayText && (
+        <div style={styles.textContainer}>
+          <span style={styles.title}>{title}</span>
+          {subtitle && <span style={styles.subtitle}>{subtitle}</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -467,6 +495,8 @@ const COMPARED_PROP_KEYS: Record<keyof PosterCardProps, true> = {
   onClick: true,
   width: true,
   aspectRatio: true,
+  overlayText: true,
+  sizesHint: true,
   progress: true,
   onContextMenu: true,
   showMoreButton: true,
@@ -499,7 +529,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: "transparent",
     color: "var(--text-primary)",
     padding: 0,
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
     overflow: "visible",
     transition: "transform 0.15s ease",
     textAlign: "left",
@@ -509,14 +539,14 @@ const styles: Record<string, React.CSSProperties> = {
   imageContainer: {
     position: "relative",
     width: "100%",
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
     overflow: "hidden",
     background: "var(--bg-card)",
   },
   skeleton: {
     position: "absolute",
     inset: 0,
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
   },
   image: {
     width: "100%",
@@ -664,6 +694,43 @@ const styles: Record<string, React.CSSProperties> = {
     height: "100%",
     background: "var(--accent)",
     borderRadius: "0 2px 2px 0",
+  },
+  mediaBadgeRowTop: {
+    top: "var(--space-2)",
+    bottom: "auto",
+    left: "var(--space-2)",
+  },
+  // Bottom gradient (bg-0 tint) keeps text-1 legible on any still, in
+  // either theme.
+  overlayText: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+    padding: "var(--space-7) var(--space-4) var(--space-5)",
+    background:
+      "linear-gradient(to top, color-mix(in srgb, var(--bg-0) 92%, transparent) 0%, color-mix(in srgb, var(--bg-0) 60%, transparent) 55%, transparent 100%)",
+    pointerEvents: "none",
+  },
+  overlayTitle: {
+    color: "var(--text-1)",
+    fontWeight: 700,
+    fontSize: "var(--fs-body)",
+  },
+  overlaySubtitle: {
+    color: "var(--text-2)",
+    fontSize: "var(--fs-caption)",
+  },
+  overlayProgressTrack: {
+    left: "var(--space-4)",
+    right: "var(--space-4)",
+    bottom: "var(--space-3)",
+    height: "4px",
+    borderRadius: "2px",
+    overflow: "hidden",
   },
   textContainer: {
     display: "flex",

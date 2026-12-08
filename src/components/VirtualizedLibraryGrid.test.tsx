@@ -319,6 +319,37 @@ describe("VirtualizedLibraryGrid — fixed geometry / sparse items (prexu-6qi5.1
     delete HTMLElement.prototype.clientWidth;
   });
 
+  it("minItemWidth overrides the breakpoint column width (library Poster Size, BAD-663)", () => {
+    // (1600 + 12) / (230 + 12) = 6.66 -> 6 columns instead of the default 8.
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      value: 1600,
+    });
+
+    const ref = createRef<LibraryGridHandle>();
+    render(
+      <VirtualizedLibraryGrid
+        ref={ref}
+        items={[]}
+        itemCount={5000}
+        minItemWidth={230}
+        renderItem={renderItem}
+        getKey={getKey}
+        virtualizeThreshold={100}
+      />,
+    );
+
+    act(() => {
+      ref.current?.scrollToIndex(2020);
+    });
+
+    // cols = 6 -> row = floor(2020 / 6) = 336.
+    expect(fakeScrollToIndex).toHaveBeenCalledWith(336, expect.objectContaining({ align: "start" }));
+
+    // @ts-expect-error -- restoring jsdom's own (unconfigurable-by-default) descriptor
+    delete HTMLElement.prototype.clientWidth;
+  });
+
   it("scrollToIndex targets an unfetched slot in the non-virtualized fallback path too", () => {
     const scrollIntoViewSpy = vi.fn();
     HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy;

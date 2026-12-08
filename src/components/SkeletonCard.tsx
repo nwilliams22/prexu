@@ -1,18 +1,28 @@
 import { memo } from "react";
 
 interface SkeletonCardProps {
-  width?: number;
+  /** px, or "fill" for the width of the grid cell (keeps `aspectRatio`). */
+  width?: number | "fill";
   aspectRatio?: number;
   index?: number;
 }
 
 function SkeletonCard({ width = 160, aspectRatio = 1.5, index = 0 }: SkeletonCardProps) {
-  const height = Math.round(width * aspectRatio);
+  const fill = width === "fill";
+  const height = fill ? undefined : Math.round(width * aspectRatio);
   const delay = `${index * 0.1}s`;
 
   return (
-    <div style={{ ...styles.card, width }}>
-      <div className="shimmer" style={{ ...styles.image, height, animationDelay: delay }} />
+    <div style={{ ...styles.card, width: fill ? "100%" : width }}>
+      <div
+        className="shimmer"
+        style={{
+          ...styles.image,
+          height,
+          aspectRatio: fill ? `1 / ${aspectRatio}` : undefined,
+          animationDelay: delay,
+        }}
+      />
       <div style={styles.textArea}>
         <div className="shimmer" style={{ ...styles.titleLine, animationDelay: delay }} />
         <div className="shimmer" style={{ ...styles.subtitleLine, animationDelay: delay }} />
@@ -29,7 +39,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   image: {
     width: "100%",
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
   },
   textArea: {
     display: "flex",

@@ -6,6 +6,7 @@ import {
   getMediaSubtitleShort,
   getMediaPoster,
   getProgress,
+  getTimeLeftLabel,
   isWatched,
   getUnwatchedCount,
   formatResumeTime,
@@ -369,5 +370,23 @@ describe("media-helpers", () => {
     it("handles multiple entities in one string", () => {
       expect(decodeHtmlEntities("A &amp; B &amp; C")).toBe("A & B & C");
     });
+  });
+});
+
+describe("getTimeLeftLabel", () => {
+  const at = (viewOffset: number | undefined, duration: number | undefined) =>
+    ({ ...createPlexMovie(), viewOffset, duration }) as Parameters<typeof getTimeLeftLabel>[0];
+
+  it("formats minutes and hours left", () => {
+    expect(getTimeLeftLabel(at(60_000, 8 * 60_000))).toBe("7m left");
+    expect(getTimeLeftLabel(at(0.5 * 60_000, 73 * 60_000 + 30_000))).toBe("1h 13m left");
+    expect(getTimeLeftLabel(at(60_000, 121 * 60_000))).toBe("2h left");
+    expect(getTimeLeftLabel(at(60_000, 60_000 + 10_000))).toBe("<1m left");
+  });
+
+  it("is undefined without a resume position", () => {
+    expect(getTimeLeftLabel(at(undefined, 60_000))).toBeUndefined();
+    expect(getTimeLeftLabel(at(60_000, undefined))).toBeUndefined();
+    expect(getTimeLeftLabel(at(60_000, 60_000))).toBeUndefined();
   });
 });

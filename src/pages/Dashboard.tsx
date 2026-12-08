@@ -33,6 +33,7 @@ import { usePosterSize } from "../hooks/usePosterSize";
 import {
   getMediaSubtitleShort as getSubtitle,
   getProgress,
+  getTimeLeftLabel,
   isWatched,
 } from "../utils/media-helpers";
 import type {
@@ -273,7 +274,12 @@ function Dashboard() {
     () => filterByRating(dashData.recentShows as (GroupedRecentItem & { contentRating?: string })[]),
     [dashData.recentShows, filterByRating],
   );
-  const { posterWidth } = usePosterSize();
+  const { posterWidth, preference: posterPreference } = usePosterSize();
+  // Cinema landscape Continue cards (BAD-663): 390 px at 1920, ~260 at
+  // 1280, scaled by Settings › Poster Size like the poster rows (ST-23).
+  const continueWidth = Math.round(
+    CONTINUE_CARD_WIDTH[bp] * CONTINUE_SIZE_SCALE[posterPreference],
+  );
   const sections = preferences.appearance.dashboardSections;
   const navigate = useNavigate();
   const { play } = usePlayerSession();
@@ -443,6 +449,11 @@ function Dashboard() {
   const posterSrcSet = (thumb: string) =>
     getImageSrcSet(server.uri, server.accessToken, thumb, 300);
 
+  const landscapeUrl = (art: string) =>
+    getImageUrl(server.uri, server.accessToken, art, 480, 270);
+  const landscapeSrcSet = (art: string) =>
+    getImageSrcSet(server.uri, server.accessToken, art, 400, CONTINUE_ASPECT);
+
   const backdropUrl = (art: string) =>
     getImageUrl(server.uri, server.accessToken, art, 1920, 1080);
 
@@ -549,7 +560,11 @@ function Dashboard() {
 
       {/* Hero slideshow — render as soon as we have any slides */}
       {heroSlides.length > 0 && (
-        <HeroSlideshow slides={heroSlides} onDismiss={handleDismissRecommendation} onPlay={handleHeroPlay} />
+        // Full-bleed: cancel the page padding so the art runs edge to edge
+        // under the floating search/back pills (Cinema home, BAD-663).
+        <div style={mobile ? styles.heroBleedMobile : styles.heroBleed}>
+          <HeroSlideshow slides={heroSlides} onDismiss={handleDismissRecommendation} onPlay={handleHeroPlay} />
+        </div>
       )}
 
       {/* Continue Watching */}
@@ -559,7 +574,7 @@ function Dashboard() {
             <h3 style={styles.sectionTitle}>Continue Watching</h3>
             <div style={styles.skeletonRow}>
               {Array.from({ length: 8 }).map((_, i) => (
-                <SkeletonCard key={i} index={i} />
+                <SkeletonCard key={i} index={i} width={continueWidth} aspectRatio={CONTINUE_ASPECT} />
               ))}
             </div>
           </section>
@@ -571,28 +586,39 @@ function Dashboard() {
           />
         ) : (
           onDeck.length > 0 && (
-            <HorizontalRow title="Continue Watching">
+            <HorizontalRow title="Continue Watching" meta={onDeck.length} overlayCards>
               {onDeck.map((item, index) => {
                 const isEpisode = item.type === "episode";
                 const ep = isEpisode ? (item as PlexEpisode) : null;
+                // Landscape art: the episode still, else the show/movie
+                // backdrop, else the poster (cropped by object-fit).
+                const art =
+                  (ep ? item.thumb || ep.grandparentArt : item.art) ||
+                  ep?.grandparentThumb ||
+                  item.thumb;
+                const left = getTimeLeftLabel(item);
                 return (
                   <PosterCard
                     key={item.ratingKey}
                     index={index}
                     ratingKey={item.ratingKey}
-                    imageUrl={posterUrl(
-                      ep?.grandparentThumb || item.thumb
-                    )}
-                    placeholderUrl={posterPlaceholder(ep?.grandparentThumb || item.thumb)}
-                    srcSet={posterSrcSet(ep?.grandparentThumb || item.thumb)}
-                    title={ep?.grandparentTitle || item.title}
+                    imageUrl={landscapeUrl(art)}
+                    placeholderUrl={posterPlaceholder(art)}
+                    srcSet={landscapeSrcSet(art)}
+                    title={
+                      ep && ep.parentIndex != null && ep.index != null
+                        ? `${ep.grandparentTitle || item.title} · S${ep.parentIndex} E${ep.index}`
+                        : ep?.grandparentTitle || item.title
+                    }
                     subtitle={
-                      ep
-                        ? `S${String(ep.parentIndex).padStart(2, "0")}E${String(ep.index).padStart(2, "0")} · ${ep.title}`
-                        : getSubtitle(item)
+                      [ep ? ep.title : left ? undefined : getSubtitle(item), left]
+                        .filter(Boolean)
+                        .join(" · ")
                     }
                     progress={getProgress(item)}
-                    width={posterWidth}
+                    width={continueWidth}
+                    aspectRatio={CONTINUE_ASPECT}
+                    overlayText
                     onClick={stableDeckNavigate(item.ratingKey, item, (it) =>
                       navigate(`/item/${it.ratingKey}`),
                     )}
@@ -786,16 +812,29 @@ function Dashboard() {
   );
 }
 
+/** Landscape Continue card widths by breakpoint (A · Cinema mockups). */
+const CONTINUE_CARD_WIDTH = { mobile: 220, tablet: 240, desktop: 260, large: 390 } as const;
+const CONTINUE_SIZE_SCALE = { small: 0.85, medium: 1, large: 1.15 } as const;
+/** 16:9 art (height / width). */
+const CONTINUE_ASPECT = 9 / 16;
+
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "1.5rem",
+    padding: "var(--space-5) var(--page-gutter)",
+  },
+  heroBleed: {
+    margin: "calc(-1 * var(--space-5)) calc(-1 * var(--page-gutter)) 0",
+  },
+  heroBleedMobile: {
+    margin: "-1rem -1rem 0",
   },
   section: {
-    marginBottom: "1.75rem",
+    marginBottom: "var(--space-6)",
   },
   sectionTitle: {
-    fontSize: "1.15rem",
-    fontWeight: 600,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-subsection)",
+    fontWeight: 700,
     marginBottom: "0.75rem",
   },
   skeletonRow: {

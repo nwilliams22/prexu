@@ -141,6 +141,7 @@ vi.mock("../services/storage", () => ({
 vi.mock("../utils/media-helpers", () => ({
   getMediaSubtitleShort: vi.fn(() => "2023"),
   getProgress: vi.fn(() => 0),
+  getTimeLeftLabel: vi.fn(() => undefined),
   isWatched: vi.fn(() => false),
 }));
 

@@ -194,3 +194,16 @@ export function decodeHtmlEntities(text: string): string {
     return ENTITY_MAP[entity] ?? match;
   });
 }
+
+/** "1h 12m left", "7m left", "<1m left" from a Plex viewOffset/duration
+ *  (both ms). Undefined when there is no position to resume from. */
+export function getTimeLeftLabel(item: PlexMediaItem): string | undefined {
+  const { viewOffset, duration } = item as { viewOffset?: number; duration?: number };
+  if (!viewOffset || !duration || viewOffset >= duration) return undefined;
+  const minutes = Math.round((duration - viewOffset) / 60000);
+  if (minutes < 1) return "<1m left";
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h > 0) return m > 0 ? `${h}h ${m}m left` : `${h}h left`;
+  return `${m}m left`;
+}

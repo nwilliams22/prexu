@@ -396,4 +396,37 @@ describe("PosterCard", () => {
       expect(container.querySelector(".shimmer")).not.toBeInTheDocument();
     });
   });
+
+  describe("Cinema layouts (BAD-663)", () => {
+    it("fills its cell and keeps the 2:3 art ratio with width=fill", () => {
+      const { container } = render(<PosterCard imageUrl="/a.jpg" title="Fill" width="fill" />);
+      const card = container.querySelector(".poster-card") as HTMLElement;
+      expect(card.style.width).toBe("100%");
+      const art = card.firstElementChild as HTMLElement;
+      expect(art.style.aspectRatio).toBe("1 / 1.5");
+      expect(art.style.height).toBe("");
+    });
+
+    it("puts title, subtitle and progress on the art with overlayText", () => {
+      const { container } = render(
+        <PosterCard
+          imageUrl="/a.jpg"
+          title="Show · S1 E2"
+          subtitle="Pilot · 7m left"
+          width={390}
+          aspectRatio={9 / 16}
+          progress={0.4}
+          overlayText
+        />,
+      );
+      const overlay = container.querySelector(".poster-card-overlay") as HTMLElement;
+      expect(overlay).toBeTruthy();
+      expect(overlay.textContent).toContain("Show · S1 E2");
+      expect(overlay.textContent).toContain("Pilot · 7m left");
+      // Text is not repeated below the art.
+      expect(screen.getAllByText("Show · S1 E2")).toHaveLength(1);
+      const art = (container.querySelector(".poster-card") as HTMLElement).firstElementChild as HTMLElement;
+      expect(art.style.height).toBe(`${Math.round(390 * (9 / 16))}px`);
+    });
+  });
 });

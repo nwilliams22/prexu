@@ -1245,7 +1245,7 @@ describe("LibraryView — PosterCard callback identity stability (prexu-9f4s.1)"
     expect(snaps.length).toBeGreaterThanOrEqual(3);
 
     const first = snaps[0]!;
-    expect(first.width).toBe(190);
+    expect(first.width).toBe("fill");
     expect(first.animateEntrance).toBe(false);
     expect(first.placeholderUrl).toBeUndefined();
     expect(getPlaceholderUrl).not.toHaveBeenCalled();

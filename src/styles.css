@@ -63,6 +63,8 @@
   --space-6: 32px;
   --space-7: 48px;
   --space-8: 64px;
+  /* Page side padding: 48 px on wide windows, 16 px on phones (BAD-663). */
+  --page-gutter: clamp(var(--space-4), 3vw, var(--space-7));
 
   /* Type */
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont,
@@ -576,6 +578,13 @@ select option {
   to { outline-color: transparent; }
 }
 
+/* Cards lift on keyboard focus as on hover (BAD-663). --card-lift and
+   --card-hover-scale drop to 0 / 1 when animations are off, so Reduced keeps
+   the focus ring without the movement. */
+.poster-card:focus-visible {
+  transform: translateY(var(--card-lift)) scale(var(--card-hover-scale));
+}
+
 /* ── Visual effects levels (prexu-6blw.3) ─────────────────────────────────
    src/hooks/useVisualEffects.ts puts data-fx-<switch>="off" on <html> for
    each effect that is off (Reduced, an Auto guess or correction, a user
@@ -613,6 +622,12 @@ select option {
 }
 @keyframes fx-pulse {
   50% { opacity: 0.45; }
+}
+
+/* Hero art changes without a cross-fade (A sheet: "Reduced motion: no
+   fade"). */
+:root[data-fx-animations="off"] .hero-backdrop {
+  transition: none !important;
 }
 
 /* Blur/transparency off: solid panels instead of blur. */

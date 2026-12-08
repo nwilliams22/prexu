@@ -90,4 +90,14 @@ describe("HorizontalRow", () => {
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });
+
+  it("shows a meta caption (item count) after the title", () => {
+    render(
+      <HorizontalRow title="Continue Watching" meta={4}>
+        <div>a</div>
+      </HorizontalRow>,
+    );
+    expect(screen.getByRole("heading", { name: "Continue Watching4" })).toBeInTheDocument();
+    expect(screen.getByText("4")).toBeInTheDocument();
+  });
 });
