@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Scenario driver. Usage: node scripts/perf/scenarios.mjs <cold-start|idle-home> [--duration S] [--out DIR]
+// Requires PREXU_QA_PLEX_AUTH. Release binary via PERF_APP (default src-tauri/target/release/prexu).
+import { spawnSync } from 'node:child_process';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { startSession, sleep } from './session.mjs';
+
+const [name, ...rest] = process.argv.slice(2);
+const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
+const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
+const duration = Number(opt('duration', 600));
+if (!['cold-start', 'idle-home'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+
+const s = await startSession({});
+const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
+const shotFile = `${s.root}/f.png`;
+let code = 0;
+try {
+  // 1. sign in once so the profile persists, then relaunch = real cold start with a stored session.
+  await s.windowId();
+  await sleep(2500);
+  s.x('xdotool', 'mousemove', '800', '553', 'click', '1');
+  for (let i = 0; i < 60 && !s.linked; i++) await sleep(500);
+  if (!s.linked) throw new Error('PIN never linked');
+  await sleep(8000); // let the app persist the token
+  await s.relaunch();
+
+  // 2. cold start: app_ready log line, window visible, then home content settled
+  //    (screen differs from the first frame and is unchanged for 3 consecutive 500 ms polls).
+  const tWin = await (async () => { const w = await s.windowId(); return w ? Date.now() - s.t0 : null; })();
+  let tReady = null, first = null, last = null, same = 0, tHome = null;
+  const firstFrame = () => frameHash(shotFile);
+  for (let i = 0; i < 240 && tHome == null; i++) {
+    if (tReady == null && /app_ready/.test(readFileSync(`${s.root}/app.log`, 'utf8'))) tReady = Date.now() - s.t0;
+    const h = firstFrame(); first ??= h;
+    if (h !== first && h === last) { if (++same >= 3) tHome = Date.now() - s.t0 - 1500; } else same = 0;
+    last = h; await sleep(500);
+  }
+  s.shot(`${outDir}/${name}-home.png`);
+  const result = { scenario: name, app: s.appPath, window_ms: tWin, app_ready_ms: tReady, home_settled_ms: tHome,
+    note: 'home_settled = first frame stable x3 polls (~1.5 s granularity). Xvfb/llvmpipe software rendering.' };
+  if (name === 'cold-start') { writeFileSync(`${outDir}/cold-start.json`, JSON.stringify(result, null, 2)); console.log(result); }
+  else {
+    await sleep(5000);
+    const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
+    const r = spawnSync('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
+      '--scenario', name, '--out', `${outDir}/${name}.json`, '--data-dir', `${s.root}/data`, '--data-dir', `${s.root}/config`, '--data-dir', `${s.root}/cache`],
+      { stdio: 'inherit' });
+    code = r.status ?? 1;
+  }
+} catch (e) { console.error('FAILED:', e.message); code = 1; }
+finally { await s.stop(); }
+process.exit(code);

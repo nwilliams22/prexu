@@ -1,0 +1,73 @@
+{
+  "scenario": "idle-home",
+  "rootPid": 1137274,
+  "durationS": 600,
+  "intervalS": 2,
+  "nSamples": 298,
+  "rssMb": {
+    "avg": 1061.4876913800335,
+    "peak": 1092.5703125,
+    "slopeMbPerHour": 623.7671237841231
+  },
+  "procs": {
+    "avg": 3,
+    "peak": 3
+  },
+  "cpuPct": {
+    "avg": 35.07787198739354,
+    "peak": 137.87954206072655,
+    "p95": 119.52191235059728
+  },
+  "wakeupsPerS": {
+    "avg": 177.33927762686898,
+    "peak": 380.9758501724988
+  },
+  "fds": {
+    "first": 133,
+    "last": 123,
+    "peak": 133
+  },
+  "ioBytesAtEnd": {
+    "read": 0,
+    "write": 0
+  },
+  "footprintBytes": {
+    "before": {
+      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/data": 906607,
+      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/config": 0,
+      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/cache": 2614441
+    },
+    "after": {
+      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/data": 1622548,
+      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/config": 0,
+      "/tmp/paperclip-run-bad-641-37f612e2-c30-6IfpCd/prexu-perf-ErIBY9/cache": 2614441
+    }
+  },
+  "machine": {
+    "before": {
+      "t": "2026-12-08T00:32:52.999Z",
+      "load1": 5.87,
+      "load5": 7.09,
+      "cores": 12,
+      "psi_some_avg10": 10.67,
+      "psi_some_avg60": 6.76
+    },
+    "after": {
+      "t": "2026-12-08T00:42:54.640Z",
+      "load1": 7.5,
+      "load5": 8.75,
+      "cores": 12,
+      "psi_some_avg10": 10.54,
+      "psi_some_avg60": 9.92
+    },
+    "busySamples": 292,
+    "totalMachineSamples": 301,
+    "thresholds": {
+      "psiSomeAvg10Max": 10,
+      "loadPerCoreMax": 0.5
+    }
+  },
+  "valid": false,
+  "invalidReason": "292 machine samples exceeded busy thresholds; re-run on a quiet machine",
+  "note": "Xvfb/llvmpipe software rendering; numbers are not GPU numbers."
+}

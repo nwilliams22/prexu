@@ -58,8 +58,8 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
     DISPLAY: display, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' };
   if (process.env.LD_LIBRARY_PATH) env.LD_LIBRARY_PATH = process.env.LD_LIBRARY_PATH;
   const logFd = await open(join(root, 'app.log'), 'a');
-  const launcher = spawnDet('dbus-run-session', ['--', appPath], { env, stdio: ['ignore', logFd.fd, logFd.fd] });
-  const t0 = Date.now();
+  let launcher = spawnDet('dbus-run-session', ['--', appPath], { env, stdio: ['ignore', logFd.fd, logFd.fd] });
+  let t0 = Date.now();
 
   const x = (cmd, ...args) => spawnSync(cmd, args, { env: { PATH: process.env.PATH, DISPLAY: display }, encoding: 'utf8', timeout: 10000 });
   const windowId = async (timeout = 60000) => {
@@ -72,7 +72,16 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
     return null;
   };
   const s = {
-    root, display, env, appPath, launcher, t0, x, windowId, get linked() { return linked; },
+    root, display, env, appPath, get launcher() { return launcher; }, get t0() { return t0; }, x,
+    // Kill the app and start it again on the same profile (persisted sign-in) = a true cold start.
+    async relaunch() {
+      try { process.kill(-launcher.pid, 'SIGTERM'); } catch {}
+      await sleep(2000);
+      try { process.kill(-launcher.pid, 'SIGKILL'); } catch {}
+      await writeFile(join(root, 'app.log'), '');
+      launcher = spawnDet('dbus-run-session', ['--', appPath], { env, stdio: ['ignore', logFd.fd, logFd.fd] });
+      t0 = Date.now();
+    }, windowId, get linked() { return linked; },
     appPid: () => { // the app process is the dbus-run-session child whose exe is the app
       const r = spawnSync('pgrep', ['-f', '-o', `^${appPath}$`], { encoding: 'utf8' }).stdout.trim().split('\n')[0];
       return r ? Number(r) : null;
