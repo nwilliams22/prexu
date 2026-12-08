@@ -211,6 +211,19 @@ try {
           } else if ((cleanupMode || queueMode || storageMode || searchMode || scrollMode || actorMode) && req.url === `${endpoint}/screenshot`) {
             if (![...(actorMode ? ['actor-plex-person', 'actor-on-server', 'watch-together-not-set-up', 'actor-plex-person-relay-up', 'actor-on-server-relay-up', 'watch-together-relay-up'] : []), ...(scrollMode ? ['library-before', 'library-after-back', 'library-fresh', 'library-deep-30', 'library-deep-60', 'library-deep-90', 'library-deep-45'] : []), 'setting-on', 'setting-off', 'same-session-on', 'same-session-off', 'enabled-removed', 'disabled-retained', 'failure', 'grouped', 'search-detail', 'paused', 'complete', 'diagnostic', 'storage-summary', 'storage-warning', 'move-confirm', 'move-complete', 'move-playback'].includes(body) || !displayNumber || !process.env.PREXU_JOURNEY_SCREENSHOTS) throw new Error('event');
             await mkdir(process.env.PREXU_JOURNEY_SCREENSHOTS, { recursive: true });
+            if (actorMode) {
+              // WebKit under Xvfb can leave the last frame on screen; a size
+              // nudge forces a fresh paint before the capture.
+              const xenv = { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` };
+              const wid = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '^Prexu$'], { env: xenv, encoding: 'utf8', timeout: 1000 }).stdout?.trim().split('\n').at(-1);
+              if (/^\d+$/.test(wid || '')) {
+                spawnSync('xdotool', ['windowfocus', wid, 'mousemove', '--window', wid, '700', '400'], { env: xenv, stdio: 'ignore', timeout: 1000 });
+                spawnSync('xdotool', ['windowsize', wid, '1279', '799'], { env: xenv, stdio: 'ignore', timeout: 1000 });
+                await new Promise(r => setTimeout(r, 700));
+                spawnSync('xdotool', ['windowsize', wid, '1280', '800'], { env: xenv, stdio: 'ignore', timeout: 1000 });
+                await new Promise(r => setTimeout(r, 3000));
+              }
+            }
             const shot = spawnSync('import', ['-display', `:${displayNumber}`, '-window', 'root', resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, `${body}.png`)], { stdio: 'ignore', timeout: 10000 });
             if (shot.status !== 0) throw new Error('event');
           } else if (req.url === endpoint) {
@@ -244,7 +257,7 @@ try {
   if (!/^\d+$/.test(number)) throw new Error('display');
   displayNumber = number;
   const env = {};
-  for (const name of ['PATH','LANG','LD_LIBRARY_PATH']) if (process.env[name]) env[name] = process.env[name];
+  for (const name of ['PATH','LANG','LD_LIBRARY_PATH','PREXU_STOCK_WEBVIEW']) if (process.env[name]) env[name] = process.env[name];
   Object.assign(env, { PATH: `${root}/bin:${env.PATH}`, HOME: root, XDG_CONFIG_HOME: `${root}/config`,
     XDG_DATA_HOME: `${root}/data`, XDG_CACHE_HOME: `${root}/cache`, XDG_RUNTIME_DIR: root,
     DISPLAY: `:${number}`, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' });

@@ -50,6 +50,7 @@ async function run() {
     await emit(stage);
     const resized = await fetch(`${endpoint}/resize`, { method: 'POST' });
     if (!resized.ok) throw new Error('resize');
+    await sleep(2000);
 
     // 1. A real person Plex knows: bio, birth details and filmography come
     //    from Plex's metadata provider; no relay involved.
@@ -59,7 +60,7 @@ async function run() {
     if (!mainText().includes('American actor')) throw new Error('no-bio');
     if (buttons().some(b => /retry/i.test(b.textContent))) throw new Error('error-page');
     assertNoInternals();
-    await sleep(1500); // let photos and posters paint
+    await sleep(4000); // let lazy photos and posters load and paint
     await shot('actor-plex-person' + suffix);
     await emit(stage);
 
@@ -70,8 +71,10 @@ async function run() {
     await until(() => /Movies on Server \(\d+\)/.test(mainText()));
     await until(() => mainText().includes('More details unavailable.'));
     if (buttons().some(b => /retry/i.test(b.textContent))) throw new Error('error-page');
+    // Nothing from the previous person may survive the route change.
+    if (/Filmography|Known For|Acting Credits/.test(mainText())) throw new Error('stale-person');
     assertNoInternals();
-    await sleep(1500);
+    await sleep(4000);
     await shot('actor-on-server' + suffix);
     const poster = [...document.querySelectorAll('main [role="button"], main button')]
       .find(el => el.textContent.includes('Prexu QA') && !/retry/i.test(el.textContent));
@@ -84,8 +87,11 @@ async function run() {
     stage = 'native-watch-together-not-set-up';
     go('/library/1');
     let card;
-    await until(() => (card = [...document.querySelectorAll('main [role="button"], main a, main [data-rating-key]')]
-      .find(el => el.textContent.includes('Prexu QA Pattern'))));
+    // PosterCard's root carries .card-enter and owns the context menu.
+    // Only a visible card on the loaded library page: earlier pages can stay
+    // mounted (hidden) and carry the same titles.
+    await until(() => /\d+ movies/.test(mainText()) && (card = [...document.querySelectorAll('main .card-enter')]
+      .find(el => el.offsetParent !== null && el.getBoundingClientRect().width > 0 && el.textContent.includes('Prexu QA'))));
     card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
     await until(() => buttons().some(b => b.textContent.includes('Watch Together')), 10000);
     buttons().find(b => b.textContent.includes('Watch Together')).click();
@@ -110,6 +116,7 @@ async function run() {
     await emit('native-driver');
   } catch (error) {
     console.error('[journey:actor]', stage, error?.message);
+    try { await shot('failure'); } catch { /* best effort */ }
     await emit(stage, 'FAIL');
     await emit('native-driver', 'FAIL');
   }

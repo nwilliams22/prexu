@@ -32,6 +32,8 @@ export function usePlexPersonData(
       return;
     }
     let cancelled = false;
+    setPerson(null);
+    setCredits([]);
     setIsLoading(true);
 
     (async () => {

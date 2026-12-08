@@ -26,7 +26,7 @@ vi.mock("../hooks/useScrollRestoration", () => ({
   useScrollRestoration: () => {},
 }));
 vi.mock("../services/plex-library", () => ({
-  getImageUrl: () => "",
+  getImageUrl: (_uri: string, _tok: string, path: string) => (path ? `transcode:${path}` : ""),
 }));
 
 function renderPage() {
@@ -215,7 +215,8 @@ describe("ActorDetail without a relay (BAD-645)", () => {
     expect(screen.queryByTestId("actor-details-unavailable")).toBeNull();
     expect(screen.getByRole("img", { name: "Some Actor" })).toHaveAttribute(
       "src",
-      "https://metadata-static.plex.tv/p.jpg",
+      // Through the server's photo transcoder, like role-tag thumbs.
+      "transcode:https://metadata-static.plex.tv/p.jpg",
     );
   });
 

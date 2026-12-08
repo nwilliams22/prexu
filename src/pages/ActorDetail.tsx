@@ -37,7 +37,10 @@ function ActorDetail() {
 
   return (
     <ActorDetailView
-      key={retryNonce}
+      // Keyed on the name too: navigating from one actor to another reuses
+      // this route element, and every hook must start clean for the new
+      // person instead of keeping the previous person's credits.
+      key={`${actorName}\u0000${retryNonce}`}
       actorName={actorName}
       onRetry={() => setRetryNonce((n) => n + 1)}
     />
@@ -105,7 +108,11 @@ function ActorDetailView({
 
   // Photo: Plex person photo, then the role-tag thumb we were linked with,
   // then TMDb.
-  const plexPersonPhoto = person?.thumb ?? null;
+  // External Plex/TMDb image URLs go through the server's photo transcoder,
+  // as role-tag thumbs already do, so they load like every other image.
+  const viaServer = (url: string | null, w: number, h: number) =>
+    url ? (server ? getImageUrl(server.uri, server.accessToken, url, w, h) : url) : null;
+  const plexPersonPhoto = viaServer(person?.thumb ?? null, 440, 440);
   const plexPhotoUrl =
     thumbPath && server
       ? getImageUrl(server.uri, server.accessToken, thumbPath, 440, 440)
@@ -172,7 +179,7 @@ function ActorDetailView({
         key: `kf-plex-${c.id}`,
         title: c.title,
         subtitle: (c.role ?? (c.type === "show" ? "TV" : "")) + (c.year ? ` · ${c.year}` : ""),
-        imageUrl: c.thumb ?? "",
+        imageUrl: viaServer(c.thumb, 300, 450) ?? "",
         target: (() => {
           const item = findServerItem(c.title, c.id);
           return item ? `/item/${item.ratingKey}` : null;
@@ -195,7 +202,7 @@ function ActorDetailView({
     });
     // findServerItem reads only the two maps listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plexKnownFor, tmdb.knownFor, plex.serverIdMap, plex.serverItemMap]);
+  }, [plexKnownFor, tmdb.knownFor, plex.serverIdMap, plex.serverItemMap, server]);
 
   const bio = person?.summary ?? tmdbDetail?.biography ?? null;
   const bioTruncated = bio && bio.length > 400 && !bioExpanded;

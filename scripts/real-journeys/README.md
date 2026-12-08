@@ -63,7 +63,10 @@ slice reports as well as the required-row verdict. Attach it to the task;
   "More details unavailable." note) and the Watch Together not-set-up state;
   user-visible text must not contain a URL. Set
   `PREXU_JOURNEY_ACTOR_RELAY_URL` to a running relay's `ws://…/ws` for the
-  relay-up variant: the same actor checks, and Watch Together connects. QA
+  relay-up variant: the same actor checks, and Watch Together connects. Set
+  `PREXU_STOCK_WEBVIEW=1` (passed through to the app) for screenshots: with
+  the compositor webview under Xvfb the captured frame can lag behind the
+  page, although the DOM checks still pass. QA
   fixtures carry no cast tags, so the role-tag `actor=` filter is not
   exercised with a real person here.
 - `relay.mjs`: an isolated browser host and a real PIN-authenticated Tauri guest use
