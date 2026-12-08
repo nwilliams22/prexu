@@ -554,6 +554,19 @@ the BAD-674 low-end profile, wrap the runner with `systemd-run --user --scope -p
 AllowedCPUs=0-3 -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G`. When the
 shell has no user bus, export `XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
 
+For the app shell (BAD-662), run `PREXU_JOURNEY_SHELL=1` with
+`PREXU_JOURNEY_SCREENSHOTS` set and `PREXU_JOURNEY_EFFECTS_SIZE` set to
+`1920x1080` or `1280x800`. The driver (`shell-driver.js`) captures the sign-in
+screen, signs in, picks Dark in Settings, and checks the 76 px rail with no top
+bar, back/forward top-left and search top-right (no backdrop blur), the expanded
+rail, the account menu and activity panel (each closed with a real Escape), the
+Downloads empty state and an unknown item's error state in Full and Reduced. It
+then presses real Tab keys from the top of the page, recording each focused
+control's name and focus ring, presses Return on Playlists, and finally signs
+out through the account menu and captures the sign-in screen in Full and
+Reduced. Set `GTK_THEME=Adwaita:dark` to give WebKit a dark system preference:
+signed-out screens follow the system theme, not the signed-in user's choice.
+
 `PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
 binary must load the same port, so build it with
 `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}' cargo build`.
