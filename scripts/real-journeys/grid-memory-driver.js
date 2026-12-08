@@ -2,6 +2,20 @@
 import { getAuth, getServer, saveRelayUrl } from '/src/services/storage/index.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
 const SCROLL_MS = Number(__GRID_SCROLL_MS__);
+// PREXU_JOURNEY_GRID_EXPERIMENT (BAD-686): comma list of on/off switches.
+// `noanim` stops CSS animations/transitions; `nolayers` drops will-change,
+// filters and backdrop filters.
+const EXPERIMENT = new Set(String(__GRID_EXPERIMENT__).split(',').filter(Boolean));
+if (EXPERIMENT.size) {
+  const rules = [];
+  if (EXPERIMENT.has('noanim')) rules.push('*,*::before,*::after{animation:none!important;transition:none!important}');
+  // `hideimg`: posters still load but are never laid out, decoded or painted.
+  if (EXPERIMENT.has('hideimg')) rules.push('main img{display:none!important}');
+  if (EXPERIMENT.has('nolayers')) rules.push('*,*::before,*::after{will-change:auto!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}');
+  const style = document.createElement('style');
+  style.textContent = rules.join('\n');
+  document.head.append(style);
+}
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000) {
   const end = Date.now() + timeout;
@@ -26,6 +40,7 @@ const nav = () => document.querySelector('nav[aria-label="Main navigation"]');
 /** DOM proxy for composited-layer candidates inside <main>: WebKit exposes no
  *  layer count to script, so count the styles that make it promote a layer. */
 function layerProxy() {
+  if (!main()) return { nodes: document.getElementsByTagName('*').length };
   let promoted = 0, filtered = 0, translucent = 0;
   for (const el of main().querySelectorAll('*')) {
     const cs = getComputedStyle(el);
@@ -40,7 +55,8 @@ function layerProxy() {
     if (img.complete) decoded += img.naturalWidth * img.naturalHeight * 4;
   }
   return { promoted, filtered, translucent, animations: document.getAnimations().length,
-    images, mountedDecodedMB: Math.round(decoded / 1048576), cards: document.querySelectorAll('[data-grid-index]').length };
+    images, mountedDecodedMB: Math.round(decoded / 1048576), cards: document.querySelectorAll('[data-grid-index]').length,
+    nodes: document.getElementsByTagName('*').length };
 }
 async function sample(metrics, label) {
   const r = await rss();
@@ -49,6 +65,7 @@ async function sample(metrics, label) {
   metrics[`${label}WebPeakMB`] = r.webPeakMB;
   metrics[`${label}TreeRssMB`] = r.treeRssMB;
   for (const [key, value] of Object.entries(l)) metrics[`${label}_${key}`] = value;
+  if (l.promoted === undefined) return;
   metrics.maxPromoted = Math.max(metrics.maxPromoted ?? 0, l.promoted);
   metrics.maxFiltered = Math.max(metrics.maxFiltered ?? 0, l.filtered);
   metrics.maxTranslucent = Math.max(metrics.maxTranslucent ?? 0, l.translucent);
@@ -66,6 +83,9 @@ async function run() {
     await saveRelayUrl('ws://127.0.0.1:1/ws');
     metrics.loginStep = 1;
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('Sign in with Plex')));
+    // Signed-out screen: the web process floor before any library content.
+    await sleep(3000);
+    await sample(metrics, 'boot');
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('Sign in with Plex')).click();
     metrics.loginStep = 2;
     await until(async () => Boolean((await getAuth())?.authToken));

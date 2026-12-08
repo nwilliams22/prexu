@@ -27,6 +27,7 @@ const resumedRanges = [];
 // PREXU_JOURNEY_GRID_MEMORY=1 measures web-process RSS on the 520-item QA grid (BAD-634).
 const gridMode = process.env.PREXU_JOURNEY_GRID_MEMORY === '1';
 const scrollMode = gridMode || process.env.PREXU_JOURNEY_SCROLL_RESTORE === '1';
+const distRoot = process.env.PREXU_JOURNEY_DIST ? resolve(process.env.PREXU_JOURNEY_DIST) : '';
 const gridScrollMs = Number(process.env.PREXU_JOURNEY_GRID_SCROLL_MS || 180000);
 const actorMode = process.env.PREXU_JOURNEY_ACTOR === '1';
 // Player chrome auto-hide after real native speed picks and window blur (BAD-624).
@@ -190,12 +191,32 @@ try {
     name: 'isolated-native-journey',
     transformIndexHtml() { return [{ tag: 'script', attrs: { type: 'module', src: `${endpoint}/driver.js` }, injectTo: 'body' }]; },
     configureServer(viteServer) {
+      // PREXU_JOURNEY_DIST=<dir>: serve that production build (`vite build`)
+      // as the app, with the driver injected; only the driver's own imports go
+      // through the dev transform. Measures the release bundle (BAD-686).
+      if (distRoot) viteServer.middlewares.use(async (req, res, next) => {
+        const path = decodeURIComponent((req.url || '/').split('?')[0]);
+        if (path === '/' || path === '/index.html') {
+          res.setHeader('Content-Type', 'text/html');
+          res.end((await readFile(`${distRoot}/index.html`, 'utf8')).replace('</body>', `<script type="module" src="${endpoint}/driver.js"></script></body>`));
+          return;
+        }
+        if (/^\/(src|@|node_modules|__)/.test(path)) return next();
+        const file = resolve(distRoot, `.${path}`);
+        if (!file.startsWith(`${distRoot}/`)) return next();
+        try {
+          const body = await readFile(file);
+          const types = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json', woff2: 'font/woff2', woff: 'font/woff', ico: 'image/x-icon' };
+          res.setHeader('Content-Type', types[file.split('.').pop()] || 'application/octet-stream');
+          res.end(body);
+        } catch { next(); }
+      });
       viteServer.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith(endpoint)) return next();
         try {
           if (req.url === `${endpoint}/driver.js` && req.method === 'GET') {
             res.setHeader('Content-Type', 'text/javascript');
-            res.end((await readFile(new URL(controlsMode ? './controls-autohide-driver.js' : actorMode ? './actor-driver.js' : scrollMode ? (gridMode ? './grid-memory-driver.js' : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : perfMode ? './perf-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')));
+            res.end((await readFile(new URL(controlsMode ? './controls-autohide-driver.js' : actorMode ? './actor-driver.js' : scrollMode ? (gridMode ? './grid-memory-driver.js' : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : perfMode ? './perf-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__GRID_EXPERIMENT__', JSON.stringify(process.env.PREXU_JOURNEY_GRID_EXPERIMENT || '')).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')));
             return;
           }
           if (req.method !== 'POST') throw new Error('method');
@@ -357,6 +378,8 @@ try {
   displayNumber = number;
   const env = {};
   for (const name of ['PATH','LANG','LD_LIBRARY_PATH','PREXU_STOCK_WEBVIEW']) if (process.env[name]) env[name] = process.env[name];
+  // WebKit / allocator A/B switches for memory measurements (BAD-686).
+  for (const name of Object.keys(process.env)) if (/^(PREXU_WEBKIT_|WEBKIT_|MALLOC_)|^GLIBC_TUNABLES$/.test(name)) env[name] = process.env[name];
   Object.assign(env, { PATH: `${root}/bin:${env.PATH}`, HOME: root, XDG_CONFIG_HOME: `${root}/config`,
     XDG_DATA_HOME: `${root}/data`, XDG_CACHE_HOME: `${root}/cache`, XDG_RUNTIME_DIR: root,
     DISPLAY: `:${number}`, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' });
