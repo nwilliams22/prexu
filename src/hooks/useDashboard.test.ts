@@ -314,6 +314,105 @@ describe("useDashboard", () => {
     expect(mockCacheInvalidate).not.toHaveBeenCalled();
   });
 
+  // BAD-708: emptying the Plex trash sent a burst of library notifications and
+  // Home refetched the same rows ~7 times at once. A burst must now cause at
+  // most one refresh in flight plus one trailing refresh, and the final state
+  // must still come from the last response.
+  describe("library notification burst (BAD-708)", () => {
+    type Deferred = { resolve: (v: unknown[]) => void };
+    function deferredQueue(mock: ReturnType<typeof vi.fn>) {
+      const pending: Deferred[] = [];
+      mock.mockImplementation(
+        () => new Promise((resolve) => { pending.push({ resolve: resolve as Deferred["resolve"] }); }),
+      );
+      return pending;
+    }
+    function callCounts() {
+      return {
+        movies: mockGetRecentlyAddedBySection.mock.calls.length,
+        shows: mockGetRecentlyAddedShows.mock.calls.length,
+        deck: mockGetOnDeck.mock.calls.length,
+      };
+    }
+
+    it("50 notifications during a refresh cause one trailing refresh, not 50", async () => {
+      const movies = deferredQueue(mockGetRecentlyAddedBySection);
+      const shows = deferredQueue(mockGetRecentlyAddedShows);
+      const deck = deferredQueue(mockGetOnDeck);
+      const { result, rerender } = renderHook(() => useDashboard());
+      expect(callCounts()).toEqual({ movies: 1, shows: 1, deck: 1 });
+
+      // Initial load is in flight; the burst arrives (50 notifications in 1 s).
+      for (let i = 0; i < 50; i += 1) {
+        mockCompletionCounter += 1;
+        await act(async () => { rerender(); });
+      }
+      expect(callCounts()).toEqual({ movies: 1, shows: 1, deck: 1 });
+
+      // Initial fetches settle -> exactly one trailing refresh.
+      await act(async () => {
+        movies.shift()!.resolve([makeMovie("1", "Old")]);
+        shows.shift()!.resolve([]);
+        deck.shift()!.resolve([]);
+      });
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 2, shows: 2, deck: 2 }));
+
+      // The trailing refresh lands; nothing else was pending, so no more fetches.
+      await act(async () => {
+        movies.shift()!.resolve([makeMovie("2", "New")]);
+        shows.shift()!.resolve([]);
+        deck.shift()!.resolve([]);
+      });
+      await waitFor(() => expect(result.current.recentMovies.map((m) => m.title)).toEqual(["New"]));
+      expect(callCounts()).toEqual({ movies: 2, shows: 2, deck: 2 });
+    });
+
+    it("a notification with nothing in flight refreshes at once", async () => {
+      const { result, rerender } = renderHook(() => useDashboard());
+      await waitFor(() => expect(result.current.loading.movies).toBe(false));
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 1, shows: 1, deck: 1 }));
+
+      mockCompletionCounter += 1;
+      await act(async () => { rerender(); });
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 2, shows: 2, deck: 2 }));
+
+      // Settled again: the next notification refreshes immediately too.
+      mockCompletionCounter += 1;
+      await act(async () => { rerender(); });
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 3, shows: 3, deck: 3 }));
+    });
+
+    it("a long scan refreshes at most once per in-flight round", async () => {
+      const movies = deferredQueue(mockGetRecentlyAddedBySection);
+      const shows = deferredQueue(mockGetRecentlyAddedShows);
+      const deck = deferredQueue(mockGetOnDeck);
+      const { rerender } = renderHook(() => useDashboard());
+
+      for (let round = 1; round <= 3; round += 1) {
+        for (let i = 0; i < 20; i += 1) {
+          mockCompletionCounter += 1;
+          await act(async () => { rerender(); });
+        }
+        expect(callCounts()).toEqual({ movies: round, shows: round, deck: round });
+        await act(async () => {
+          movies.shift()!.resolve([]);
+          shows.shift()!.resolve([]);
+          deck.shift()!.resolve([]);
+        });
+        await waitFor(() =>
+          expect(callCounts()).toEqual({ movies: round + 1, shows: round + 1, deck: round + 1 }),
+        );
+      }
+      // Last trailing round settles with no new notifications -> quiet.
+      await act(async () => {
+        movies.shift()!.resolve([]);
+        shows.shift()!.resolve([]);
+        deck.shift()!.resolve([]);
+      });
+      expect(callCounts()).toEqual({ movies: 4, shows: 4, deck: 4 });
+    });
+  });
+
   // prexu-6qi5.3: Dashboard re-entry from a LIBRARY view was taking 5+ seconds
   // because every mount unconditionally re-ran the movies/shows/deck fetch
   // waterfall even when the cache was seconds old. These tests cover the
