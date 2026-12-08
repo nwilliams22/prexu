@@ -165,8 +165,11 @@ export const CONVERGENCE_EPSILON_PX = 2;
  *  prexu-b2dz: the previous, shorter budget existed only to bound estimate
  *  refinement, not to wait out a network fetch). */
 export const CONVERGENCE_MAX_FRAMES = 30;
-/** Frames (~0.5 s) a restored scroll anchor is held while landed rows measure. */
+/** Frames (~0.5 s) a restored anchor is held once its landing rows are
+ *  fetched, while they mount and measure. */
 const ANCHOR_HOLD_FRAMES = 30;
+/** Upper bound (~10 s) on holding an anchor while its rows are still loading. */
+const ANCHOR_MAX_FRAMES = 600;
 
 /**
  * Runs the convergence loop described above. Call once per `scrollToIndex`
@@ -429,6 +432,10 @@ function VirtualizedLibraryGrid<T>({
   // loop itself lives outside React's render cycle.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  // Latest column count, for an anchor hold that outlives a reflow (the
+  // grid can mount with a provisional width and settle a frame later).
+  const colsRef = useRef(cols);
+  colsRef.current = cols;
 
   // Always read the latest onRangeChange without making the range-change
   // effect below depend on its identity (callers typically pass a fresh
@@ -441,6 +448,20 @@ function VirtualizedLibraryGrid<T>({
   // one's loop, and unmount must not leave a loop running against a
   // detached scroll container.
   const convergenceCancelRef = useRef<(() => void) | null>(null);
+
+  // Whether every currently-visible row's item slots (per the virtualizer's
+  // own live range, which tracks the in-flight scroll position) are fetched.
+  // Sparse (unfetched) slots inside a "cards" row mean the landing spot is
+  // still showing placeholders whose height differs from the real cards.
+  const isVisibleRangePopulated = useCallback(() => {
+    const visible = virtualizerRef.current.getVirtualItems();
+    if (visible.length === 0) return true;
+    return visible.every((virtualItem) => {
+      const row = rowsRef.current[virtualItem.index];
+      if (!row || row.type !== "cards") return true;
+      return row.items.every((item) => item !== undefined);
+    });
+  }, []);
   useEffect(() => {
     return () => {
       convergenceCancelRef.current?.();
@@ -516,7 +537,15 @@ function VirtualizedLibraryGrid<T>({
         // Pixel correction against the item's real, measured position.
         const correct = () => {
           const cell = parentRef.current?.querySelector<HTMLElement>(`[data-grid-index="${index}"]`);
-          if (!cell) return 0;
+          if (!cell) {
+            // The target isn't mounted: columns reflowed or estimates moved
+            // it away. Re-aim at its row under the current column count.
+            if (virtualize) {
+              const row = Math.floor(index / Math.max(1, colsRef.current));
+              virtualizerRef.current.scrollToIndex(row, { align: "start", behavior: "auto" });
+            }
+            return Number.NaN;
+          }
           const delta =
             cell.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top - offset;
           if (Math.abs(delta) >= 1) scrollElement.scrollTop += delta;
@@ -527,6 +556,7 @@ function VirtualizedLibraryGrid<T>({
         // let go the moment the user scrolls.
         const settle = () => {
           let frames = 0;
+          let stableFrames = 0;
           let firstCorrection = 0;
           const userEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
           const stop = () => {
@@ -545,7 +575,11 @@ function VirtualizedLibraryGrid<T>({
             }
             const delta = correct();
             if (frames === 0) firstCorrection = delta;
-            if (++frames < ANCHOR_HOLD_FRAMES) {
+            const landed = !Number.isNaN(delta) && Math.abs(delta) < 1;
+            // Hold until the landing rows are fetched, then a little longer
+            // while the real cards measure (BAD-638).
+            stableFrames = landed && (!virtualize || isVisibleRangePopulated()) ? stableFrames + 1 : 0;
+            if (++frames < ANCHOR_MAX_FRAMES && stableFrames < ANCHOR_HOLD_FRAMES) {
               requestAnimationFrame(tick);
             } else {
               release();
@@ -553,6 +587,8 @@ function VirtualizedLibraryGrid<T>({
                 index,
                 offset,
                 correction: Math.round(firstCorrection),
+                frames,
+                populated: stableFrames >= ANCHOR_HOLD_FRAMES,
               });
             }
           };
@@ -581,7 +617,7 @@ function VirtualizedLibraryGrid<T>({
           scrollTo: (top) => {
             scrollElement.scrollTop = top;
           },
-          isTargetPopulated: () => true,
+          isTargetPopulated: isVisibleRangePopulated,
         });
         convergenceCancelRef.current = () => {
           cancelled = true;
@@ -639,15 +675,7 @@ function VirtualizedLibraryGrid<T>({
             // Sparse (unfetched) slots inside a "cards" row block
             // convergence; an empty visible-items list (nothing mounted
             // yet to check) doesn't block it.
-            isTargetPopulated: () => {
-              const visible = virtualizerRef.current.getVirtualItems();
-              if (visible.length === 0) return true;
-              return visible.every((virtualItem) => {
-                const row = rowsRef.current[virtualItem.index];
-                if (!row || row.type !== "cards") return true;
-                return row.items.every((item) => item !== undefined);
-              });
-            },
+            isTargetPopulated: isVisibleRangePopulated,
           });
           return;
         }
@@ -662,7 +690,15 @@ function VirtualizedLibraryGrid<T>({
         convergenceCancelRef.current = () => { cancelled = true; };
       },
     }),
-    [virtualize, cols, totalCount, getScrollElement, clearHighlight, highlightLanding],
+    [
+      virtualize,
+      cols,
+      totalCount,
+      getScrollElement,
+      clearHighlight,
+      highlightLanding,
+      isVisibleRangePopulated,
+    ],
   );
 
   // For small item counts, use a simple CSS grid (no virtualization overhead).
