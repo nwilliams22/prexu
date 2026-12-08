@@ -54,9 +54,9 @@ function go(path) {
 }
 
 async function openLibrary(title = /movie/i) {
-  await until(() => nav() && [...nav().querySelectorAll('button[title]')].some(el => !NON_LIBRARY.has(el.title)));
-  const candidates = [...nav().querySelectorAll('button[title]')].filter(el => !NON_LIBRARY.has(el.title));
-  (candidates.find(el => title.test(el.title)) || candidates[0]).click();
+  await until(() => nav() && [...nav().querySelectorAll('button[data-section-key]')].some(el => !NON_LIBRARY.has(el.dataset.tip)));
+  const candidates = [...nav().querySelectorAll('button[data-section-key]')].filter(el => !NON_LIBRARY.has(el.dataset.tip));
+  (candidates.find(el => title.test(el.dataset.tip)) || candidates[0]).click();
   await until(() => location.pathname.startsWith('/library/'), 60000, 'library-route');
   await until(() => document.querySelector('[data-grid-index]'), 60000, 'grid');
 }

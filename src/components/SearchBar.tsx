@@ -203,17 +203,19 @@ function SearchBar() {
   return (
     <div
       role="search"
+      className="shell-search shell-pill"
+      data-shell-search
       style={{
         ...styles.container,
-        ...(mobile ? { margin: "0 0.5rem", maxWidth: "none" } : {}),
+        ...(mobile ? { width: "auto", flex: 1 } : {}),
       }}
     >
       {/* Magnifying glass icon */}
       <svg
         aria-hidden="true"
         style={styles.icon}
-        width={16}
-        height={16}
+        width={18}
+        height={18}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -289,14 +291,10 @@ const styles: Record<string, React.CSSProperties> = {
   container: {
     display: "flex",
     alignItems: "center",
-    flex: 1,
-    maxWidth: "400px",
-    margin: "0 1.5rem",
-    background: "var(--bg-primary)",
-    borderRadius: "8px",
-    border: "1px solid var(--border)",
-    padding: "0 0.5rem",
-    height: "34px",
+    width: "min(320px, 40vw)",
+    minWidth: 0,
+    padding: "0 0.5rem 0 1rem",
+    height: "44px",
     position: "relative",
   },
   icon: {
@@ -309,8 +307,9 @@ const styles: Record<string, React.CSSProperties> = {
     border: "none",
     outline: "none",
     color: "var(--text-primary)",
-    fontSize: "0.85rem",
+    fontSize: "var(--fs-body)",
     padding: "0 0.5rem",
+    minWidth: 0,
     height: "100%",
   },
   clearButton: {

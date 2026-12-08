@@ -11,9 +11,11 @@ import type { PlexActivity, PlexSession } from "../services/plex-activity";
 
 interface ActivityPanelProps {
   onClose: () => void;
+  /** Placement override (the rail opens it fixed, beside the button). */
+  style?: React.CSSProperties;
 }
 
-function ActivityPanel({ onClose }: ActivityPanelProps) {
+function ActivityPanel({ onClose, style }: ActivityPanelProps) {
   const { activities, sessions } = useServerActivity();
   const { server } = useAuth();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -47,7 +49,7 @@ function ActivityPanel({ onClose }: ActivityPanelProps) {
   const isEmpty = activities.length === 0 && sessions.length === 0;
 
   return (
-    <div ref={panelRef} style={styles.panel} role="dialog" aria-label="Server activity">
+    <div ref={panelRef} style={{ ...styles.panel, ...style }} role="dialog" aria-label="Server activity">
       <h3 style={styles.heading}>Activity</h3>
 
       {isEmpty && (

@@ -24,7 +24,7 @@ test.describe("Authenticated navigation", () => {
 
   test("sidebar Home button has aria-current when on dashboard", async ({ page }) => {
     await page.goto("/");
-    const homeButton = page.getByTitle("Home");
+    const homeButton = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
     await expect(homeButton).toBeVisible();
     await expect(homeButton).toHaveAttribute("aria-current", "page");
   });

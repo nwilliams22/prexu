@@ -98,10 +98,10 @@ async function run() {
     await emit(stage);
 
     stage = 'native-grid-memory';
-    await until(() => nav() && [...nav().querySelectorAll('button[title]')].some(el => /Prexu QA Grid/i.test(el.title)));
+    await until(() => nav() && [...nav().querySelectorAll('button[data-section-key]')].some(el => /Prexu QA Grid/i.test(el.dataset.tip)));
     await sleep(5000);
     await sample(metrics, 'home');
-    [...nav().querySelectorAll('button[title]')].find(el => /Prexu QA Grid/i.test(el.title)).click();
+    [...nav().querySelectorAll('button[data-section-key]')].find(el => /Prexu QA Grid/i.test(el.dataset.tip)).click();
     await until(() => location.pathname.startsWith('/library/'));
     await until(() => document.querySelector('[data-grid-index] img'));
     await sample(metrics, 'open');

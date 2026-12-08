@@ -56,7 +56,7 @@ async function topItem(page: Page) {
 /** Sidebar entry for a library section, or null when this window size has
  *  no visible sidebar (800x600 shows neither sidebar nor bottom bar). */
 async function sidebarEntry(page: Page, title: string) {
-  const entry = page.locator('nav[aria-label="Main navigation"]:visible').getByTitle(title, { exact: true });
+  const entry = page.locator('nav[aria-label="Main navigation"]:visible').locator(`button[data-tip="${title}"]`);
   return (await entry.count()) ? entry.first() : null;
 }
 

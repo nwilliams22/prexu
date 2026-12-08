@@ -2,12 +2,26 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useHomeUsers } from "../hooks/useHomeUsers";
-import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
+import { useServerHealth } from "../hooks/useServerHealth";
+import type { HealthStatus } from "../hooks/useServerHealth";
+import ServerHealthBadge from "./ServerHealthBadge";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import PinEntryModal from "./PinEntryModal";
 import type { HomeUser } from "../types/home-user";
 
-function UserSwitcher() {
+const HEALTH_LABELS: Record<HealthStatus, string> = {
+  online: "Connected",
+  degraded: "Slow connection",
+  offline: "Offline",
+};
+
+interface UserSwitcherProps {
+  /** The rail is expanded: show the name and server beside the avatar. */
+  expanded?: boolean;
+}
+
+/** Account button at the foot of the navigation rail, with its menu. */
+function UserSwitcher({ expanded = false }: UserSwitcherProps) {
   const { activeUser, server, logout, changeServer } = useAuth();
   const {
     homeUsers,
@@ -23,6 +37,9 @@ function UserSwitcher() {
   const [pinUser, setPinUser] = useState<HomeUser | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; bottom: number } | null>(null);
+  const health = useServerHealth(server ?? null);
   useFocusTrap(menuRef, isOpen);
 
   // Close dropdown on outside click
@@ -105,58 +122,79 @@ function UserSwitcher() {
     }
   }, [isSwitching, switchError, pinUser]);
 
-  const bp = useBreakpoint();
-  const mobile = isMobile(bp);
-
   const displayName =
     activeUser?.title ?? activeUser?.username ?? "User";
   const displayThumb = activeUser?.thumb ?? "";
 
+  const toggleMenu = () => {
+    if (!isOpen && buttonRef.current) {
+      // The rail clips overflow, so the menu is fixed-positioned beside the
+      // avatar, opening upward from the rail foot.
+      const r = buttonRef.current.getBoundingClientRect();
+      // Beside the rail's own edge, not the button's, so it never overlaps.
+      const railRight = buttonRef.current.closest("nav")?.getBoundingClientRect().right ?? r.right;
+      setMenuPos({ left: Math.round(railRight + 8), bottom: Math.max(8, window.innerHeight - r.bottom) });
+    }
+    setIsOpen(!isOpen);
+  };
+
+  const serverName = server?.name ?? "Server";
+  const healthText = HEALTH_LABELS[health.status] +
+    (health.latencyMs != null ? ` (${health.latencyMs} ms)` : "");
+
   return (
     <div style={styles.container} ref={dropdownRef}>
-      {/* Server name — hidden on mobile */}
-      {!mobile && <span style={styles.serverName}>{server?.name}</span>}
-
-      {/* Avatar button */}
+      {/* Avatar button at the rail foot, with the server health dot */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        style={styles.avatarButton}
-        title={displayName}
+        ref={buttonRef}
+        type="button"
+        className="rail-item"
+        onClick={toggleMenu}
+        aria-label={`Account: ${displayName}. Server ${serverName}, ${healthText}`}
+        data-tip={expanded ? undefined : `${displayName} · ${serverName} · ${healthText}`}
         aria-expanded={isOpen}
         aria-haspopup="true"
+        style={styles.avatarButton}
       >
-        {displayThumb ? (
-          <img src={displayThumb} alt="" style={styles.avatarImg} />
-        ) : (
-          <div style={styles.avatarFallback}>
-            {displayName.charAt(0).toUpperCase()}
-          </div>
+        <span style={styles.avatarWrap}>
+          {displayThumb ? (
+            <img src={displayThumb} alt="" style={styles.avatarImg} />
+          ) : (
+            <span style={styles.avatarFallback}>
+              {displayName.charAt(0).toUpperCase()}
+            </span>
+          )}
+          <span style={styles.healthDot} data-testid="avatar-health">
+            <ServerHealthBadge status={health.status} latencyMs={health.latencyMs} />
+          </span>
+        </span>
+        {expanded && (
+          <span style={styles.expandedText} aria-hidden="true">
+            <span style={styles.expandedName}>{displayName}</span>
+            <span style={styles.expandedServer}>{serverName}</span>
+          </span>
         )}
-        <svg
-          width={12}
-          height={12}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          style={{
-            transform: isOpen ? "rotate(180deg)" : "none",
-            transition: "transform 0.15s",
-          }}
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
       </button>
 
       {/* Dropdown */}
       {isOpen && (
-        <div ref={menuRef} role="menu" style={styles.dropdown}>
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Account menu"
+          style={{ ...styles.dropdown, ...menuPos }}
+        >
           {/* Current user info */}
           <div style={styles.currentUser}>
             <span style={styles.currentUserName}>{displayName}</span>
             {activeUser?.isAdmin && (
               <span style={styles.adminBadge}>Admin</span>
             )}
+          </div>
+          <div style={styles.serverRow} data-testid="account-menu-server">
+            <ServerHealthBadge status={health.status} latencyMs={health.latencyMs} />
+            <span style={styles.serverRowName}>{serverName}</span>
+            <span style={styles.serverRowHealth}>{healthText}</span>
           </div>
 
           {/* Home users list */}
@@ -294,54 +332,90 @@ const styles: Record<string, React.CSSProperties> = {
     position: "relative",
     display: "flex",
     alignItems: "center",
-    gap: "0.75rem",
-  },
-  serverName: {
-    fontSize: "0.85rem",
-    color: "var(--text-secondary)",
   },
   avatarButton: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.4rem",
-    background: "transparent",
-    border: "none",
-    cursor: "pointer",
-    padding: "4px",
-    borderRadius: "6px",
-    color: "var(--text-secondary)",
+    paddingLeft: 11,
+  },
+  avatarWrap: {
+    position: "relative",
+    display: "inline-flex",
+    flexShrink: 0,
   },
   avatarImg: {
     width: "30px",
     height: "30px",
     borderRadius: "50%",
     objectFit: "cover",
+    display: "block",
   },
   avatarFallback: {
     width: "30px",
     height: "30px",
     borderRadius: "50%",
-    background: "var(--bg-card)",
-    border: "1px solid var(--border)",
+    background: "var(--accent-grad)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontSize: "0.8rem",
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
+    color: "var(--on-accent)",
+  },
+  healthDot: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    display: "flex",
+    padding: 2,
+    borderRadius: "50%",
+    background: "var(--bg-0)",
+  },
+  expandedText: {
+    display: "flex",
+    flexDirection: "column",
+    minWidth: 0,
+    lineHeight: 1.25,
+  },
+  expandedName: {
+    color: "var(--text-1)",
     fontWeight: 600,
-    color: "var(--text-primary)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  expandedServer: {
+    color: "var(--text-3)",
+    fontSize: "var(--fs-caption)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   dropdown: {
-    position: "absolute",
-    top: "calc(100% + 8px)",
-    right: 0,
-    background: "var(--bg-card)",
+    position: "fixed",
+    background: "var(--bg-2)",
     border: "1px solid var(--border)",
-    borderRadius: "8px",
+    borderRadius: "var(--r-md)",
     padding: "4px 0",
-    minWidth: "220px",
-    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.5)",
+    minWidth: "240px",
+    boxShadow: "0 12px 32px rgb(0 0 0 / 0.5)",
     zIndex: 1200,
     animation: "popIn 0.12s ease-out",
+  },
+  serverRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    padding: "0 14px 10px",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
+  },
+  serverRowName: {
+    fontWeight: 600,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  serverRowHealth: {
+    marginLeft: "auto",
+    color: "var(--text-3)",
+    whiteSpace: "nowrap",
   },
   currentUser: {
     padding: "10px 14px",

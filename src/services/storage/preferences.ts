@@ -38,7 +38,8 @@ export function getDefaultPreferences(): Preferences {
     appearance: {
       theme: "system",
       posterSize: "medium",
-      sidebarCollapsed: false,
+      // The A · Cinema shell opens on the 76 px icon rail (BAD-662).
+      sidebarCollapsed: true,
       dashboardSections: {
         continueWatching: true,
         recentMovies: true,

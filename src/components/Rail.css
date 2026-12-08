@@ -1,0 +1,278 @@
+/* App shell: the A · Cinema icon rail and the floating controls over the art
+   (BAD-662). Tokens only — colours, radii, type and motion come from
+   styles.css. No blur anywhere here: the floating pills sit over scrolling
+   content (BAD-639), so they use a translucent solid panel instead. */
+
+.rail {
+  --rail-w: 76px;
+  --rail-w-expanded: 232px;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-w);
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--bg-0);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  transition: width 0.2s ease;
+}
+.rail[data-expanded="true"] {
+  width: var(--rail-w-expanded);
+}
+
+.rail-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 72px;
+  padding: 0 var(--space-5);
+  flex-shrink: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-weight: var(--fw-display);
+  font-size: var(--fs-subsection);
+  border-radius: 0;
+}
+
+.rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  scrollbar-width: none;
+}
+.rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.rail-divider {
+  height: 1px;
+  background: var(--border);
+  margin: var(--space-2) var(--space-2);
+  flex-shrink: 0;
+}
+
+/* One rail entry: a 52 x 48 icon target when collapsed, icon + label when
+   expanded. */
+.rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: 0 15px;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.rail-item:hover {
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+.rail-item[aria-current="page"] {
+  background: var(--bg-3);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.6),
+    0 0 18px rgb(var(--accent-rgb) / 0.18);
+}
+.rail-item[aria-current="page"] .rail-icon {
+  color: var(--accent);
+}
+.rail-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rail-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.rail-icon {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.rail:not([data-expanded="true"]) .rail-label {
+  /* Labels stay in the DOM for the expanded state; the accessible name comes
+     from aria-label, so hiding them collapsed loses nothing. */
+  display: none;
+}
+
+/* Count badge on an icon (downloads, request inbox, active streams). */
+.rail-badge {
+  position: absolute;
+  top: -6px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* "New content" dot on a library icon. */
+.rail-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 0 2px var(--bg-0);
+  pointer-events: none;
+}
+
+.rail-section {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rail-more {
+  position: absolute;
+  right: var(--space-2);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.rail[data-expanded="true"] .rail-section:hover .rail-more,
+.rail[data-expanded="true"] .rail-section:focus-within .rail-more {
+  display: inline-flex;
+}
+
+.rail-skeleton {
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  flex-shrink: 0;
+}
+
+/* Tooltip for the collapsed rail. Rendered once, fixed, beside the rail so
+   the scrolling list does not clip it. */
+.rail-tooltip {
+  position: fixed;
+  left: calc(var(--rail-w, 76px) + 6px);
+  z-index: 1300;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  animation: fadeIn 0.12s ease-out;
+}
+
+/* Floating controls over the art (no top bar). */
+.shell-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.shell-float {
+  position: absolute;
+  top: var(--space-4);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.shell-float > * {
+  pointer-events: auto;
+}
+.shell-float-left {
+  left: var(--space-4);
+}
+.shell-float-right {
+  right: var(--space-5);
+  max-width: calc(100% - 160px);
+}
+.shell-pill {
+  background: var(--overlay-bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-1);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+.shell-float-left.shell-pill {
+  padding: 3px;
+  gap: 0;
+}
+
+/* Pages without full-bleed art start below the floating controls. */
+.shell-page[data-inset="true"] {
+  padding-top: 56px;
+}
+
+/* Pending Watch Together invites as a floating pill. */
+.shell-float .pending-invites summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-4);
+  list-style: none;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.shell-float .pending-invites summary::-webkit-details-marker {
+  display: none;
+}
+.shell-float .pending-invites summary:hover {
+  color: var(--text-1);
+}
