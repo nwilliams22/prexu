@@ -10,7 +10,7 @@ const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
@@ -48,6 +48,7 @@ try {
     code = r.status ?? 1;
   } else {
     await sleep(5000);
+    if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
     const r = spawnSync('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
       '--scenario', name, '--out', `${outDir}/${name}.json`, '--data-dir', `${s.root}/data`, '--data-dir', `${s.root}/config`, '--data-dir', `${s.root}/cache`],
