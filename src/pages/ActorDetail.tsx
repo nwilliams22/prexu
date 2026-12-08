@@ -5,6 +5,8 @@ import { useBreakpoint, isMobile, isTabletOrBelow } from "../hooks/useBreakpoint
 import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import { useTmdbPersonData } from "../hooks/useTmdbPersonData";
 import { usePlexActorMedia } from "../hooks/usePlexActorMedia";
+import { usePlexPersonData } from "../hooks/usePlexPersonData";
+import { pickKnownFor } from "../services/plex-people";
 import { useFrequentCollaborators } from "../hooks/useFrequentCollaborators";
 import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { calcAge, getYear } from "../utils/actor-helpers";
@@ -14,7 +16,7 @@ import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
 import SkeletonCard from "../components/SkeletonCard";
 import ErrorState from "../components/ErrorState";
-import ActorCreditsSection from "../components/actor/ActorCreditsSection";
+import ActorCreditsSection, { type FilmographyEntry } from "../components/actor/ActorCreditsSection";
 import ActorCollaboratorsSection from "../components/actor/ActorCollaboratorsSection";
 import type { PlexMediaItem } from "../types/library";
 import { getInitials, formatDate } from "../utils/text-format";
@@ -26,7 +28,7 @@ const LOADING_SKELETON_DELAY_MS = 150;
 
 function ActorDetail() {
   const { actorName } = useParams<{ actorName: string }>();
-  // Neither useTmdbPersonData nor usePlexActorMedia expose a retry/refresh
+  // None of the actor data hooks expose a retry/refresh
   // callback — bumping this key remounts ActorDetailView from scratch,
   // which re-runs both hooks' fetch effects as a full retry.
   const [retryNonce, setRetryNonce] = useState(0);
@@ -49,7 +51,7 @@ function ActorDetailView({
   actorName: string;
   onRetry: () => void;
 }) {
-  const { server } = useAuth();
+  const { server, authToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const bp = useBreakpoint();
@@ -65,13 +67,24 @@ function ActorDetailView({
   document.title = `${actorName} - Prexu`;
 
   // ── Data hooks ──
+  // Plex first: the server's own items and Plex's person metadata need no
+  // relay. TMDb (via the relay) only fills gaps when it is configured.
   const tmdb = useTmdbPersonData(actorName);
+  const plexPerson = usePlexPersonData(authToken, actorName);
+  const plexKnownFor = useMemo(() => pickKnownFor(plexPerson.credits), [plexPerson.credits]);
+  const extraTitles = useMemo(
+    () =>
+      plexKnownFor.length > 0
+        ? plexKnownFor.map((c) => c.title)
+        : tmdb.knownFor.map((c) => c.title ?? c.name ?? ""),
+    [plexKnownFor, tmdb.knownFor],
+  );
   const plex = usePlexActorMedia(
     server?.uri,
     server?.accessToken,
     actorName,
-    tmdb.knownFor,
-    !tmdb.isLoading,
+    extraTitles,
+    !tmdb.isLoading && !plexPerson.isLoading,
   );
   const collaborators = useFrequentCollaborators(
     actorName,
@@ -80,19 +93,27 @@ function ActorDetailView({
     !plex.isLoading,
   );
 
-  const isLoading = tmdb.isLoading || plex.isLoading;
-  const error = tmdb.error ?? plex.error;
+  // Only the on-server query gates the page; person details fill in later.
+  const isLoading = plex.isLoading;
+  const hasServerItems = plex.movies.length > 0 || plex.shows.length > 0;
+  const error = hasServerItems ? null : plex.error;
+  const detailsLoading = plexPerson.isLoading || tmdb.isLoading;
   const showLoadingSkeleton = useDelayedFlag(isLoading, LOADING_SKELETON_DELAY_MS);
 
-  // Photo: prefer TMDB profile, fall back to Plex thumb
-  const tmdbPhotoUrl = tmdb.personDetail?.profile_path
-    ? getTmdbImageUrl(tmdb.personDetail.profile_path, "w500")
-    : null;
+  const person = plexPerson.person;
+  const tmdbDetail = tmdb.personDetail;
+
+  // Photo: Plex person photo, then the role-tag thumb we were linked with,
+  // then TMDb.
+  const plexPersonPhoto = person?.thumb ?? null;
   const plexPhotoUrl =
     thumbPath && server
       ? getImageUrl(server.uri, server.accessToken, thumbPath, 440, 440)
       : null;
-  const photoUrl = tmdbPhotoUrl ?? plexPhotoUrl;
+  const tmdbPhotoUrl = tmdbDetail?.profile_path
+    ? getTmdbImageUrl(tmdbDetail.profile_path, "w500")
+    : null;
+  const photoUrl = plexPersonPhoto ?? plexPhotoUrl ?? tmdbPhotoUrl;
 
   const posterUrl = (path?: string) =>
     path && server
@@ -101,10 +122,27 @@ function ActorDetailView({
 
   const photoSize = mobile ? 140 : tablet ? 200 : 260;
 
-  // Build filmography count for stats — memoized: this dedup scan over
-  // tmdb.credits doesn't need to re-run on every render (e.g. toggling
-  // bioExpanded), only when the credits list itself actually changes.
-  const filmographyCount = useMemo(() => {
+  const findServerItem = (title: string, plexId?: string): PlexMediaItem | null =>
+    (plexId ? plex.serverIdMap.get(plexId) : undefined) ??
+    plex.serverItemMap.get(title.toLowerCase()) ??
+    null;
+
+  // Filmography: Plex's credits when Plex knows the person, else TMDb's.
+  const filmography = useMemo<FilmographyEntry[]>(() => {
+    const serverItem = (title: string, plexId?: string) =>
+      (plexId ? plex.serverIdMap.get(plexId) : undefined) ??
+      plex.serverItemMap.get(title.toLowerCase()) ??
+      null;
+    if (plexPerson.credits.length > 0) {
+      return plexPerson.credits.map((c) => ({
+        key: `plex-${c.id}`,
+        title: c.title,
+        year: c.year ?? 0,
+        role: c.role,
+        serverItem: serverItem(c.title, c.id),
+        discoverPath: null,
+      }));
+    }
     const seen = new Set<number>();
     return tmdb.credits
       .filter((c) => c.character)
@@ -112,18 +150,66 @@ function ActorDetailView({
         if (seen.has(c.id)) return false;
         seen.add(c.id);
         return true;
-      }).length;
-  }, [tmdb.credits]);
+      })
+      .map((c) => {
+        const title = c.title ?? c.name ?? "";
+        return {
+          key: `tmdb-${c.id}-${c.media_type}`,
+          title,
+          year: getYear(c.release_date ?? c.first_air_date),
+          role: c.character ?? null,
+          serverItem: serverItem(title),
+          discoverPath: `/discover/${c.media_type}/${c.id}`,
+        };
+      });
+  }, [plexPerson.credits, tmdb.credits, plex.serverIdMap, plex.serverItemMap]);
+  const filmographyCount = filmography.length;
 
-  const bio = tmdb.personDetail?.biography;
+  // Known For: Plex's most-rated credits, else TMDb's most popular.
+  const knownForCards = useMemo<KnownForCard[]>(() => {
+    if (plexKnownFor.length > 0) {
+      return plexKnownFor.map((c) => ({
+        key: `kf-plex-${c.id}`,
+        title: c.title,
+        subtitle: (c.role ?? (c.type === "show" ? "TV" : "")) + (c.year ? ` · ${c.year}` : ""),
+        imageUrl: c.thumb ?? "",
+        target: (() => {
+          const item = findServerItem(c.title, c.id);
+          return item ? `/item/${item.ratingKey}` : null;
+        })(),
+      }));
+    }
+    return tmdb.knownFor.map((c) => {
+      const title = c.title ?? c.name ?? "";
+      const year = getYear(c.release_date ?? c.first_air_date);
+      const item = findServerItem(title);
+      return {
+        key: `kf-${c.id}-${c.media_type}`,
+        title,
+        subtitle:
+          (c.character ? c.character : c.media_type === "tv" ? "TV" : "") +
+          (year ? ` · ${year}` : ""),
+        imageUrl: getTmdbImageUrl(c.poster_path, "w342") ?? "",
+        target: item ? `/item/${item.ratingKey}` : `/discover/${c.media_type}/${c.id}`,
+      };
+    });
+    // findServerItem reads only the two maps listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plexKnownFor, tmdb.knownFor, plex.serverIdMap, plex.serverItemMap]);
+
+  const bio = person?.summary ?? tmdbDetail?.biography ?? null;
   const bioTruncated = bio && bio.length > 400 && !bioExpanded;
   const bioText = bioTruncated ? bio.slice(0, 400) + "..." : bio;
 
-  const age = tmdb.personDetail ? calcAge(tmdb.personDetail.birthday, tmdb.personDetail.deathday) : null;
-  const department = tmdb.personDetail?.known_for_department ?? "Actor";
+  const birthday = person?.bornAt ?? tmdbDetail?.birthday ?? null;
+  const deathday = person?.diedAt ?? tmdbDetail?.deathday ?? null;
+  const birthPlace = person?.birthPlace ?? tmdbDetail?.place_of_birth ?? null;
+  const age = birthday ? calcAge(birthday, deathday) : null;
+  const knownForDept = person?.knownFor ?? tmdbDetail?.known_for_department ?? null;
+  const department = !knownForDept || knownForDept === "Acting" ? "Actor" : knownForDept;
+  const noPersonDetails = !detailsLoading && !bio && !birthday;
 
-  // Featured role: highest-rated server item from credits — memoized for
-  // the same reason as filmographyCount above.
+  // Featured role: highest-rated server item from TMDb credits (TMDb only).
   const featuredItem = useMemo(() => {
     if (tmdb.credits.length === 0) return null;
     const serverCredits = tmdb.credits
@@ -164,17 +250,15 @@ function ActorDetailView({
           <h1 style={styles.name}>{actorName}</h1>
           <p style={styles.department}>{department}</p>
 
-          {tmdb.personDetail?.birthday && (
+          {birthday && (
             <p style={styles.metaLine}>
-              Born {formatDate(tmdb.personDetail.birthday)}
+              Born {formatDate(birthday)}
               {age !== null && ` (${age} years old)`}
-              {tmdb.personDetail.place_of_birth && ` · ${tmdb.personDetail.place_of_birth}`}
+              {birthPlace && ` · ${birthPlace}`}
             </p>
           )}
 
-          {tmdb.personDetail?.deathday && (
-            <p style={styles.metaLine}>Died {formatDate(tmdb.personDetail.deathday)}</p>
-          )}
+          {deathday && <p style={styles.metaLine}>Died {formatDate(deathday)}</p>}
 
           {bioText && (
             <div style={styles.bioContainer}>
@@ -188,6 +272,12 @@ function ActorDetailView({
                 </button>
               )}
             </div>
+          )}
+
+          {noPersonDetails && (
+            <p style={styles.mutedNote} data-testid="actor-details-unavailable">
+              More details unavailable.
+            </p>
           )}
         </div>
 
@@ -218,9 +308,9 @@ function ActorDetailView({
                   <span style={styles.statLabel}>Acting Credits</span>
                 </div>
               )}
-              {tmdb.knownFor.length > 0 && plex.movies.length === 0 && plex.shows.length === 0 && (
+              {knownForCards.length > 0 && plex.movies.length === 0 && plex.shows.length === 0 && (
                 <div style={styles.statCard}>
-                  <span style={styles.statNumber}>{tmdb.knownFor.length}</span>
+                  <span style={styles.statNumber}>{knownForCards.length}</span>
                   <span style={styles.statLabel}>Known For</span>
                 </div>
               )}
@@ -254,13 +344,9 @@ function ActorDetailView({
       {/* Content */}
       {!isLoading && !error && (
         <>
-          {/* Known For (from TMDB) */}
-          {tmdb.knownFor.length > 0 && (
-            <KnownForRow
-              knownFor={tmdb.knownFor}
-              serverItemMap={plex.serverItemMap}
-              navigate={navigate}
-            />
+          {/* Known For (Plex, else TMDb) */}
+          {knownForCards.length > 0 && (
+            <KnownForRow cards={knownForCards} navigate={navigate} />
           )}
 
           {/* Movies on Server */}
@@ -314,17 +400,15 @@ function ActorDetailView({
             </div>
           )}
 
-          {/* Filmography (from TMDB) */}
-          <ActorCreditsSection
-            credits={tmdb.credits}
-            serverItemMap={plex.serverItemMap}
-          />
+          {/* Filmography (Plex, else TMDb) */}
+          <ActorCreditsSection entries={filmography} />
 
           {/* Empty state */}
           {plex.movies.length === 0 &&
             plex.shows.length === 0 &&
-            tmdb.knownFor.length === 0 &&
-            filmographyCount === 0 && (
+            knownForCards.length === 0 &&
+            filmographyCount === 0 &&
+            !detailsLoading && (
               <div style={styles.emptyContainer}>
                 <p style={{ color: "var(--text-secondary)" }}>
                   No information found for {actorName}.
@@ -341,43 +425,35 @@ export default ActorDetail;
 
 // ── Small inline sub-components ──
 
+interface KnownForCard {
+  key: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+  /** In-app route, or null when the title has nowhere to go. */
+  target: string | null;
+}
+
 function KnownForRow({
-  knownFor,
-  serverItemMap,
+  cards,
   navigate,
 }: {
-  knownFor: TmdbCreditEntry[];
-  serverItemMap: Map<string, PlexMediaItem>;
+  cards: KnownForCard[];
   navigate: ReturnType<typeof useNavigate>;
 }) {
   return (
     <div style={styles.section}>
       <HorizontalRow title="Known For">
-        {knownFor.map((c) => {
-          const title = c.title ?? c.name ?? "";
-          const year = getYear(c.release_date ?? c.first_air_date);
-          const imgUrl = c.poster_path
-            ? getTmdbImageUrl(c.poster_path, "w342")
-            : null;
-          const serverItem = serverItemMap.get(title.toLowerCase()) ?? null;
-          return (
-            <PosterCard
-              key={`kf-${c.id}-${c.media_type}`}
-              imageUrl={imgUrl ?? ""}
-              title={title}
-              subtitle={
-                (c.character ? c.character : c.media_type === "tv" ? "TV" : "") +
-                (year ? ` · ${year}` : "")
-              }
-              width={200}
-              onClick={
-                serverItem
-                  ? () => navigate(`/item/${serverItem.ratingKey}`)
-                  : () => navigate(`/discover/${c.media_type}/${c.id}`)
-              }
-            />
-          );
-        })}
+        {cards.map((c) => (
+          <PosterCard
+            key={c.key}
+            imageUrl={c.imageUrl}
+            title={c.title}
+            subtitle={c.subtitle}
+            width={200}
+            onClick={c.target ? () => navigate(c.target!) : undefined}
+          />
+        ))}
       </HorizontalRow>
     </div>
   );
@@ -582,6 +658,12 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--text-secondary)",
     margin: "0.25rem 0",
     lineHeight: 1.5,
+  },
+  mutedNote: {
+    fontSize: "0.85rem",
+    color: "var(--text-secondary)",
+    margin: "0.75rem 0 0",
+    opacity: 0.8,
   },
   bioContainer: {
     marginTop: "0.75rem",

@@ -14,7 +14,8 @@ import type {
   TmdbFindResponse,
 } from "../types/content-request";
 import { getRelayHttpUrl, getServer } from "./storage";
-import { timedFetch } from "./plex-api";
+import { CONNECTIVITY_TIMEOUT_MS, timedFetch } from "./plex-api";
+import { logger, redactUrl } from "./logger";
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
 
@@ -31,6 +32,20 @@ async function relayBase(): Promise<string> {
 /** Reset cached relay URL (call when server selection changes). */
 export function resetTmdbRelayCache(): void {
   cachedRelayHttp = null;
+  statusResult = null;
+  statusExpiresAt = 0;
+  statusBackoffMs = STATUS_BACKOFF_MIN_MS;
+}
+
+/**
+ * Error raised when the relay (or its TMDb proxy) cannot answer. Its message is
+ * plain language for the UI; the request URL is logged, never shown.
+ */
+export class TmdbUnavailableError extends Error {
+  constructor(message = "Online details are unavailable right now.") {
+    super(message);
+    this.name = "TmdbUnavailableError";
+  }
 }
 
 /** Fetch JSON from the relay TMDb proxy. */
@@ -38,20 +53,82 @@ async function relayFetch<T>(path: string): Promise<T> {
   const base = await relayBase();
   const url = `${base}${path}`;
 
+  let resp: Response;
   try {
-    const resp = await timedFetch(url);
-
-    if (!resp.ok) {
-      throw new Error(`TMDb proxy error: ${resp.status} ${resp.statusText} (${url})`);
-    }
-
-    return resp.json() as Promise<T>;
+    resp = await timedFetch(url);
   } catch (err) {
-    // Include the URL in the error so we can see what was tried
-    if (err instanceof Error && !err.message.includes(base)) {
-      throw new Error(`${err.message} — relay URL: ${url}`);
+    logger.warn("tmdb", "Relay TMDb request failed", {
+      url: redactUrl(url),
+      error: err instanceof Error ? err.message : String(err),
+    });
+    noteTmdbFailure();
+    throw new TmdbUnavailableError();
+  }
+
+  if (!resp.ok) {
+    logger.warn("tmdb", "Relay TMDb request rejected", {
+      url: redactUrl(url),
+      status: resp.status,
+    });
+    throw new TmdbUnavailableError();
+  }
+
+  return resp.json() as Promise<T>;
+}
+
+// ── Relay TMDb health (cached, with backoff) ──
+
+const STATUS_OK_TTL_MS = 5 * 60_000;
+const STATUS_BACKOFF_MIN_MS = 30_000;
+const STATUS_BACKOFF_MAX_MS = 10 * 60_000;
+
+let statusResult: boolean | null = null;
+let statusExpiresAt = 0;
+let statusBackoffMs = STATUS_BACKOFF_MIN_MS;
+let statusInFlight: Promise<boolean> | null = null;
+
+function noteTmdbFailure(): void {
+  statusResult = false;
+  statusExpiresAt = Date.now() + statusBackoffMs;
+  statusBackoffMs = Math.min(statusBackoffMs * 2, STATUS_BACKOFF_MAX_MS);
+}
+
+/**
+ * Check whether the relay answers and has a TMDb key. The answer is cached:
+ * success for five minutes, failure for 30 s doubling to ten minutes, so a
+ * missing relay costs one short probe rather than a request per screen.
+ */
+export async function isTmdbAvailable(): Promise<boolean> {
+  if (statusResult !== null && Date.now() < statusExpiresAt) return statusResult;
+  if (statusInFlight) return statusInFlight;
+
+  statusInFlight = (async () => {
+    try {
+      const base = await relayBase();
+      const resp = await timedFetch(`${base}/tmdb/status`, {
+        timeoutMs: CONNECTIVITY_TIMEOUT_MS,
+        retries: 0,
+      });
+      if (resp.ok) {
+        statusResult = true;
+        statusExpiresAt = Date.now() + STATUS_OK_TTL_MS;
+        statusBackoffMs = STATUS_BACKOFF_MIN_MS;
+        return true;
+      }
+      logger.info("tmdb", "Relay has no TMDb key", { status: resp.status });
+    } catch (err) {
+      logger.info("tmdb", "Relay unreachable; TMDb extras disabled", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
-    throw err;
+    noteTmdbFailure();
+    return false;
+  })();
+
+  try {
+    return await statusInFlight;
+  } finally {
+    statusInFlight = null;
   }
 }
 
@@ -98,20 +175,6 @@ export async function findByImdbId(
   }
 
   return null;
-}
-
-/**
- * Check if the relay server has TMDb proxy available.
- * Returns true if the relay has a TMDb API key configured.
- */
-export async function isTmdbAvailable(): Promise<boolean> {
-  try {
-    const base = await relayBase();
-    const resp = await timedFetch(`${base}/tmdb/status`);
-    return resp.ok;
-  } catch {
-    return false;
-  }
 }
 
 /** Build a full TMDb image URL from a poster/backdrop path. */

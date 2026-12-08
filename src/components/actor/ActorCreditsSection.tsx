@@ -1,34 +1,27 @@
 import type React from "react";
 import { useNavigate } from "react-router-dom";
-import type { TmdbCreditEntry } from "../../services/tmdb";
 import type { PlexMediaItem } from "../../types/library";
-import { getYear } from "../../utils/actor-helpers";
 
-interface ActorCreditsSectionProps {
-  credits: TmdbCreditEntry[];
-  serverItemMap: Map<string, PlexMediaItem>;
+/** One filmography row, from Plex's credits or (optionally) TMDb's. */
+export interface FilmographyEntry {
+  key: string;
+  title: string;
+  year: number;
+  role: string | null;
+  /** The matching item on the user's server, if any. */
+  serverItem: PlexMediaItem | null;
+  /** In-app page for titles not on the server (TMDb-backed), if any. */
+  discoverPath: string | null;
 }
 
-/** Filmography table: all acting credits sorted by year, with "On Server" badges. */
-function ActorCreditsSection({ credits, serverItemMap }: ActorCreditsSectionProps) {
-  const navigate = useNavigate();
+interface ActorCreditsSectionProps {
+  entries: FilmographyEntry[];
+}
 
-  // Build filmography list (cast credits sorted by year desc, deduped)
-  const filmography = (() => {
-    const seen = new Set<number>();
-    return credits
-      .filter((c) => c.character)
-      .sort((a, b) => {
-        const ya = getYear(a.release_date ?? a.first_air_date);
-        const yb = getYear(b.release_date ?? b.first_air_date);
-        return yb - ya;
-      })
-      .filter((c) => {
-        if (seen.has(c.id)) return false;
-        seen.add(c.id);
-        return true;
-      });
-  })();
+/** Filmography table: acting credits newest first, with "On Server" badges. */
+function ActorCreditsSection({ entries }: ActorCreditsSectionProps) {
+  const navigate = useNavigate();
+  const filmography = [...entries].sort((a, b) => b.year - a.year);
 
   if (filmography.length === 0) return null;
 
@@ -37,37 +30,36 @@ function ActorCreditsSection({ credits, serverItemMap }: ActorCreditsSectionProp
       <h2 style={styles.sectionTitle}>Filmography</h2>
       <div style={styles.filmographyList}>
         {filmography.map((c) => {
-          const title = c.title ?? c.name ?? "";
-          const year = getYear(c.release_date ?? c.first_air_date);
-          const serverItem = serverItemMap.get(title.toLowerCase()) ?? null;
+          const { title, year, serverItem } = c;
           const onServer = !!serverItem;
-          const handleClick = serverItem
-            ? () => navigate(`/item/${serverItem.ratingKey}`)
-            : () => navigate(`/discover/${c.media_type}/${c.id}`);
+          const target = serverItem ? `/item/${serverItem.ratingKey}` : c.discoverPath;
+          const handleClick = target ? () => navigate(target) : undefined;
           return (
             <div
-              key={`film-${c.id}-${c.media_type}`}
-              style={{ ...styles.filmographyRow, cursor: "pointer" }}
+              key={c.key}
+              style={{ ...styles.filmographyRow, cursor: handleClick ? "pointer" : "default" }}
               onClick={handleClick}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleClick();
-                }
-              }}
+              role={handleClick ? "button" : undefined}
+              tabIndex={handleClick ? 0 : undefined}
+              onKeyDown={
+                handleClick
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleClick();
+                      }
+                    }
+                  : undefined
+              }
             >
               <span style={styles.filmYear}>{year || "\u2014"}</span>
               <span style={styles.filmTitle}>{title}</span>
-              {c.character && (
-                <span style={styles.filmRole}> · as {c.character}</span>
-              )}
+              {c.role && <span style={styles.filmRole}> · as {c.role}</span>}
               {onServer ? (
                 <span style={styles.onServerBadge}>On Server</span>
-              ) : (
+              ) : c.discoverPath ? (
                 <span style={styles.requestBadge}>Request</span>
-              )}
+              ) : null}
             </div>
           );
         })}

@@ -37,11 +37,13 @@ it("creates a v2 lobby and sends invitations before mounting its player", async 
   expect(send.mock.calls.some(([message]) => ["ready", "play", "start_now"].includes(message.type))).toBe(false);
 });
 
-it("names an unreachable relay and offers an explicit retry", async () => {
+it("shows the not-set-up state without the relay address and offers a retry", async () => {
   Object.defineProperty(watchSync, "isConnected", { value: false, configurable: true });
   const user = userEvent.setup();
   const view = render(<MemoryRouter><SessionCreator ratingKey="2" title="QA movie" mediaType="movie" onClose={() => {}} /></MemoryRouter>);
-  expect(await screen.findByRole("status")).toHaveTextContent("Relay not reachable at ws://relay.test");
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent("Watch Together isn't set up on this server.");
+  expect(status.textContent).not.toMatch(/ws:\/\/|relay\.test/);
   await user.click(screen.getByRole("button", { name: "Retry connection" }));
   expect(watchSync.retryConnection).toHaveBeenCalledOnce();
   act(() => listeners.get("connected")?.({}));

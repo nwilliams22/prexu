@@ -70,7 +70,7 @@ describe("ContentRequestForm", () => {
     render(<ContentRequestForm {...defaultProps} />);
 
     await waitFor(() => {
-      expect(screen.getByText("TMDb Search Unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Requests aren't set up")).toBeInTheDocument();
     });
   });
 

@@ -70,11 +70,10 @@ function ContentRequestForm({ onClose, initialQuery, initialMediaType }: Content
     return (
       <div style={styles.backdrop} onClick={onClose}>
         <div ref={panelRef} style={{ ...styles.panel, ...(mobile ? styles.panelMobile : {}) }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Content request">
-          <h2 style={styles.title}>TMDb Search Unavailable</h2>
+          <h2 style={styles.title}>Requests aren&apos;t set up</h2>
           <p style={styles.description}>
-            The relay server does not have a TMDb API key configured.
-            Ask the server admin to set the TMDB_API_KEY environment
-            variable on the relay server.
+            Searching for new titles needs a Prexu relay with a TMDb API key,
+            and this server doesn&apos;t have one. The server owner can set one up.
           </p>
           <button onClick={onClose} style={styles.closeButton}>
             Close

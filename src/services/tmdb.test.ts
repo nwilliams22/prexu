@@ -23,6 +23,7 @@ global.fetch = mockFetch;
 
 // Mock plex-api to provide timedFetch that delegates to the mocked fetch
 vi.mock("./plex-api", () => ({
+  CONNECTIVITY_TIMEOUT_MS: 5000,
   timedFetch: (...args: unknown[]) => mockFetch(...args),
 }));
 
@@ -113,7 +114,7 @@ describe("searchTmdbMovies", () => {
   it("throws on non-ok response", async () => {
     mockFetch.mockReturnValue(jsonResponse({}, false, 401));
     await expect(searchTmdbMovies("Test")).rejects.toThrow(
-      "TMDb proxy error",
+      "Online details are unavailable right now.",
     );
   });
 });
@@ -133,7 +134,7 @@ describe("searchTmdbTvShows", () => {
   it("throws on non-ok response", async () => {
     mockFetch.mockReturnValue(jsonResponse({}, false, 500));
     await expect(searchTmdbTvShows("Show")).rejects.toThrow(
-      "TMDb proxy error",
+      "Online details are unavailable right now.",
     );
   });
 });
@@ -188,6 +189,37 @@ describe("isTmdbAvailable", () => {
   it("returns false when fetch throws", async () => {
     mockFetch.mockRejectedValue(new Error("network"));
     expect(await isTmdbAvailable()).toBe(false);
+  });
+
+  it("caches a failure so a missing relay is probed once, not per call", async () => {
+    mockFetch.mockRejectedValue(new Error("ECONNREFUSED"));
+    expect(await isTmdbAvailable()).toBe(false);
+    expect(await isTmdbAvailable()).toBe(false);
+    expect(await isTmdbAvailable()).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("probes again after the backoff window", async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockRejectedValue(new Error("ECONNREFUSED"));
+      expect(await isTmdbAvailable()).toBe(false);
+      vi.advanceTimersByTime(31_000);
+      mockFetch.mockReturnValue(jsonResponse({}));
+      expect(await isTmdbAvailable()).toBe(true);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("relay errors shown to users", () => {
+  it("never include the relay URL", async () => {
+    mockFetch.mockRejectedValue(new TypeError("Load failed"));
+    const err = await searchTmdbPerson("Jermaine Fowler").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).not.toMatch(/https?:\/\/|relay|9847/i);
   });
 });
 

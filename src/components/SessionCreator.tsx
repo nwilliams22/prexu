@@ -6,6 +6,10 @@ import { getPlexFriends, getPlexUser } from "../services/plex-api";
 import type { PlexFriend } from "../services/plex-api";
 import { watchSync } from "../services/watch-sync";
 import { getRelayUrl } from "../services/storage";
+import { logger } from "../services/logger";
+
+const WATCH_TOGETHER_NOT_SET_UP =
+  "Watch Together isn't set up on this server. It needs a Prexu relay; the server owner can set one up, or you can enter a relay address in Settings.";
 
 interface SessionCreatorProps {
   ratingKey: string;
@@ -41,11 +45,13 @@ function SessionCreator({
     const update = async () => {
       if (watchSync.isConnected) { setRelayUnavailable(null); return; }
       try {
+        // Log only the origin: overrides may contain credentials.
         const relay = new URL(await getRelayUrl(server?.uri));
-        if (active) setRelayUnavailable(`Relay not reachable at ${relay.origin}. Check the relay URL in Settings.`);
+        logger.info("watch:ui", "Relay not connected", { relay: relay.origin });
       } catch {
-        if (active) setRelayUnavailable("Check the relay URL in Settings.");
+        logger.info("watch:ui", "Relay not connected (no valid relay address)");
       }
+      if (active) setRelayUnavailable(WATCH_TOGETHER_NOT_SET_UP);
     };
     void update();
     const offConnected = watchSync.on("connected", () => { setRelayUnavailable(null); });
@@ -110,11 +116,7 @@ function SessionCreator({
 
       // Ensure relay is connected
       if (!watchSync.isConnected) {
-        // Display only the endpoint origin: overrides may contain credentials.
-        const relay = new URL(await getRelayUrl(server?.uri));
-        throw new Error(
-          `Relay not reachable at ${relay.origin}. Check the relay URL in Settings, then try again.`
-        );
+        throw new Error(WATCH_TOGETHER_NOT_SET_UP);
       }
 
       // Wait for session_created confirmation
@@ -292,7 +294,7 @@ function SessionCreator({
         </div>
 
         {relayUnavailable && <div role="status">
-          <p style={styles.errorText}>{relayUnavailable}</p>
+          <p style={styles.mutedText}>{relayUnavailable}</p>
           <button style={{ ...styles.startButton, margin: "0.75rem 1.25rem" }} onClick={() => watchSync.retryConnection()}>Retry connection</button>
         </div>}
         {/* Error */}
@@ -441,6 +443,12 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
     flexShrink: 0,
     transition: "all 0.15s",
+  },
+  mutedText: {
+    color: "var(--text-secondary)",
+    fontSize: "0.85rem",
+    padding: "0 1.25rem",
+    margin: "0.75rem 0 0",
   },
   errorText: {
     color: "var(--error)",

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import {
+  isTmdbAvailable,
   searchTmdbPerson,
   getTmdbPersonDetail,
   getTmdbPersonCredits,
@@ -12,7 +13,9 @@ export interface TmdbPersonData {
   credits: TmdbCreditEntry[];
   knownFor: TmdbCreditEntry[];
   isLoading: boolean;
-  error: string | null;
+  /** True when the relay or its TMDb key is missing, or a TMDb call failed.
+   *  TMDb is an optional enhancement, so this never blocks the page. */
+  unavailable: boolean;
 }
 
 /**
@@ -24,7 +27,7 @@ export function useTmdbPersonData(actorName: string | undefined): TmdbPersonData
   const [credits, setCredits] = useState<TmdbCreditEntry[]>([]);
   const [knownFor, setKnownFor] = useState<TmdbCreditEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     if (!actorName) return;
@@ -32,9 +35,13 @@ export function useTmdbPersonData(actorName: string | undefined): TmdbPersonData
 
     (async () => {
       setIsLoading(true);
-      setError(null);
+      setUnavailable(false);
 
       try {
+        if (!(await isTmdbAvailable())) {
+          if (!cancelled) setUnavailable(true);
+          return;
+        }
         const person = await searchTmdbPerson(actorName);
         if (!person || cancelled) {
           if (!cancelled) setIsLoading(false);
@@ -68,10 +75,10 @@ export function useTmdbPersonData(actorName: string | undefined): TmdbPersonData
           }
           setKnownFor(knownForList);
         }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load TMDb data");
-        }
+      } catch {
+        // relayFetch already logged the (redacted) request; the page just
+        // hides the TMDb extras.
+        if (!cancelled) setUnavailable(true);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -82,5 +89,5 @@ export function useTmdbPersonData(actorName: string | undefined): TmdbPersonData
     };
   }, [actorName]);
 
-  return { personDetail, credits, knownFor, isLoading, error };
+  return { personDetail, credits, knownFor, isLoading, unavailable };
 }

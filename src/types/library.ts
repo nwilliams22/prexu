@@ -122,6 +122,8 @@ export interface PlexMediaItem {
   playlistItemID?: number;
 
   // ── Commonly-read optional fields (present on a subset of item types) ──
+  /** Agent guid, e.g. `plex://movie/5d77…` (Plex agent) or `local://2`. */
+  guid?: string;
   year?: number;
   rating?: number;
   audienceRating?: number;

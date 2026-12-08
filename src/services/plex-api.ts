@@ -308,6 +308,11 @@ async function getAuthHeaders(
   };
 }
 
+/** Headers for authenticated plex.tv / Plex online-metadata requests. */
+export function getPlexTvHeaders(authToken: string): Promise<Record<string, string>> {
+  return getAuthHeaders(authToken);
+}
+
 /** Build headers for authenticated requests to a Plex server */
 export async function getServerHeaders(
   serverToken: string

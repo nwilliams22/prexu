@@ -1,10 +1,11 @@
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, act, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import ActorDetail from "./ActorDetail";
 
 const mockTmdb = vi.fn();
 const mockPlex = vi.fn();
 const mockCollaborators = vi.fn();
+const mockPlexPerson = vi.fn();
 
 vi.mock("../hooks/useTmdbPersonData", () => ({
   useTmdbPersonData: (...args: unknown[]) => mockTmdb(...args),
@@ -12,11 +13,14 @@ vi.mock("../hooks/useTmdbPersonData", () => ({
 vi.mock("../hooks/usePlexActorMedia", () => ({
   usePlexActorMedia: (...args: unknown[]) => mockPlex(...args),
 }));
+vi.mock("../hooks/usePlexPersonData", () => ({
+  usePlexPersonData: (...args: unknown[]) => mockPlexPerson(...args),
+}));
 vi.mock("../hooks/useFrequentCollaborators", () => ({
   useFrequentCollaborators: (...args: unknown[]) => mockCollaborators(...args),
 }));
 vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => ({ server: { uri: "https://server:32400", accessToken: "tok" } }),
+  useAuth: () => ({ server: { uri: "https://server:32400", accessToken: "tok" }, authToken: "acct" }),
 }));
 vi.mock("../hooks/useScrollRestoration", () => ({
   useScrollRestoration: () => {},
@@ -39,16 +43,19 @@ const EMPTY_PLEX = {
   movies: [],
   shows: [],
   serverItemMap: new Map(),
+  serverIdMap: new Map(),
   isLoading: false,
   error: null,
 };
+
+const EMPTY_PLEX_PERSON = { person: null, credits: [], isLoading: false };
 
 const EMPTY_TMDB = {
   personDetail: null,
   credits: [],
   knownFor: [],
   isLoading: false,
-  error: null,
+  unavailable: false,
 };
 
 describe("ActorDetail loading/error/retry (prexu-0szx.17)", () => {
@@ -56,25 +63,27 @@ describe("ActorDetail loading/error/retry (prexu-0szx.17)", () => {
     mockCollaborators.mockReturnValue([]);
     mockTmdb.mockReset();
     mockPlex.mockReset();
+    mockPlexPerson.mockReset();
+    mockPlexPerson.mockReturnValue(EMPTY_PLEX_PERSON);
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("shows an ErrorState with a Retry button when a data hook errors", () => {
-    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, error: "Failed to load TMDb data" });
-    mockPlex.mockReturnValue(EMPTY_PLEX);
+  it("shows an ErrorState with a Retry button when the server query fails", () => {
+    mockTmdb.mockReturnValue(EMPTY_TMDB);
+    mockPlex.mockReturnValue({ ...EMPTY_PLEX, error: "Failed to load server media" });
 
     renderPage();
 
-    expect(screen.getByText("Failed to load TMDb data")).toBeInTheDocument();
+    expect(screen.getByText("Failed to load server media")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 
   it("remounts the data hooks (forcing a full refetch) when Retry is clicked", async () => {
-    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, error: "boom" });
-    mockPlex.mockReturnValue(EMPTY_PLEX);
+    mockTmdb.mockReturnValue(EMPTY_TMDB);
+    mockPlex.mockReturnValue({ ...EMPTY_PLEX, error: "boom" });
 
     renderPage();
     const callsBefore = mockTmdb.mock.calls.length;
@@ -102,13 +111,121 @@ describe("ActorDetail loading/error/retry (prexu-0szx.17)", () => {
 
   it("shows the loading skeleton once the pre-show delay elapses while still loading", () => {
     vi.useFakeTimers();
-    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, isLoading: true });
-    mockPlex.mockReturnValue(EMPTY_PLEX);
+    mockTmdb.mockReturnValue(EMPTY_TMDB);
+    mockPlex.mockReturnValue({ ...EMPTY_PLEX, isLoading: true });
 
     const { container } = renderPage();
     act(() => {
       vi.advanceTimersByTime(150);
     });
     expect(container.querySelectorAll(".shimmer").length).toBeGreaterThan(0);
+  });
+});
+
+const MOVIE = {
+  ratingKey: "101",
+  key: "/library/metadata/101",
+  type: "movie",
+  title: "Server Movie",
+  summary: "",
+  thumb: "/t/101",
+  art: "",
+  addedAt: 0,
+  updatedAt: 0,
+  year: 2020,
+  guid: "plex://movie/abc123",
+};
+const SHOW = { ...MOVIE, ratingKey: "202", type: "show", title: "Server Show", guid: "plex://show/def456" };
+
+function plexWithServerItems() {
+  return {
+    ...EMPTY_PLEX,
+    movies: [MOVIE],
+    shows: [SHOW],
+    serverItemMap: new Map([
+      ["server movie", MOVIE],
+      ["server show", SHOW],
+    ]),
+    serverIdMap: new Map([
+      ["abc123", MOVIE],
+      ["def456", SHOW],
+    ]),
+  };
+}
+
+describe("ActorDetail without a relay (BAD-645)", () => {
+  beforeEach(() => {
+    mockCollaborators.mockReturnValue([]);
+    mockTmdb.mockReset();
+    mockPlex.mockReset();
+    mockPlexPerson.mockReset();
+  });
+
+  it("renders the on-server rows and a muted note when no person details exist", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, unavailable: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue(EMPTY_PLEX_PERSON);
+
+    renderPage();
+
+    expect(screen.getByText("Movies on Server (1)")).toBeInTheDocument();
+    expect(screen.getByText("TV Shows on Server (1)")).toBeInTheDocument();
+    expect(screen.getAllByText("Server Movie").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("actor-details-unavailable")).toHaveTextContent(
+      "More details unavailable.",
+    );
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/relay|https?:\/\//i);
+  });
+
+  it("shows Plex's bio, birth details and filmography with on-server matches by guid", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, unavailable: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue({
+      person: {
+        id: "p1",
+        name: "Some Actor",
+        summary: "An actor from Plex metadata.",
+        bornAt: "1988-05-16",
+        diedAt: null,
+        birthPlace: "Washington, D.C.",
+        knownFor: "Acting",
+        thumb: "https://metadata-static.plex.tv/p.jpg",
+      },
+      credits: [
+        { id: "abc123", title: "Renamed On Plex", type: "movie", year: 2020, role: "Lead", thumb: null, ratingCount: 10 },
+        { id: "zzz", title: "Not Here", type: "movie", year: 2018, role: "Guest", thumb: null, ratingCount: 5 },
+      ],
+      isLoading: false,
+    });
+
+    renderPage();
+
+    expect(screen.getByText("An actor from Plex metadata.")).toBeInTheDocument();
+    expect(screen.getByText(/Washington, D\.C\./)).toBeInTheDocument();
+    const film = within(screen.getByText("Filmography").parentElement!);
+    // Matched by Plex id even though the title differs: clickable, badged.
+    const matched = film.getByText("Renamed On Plex").closest("[role=button]");
+    expect(matched).not.toBeNull();
+    expect(matched).toHaveTextContent("On Server");
+    // Not on the server and no TMDb: plain row, no Request badge.
+    const missing = film.getByText("Not Here").parentElement!;
+    expect(missing.getAttribute("role")).toBeNull();
+    expect(missing).not.toHaveTextContent("Request");
+    expect(screen.queryByTestId("actor-details-unavailable")).toBeNull();
+    expect(screen.getByRole("img", { name: "Some Actor" })).toHaveAttribute(
+      "src",
+      "https://metadata-static.plex.tv/p.jpg",
+    );
+  });
+
+  it("starts the server query without waiting for TMDb", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, isLoading: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+    mockPlexPerson.mockReturnValue(EMPTY_PLEX_PERSON);
+
+    renderPage();
+
+    expect(screen.getByText("Movies on Server (1)")).toBeInTheDocument();
   });
 });

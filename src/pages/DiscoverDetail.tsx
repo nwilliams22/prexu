@@ -51,7 +51,7 @@ function DiscoverDetail() {
   const { data: detail, isLoading, error, refresh } = useAsyncData(
     async () => {
       const available = await isTmdbAvailable();
-      if (!available) throw new Error("TMDb proxy not available on relay server.");
+      if (!available) throw new Error("Details for titles that aren't on your server need a Prexu relay, and none is set up.");
 
       const id = parseInt(tmdbId!, 10);
       if (isNaN(id)) throw new Error("Invalid media ID.");
