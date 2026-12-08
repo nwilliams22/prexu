@@ -218,7 +218,7 @@ async function run() {
       await key('Tab');
       const el = document.activeElement;
       const ring = el && el !== document.body ? getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el.closest('[data-shell-search]') || el).outlineStyle !== 'none' : false;
-      order.push({ name: masked(nameOf(el)), inRail: Boolean(rail()?.contains(el)), ring, tip: document.querySelector('.rail-tooltip')?.textContent ?? null });
+      order.push({ name: masked(nameOf(el)), inRail: Boolean(rail()?.contains(el)), ring, tip: (document.querySelector('.rail-tooltip')?.textContent ?? null)?.replace(/^[^·]+ · (?=.* · )/, '<user> · ') ?? null });
       if (order.at(-1).name === 'Playlists') {
         await shot('keyboard-focus');
       }
