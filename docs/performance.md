@@ -544,3 +544,38 @@ owner's setup: single 15-minute run, QA library not the owner's Movies library, 
 session rather than a real multi-output desktop, relay unreachable (repeated
 `watch:sync` reconnect log lines, unrelated).
 Not measured: `main` with `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`.
+
+## Poster load order after a fast library scroll (BAD-707)
+
+Journey: `PREXU_JOURNEY_GRID_MEMORY=1 PREXU_JOURNEY_POSTER_PRIORITY=1`
+(`scripts/real-journeys/README.md`). Debug app under Xvfb (software
+rendering), 1900x1000 window, 8 columns, 32 cards on screen. Prexu QA Detail
+(2,200 unique posters) behind a run-owned proxy that holds every poster
+request 115 ms (about 120 ms per poster in total). A 240 px-per-frame scroll
+over 1,000 items, then a stop; then 10 s at 20 px per frame. bd-server,
+2026-12-08. "Before" is origin/main `09ea436`; "after" adds the poster load
+scheduler (`src/services/poster-load-scheduler.ts`).
+
+| Profile | Build | Runs | On screen done after stop | Poster requests | Started for items already scrolled past | Off-screen finished before last on-screen | Blank card-frames per 1,000 px (normal scroll) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bd-server | before | 3 | 9.25-10.50 s | 1,166-1,206 | 477-538 | 394-448 | 90-126 |
+| bd-server | after | 3 | 0.90-0.97 s | 230-296 | 1-18 | 0 | 87-96 |
+| BAD-674 low-end scope | before | 2 | 5.46-5.60 s | 1,126-1,136 | 591-683 | 191-207 | 63-72 |
+| BAD-674 low-end scope | after | 2 | 1.03 s | 580-591 | 23-36 | 0 | 65-70 |
+
+- WebKit kept 6 poster requests live (its HTTP/1.1 per-host limit) in every
+  run and aborted none when a card unmounted, so before the change every
+  row passed during the scroll stayed queued, and completed in order.
+- What limits "after": the 32 on-screen posters need at least six rounds of
+  6 connections at about 120 ms (~0.75 s), plus the 100 ms settle after the
+  scroll stops. The low-end scope adds main-thread time on 2 cores.
+- In the low-end scope the slower frame rate makes the measured scroll speed
+  dip under the 2,000 px/s hold threshold more often, so more on-screen
+  cards start during the scroll (580 requests), still nearly none behind the
+  viewport.
+- First-screen time at open was 3.3-4.3 s before and 4.0-4.7 s after on
+  bd-server, 5.1-5.6 s and 4.6-5.3 s in the low-end scope: within run-to-run
+  noise at this sample size, not shown to differ.
+- Not measured: hardware GL, Windows/macOS WebView, the owner's real server
+  (its log showed 12 live requests, so its connection limit may differ from
+  the QA proxy's 6; the cap of 12 cards covers that case).

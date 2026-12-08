@@ -49,6 +49,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- After a fast scroll or an A–Z jump in a large library, the posters you
+  stopped on load first. Every row the grid passed on the way used to request
+  its poster, and those requests were never cancelled, so the posters on
+  screen waited behind hundreds of rows already scrolled past. Prexu now holds
+  new poster requests while the page moves faster than it can load them,
+  loads the cards nearest the screen first, and drops requests for cards that
+  have scrolled away. On a 2,200-poster test library with about 120 ms per
+  poster, the posters on screen finished about 0.9 s after a 1,000-item
+  scroll instead of 9-10 s, with about 250 poster requests instead of
+  about 1,170. On a low-end profile (4 cores, 3 GB) it was about 1.0 s
+  instead of 5.5 s. Normal-speed scrolling is unchanged.
 - An idle Home screen uses about a third of the CPU it used to. Poster cards
   that were off screen (rows below the fold, or cards scrolled out of a shelf)
   kept their loading shimmer animating forever, because their artwork only

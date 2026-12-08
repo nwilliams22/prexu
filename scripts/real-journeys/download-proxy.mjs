@@ -2,7 +2,11 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-export async function downloadProxy({ uri, token, onResume, delayMs = 30, origins = ['http://localhost:1420', 'http://127.0.0.1:1420'] }) {
+// `photoDelayMs` holds each /photo/ request that long before it goes upstream, so a
+// LAN-fast QA server answers poster requests at a realistic remote latency
+// (BAD-707). `onPhoto` receives { event: 'start'|'end'|'abort', at, key, width }
+// with only the item rating key and requested width, never the URL or token.
+export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoDelayMs = 0, onPhoto, origins = ['http://localhost:1420', 'http://127.0.0.1:1420'] }) {
   const origin = new URL(uri).origin;
   const server = createServer(async (req, res) => {
     try {
@@ -25,6 +29,18 @@ export async function downloadProxy({ uri, token, onResume, delayMs = 30, origin
       }
       const target = new URL(req.url, origin);
       if (target.origin !== origin) { res.writeHead(400).end(); return; }
+      const photo = target.pathname.startsWith('/photo/');
+      let photoInfo;
+      if (photo) {
+        const source = target.searchParams.get('url') || '';
+        photoInfo = { key: /\/library\/metadata\/(\d+)\//.exec(source)?.[1] ?? '', width: Number(target.searchParams.get('width')) || 0 };
+        let finished = false;
+        onPhoto?.({ event: 'start', at: Date.now(), ...photoInfo });
+        res.once('finish', () => { finished = true; onPhoto?.({ event: 'end', at: Date.now(), ...photoInfo }); });
+        res.once('close', () => { if (!finished) onPhoto?.({ event: 'abort', at: Date.now(), ...photoInfo }); });
+        if (photoDelayMs > 0) await sleep(photoDelayMs);
+        if (res.destroyed) return;
+      }
       const headers = { 'X-Plex-Token': token, Accept: req.headers.accept || '*/*', 'Accept-Encoding': 'identity' };
       if (req.headers.range) headers.Range = req.headers.range;
       const upstream = await fetch(target, { headers, redirect: 'error', signal: AbortSignal.timeout(120000) });

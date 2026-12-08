@@ -269,6 +269,32 @@ default 180000) and after 20 s idle. `scrollMetrics` holds the samples.
 - Run-to-run noise on retained RSS is about ±40 MB; compare several runs before
   calling a smaller change.
 
+### Poster load order after a fast scroll
+
+`PREXU_JOURNEY_GRID_MEMORY=1 PREXU_JOURNEY_POSTER_PRIORITY=1` (with
+`PREXU_JOURNEY_SCREENSHOTS`) measures poster loading on **Prexu QA Detail**
+(2,200 unique posters, `scripts/qa/gen-detailed-poster-library.sh`) in a
+1900x1000 window (BAD-707). After sign-in the driver points the selected
+server at the runner's proxy, which holds every `/photo/` request
+`PREXU_JOURNEY_POSTER_DELAY_MS` (default 115) before forwarding it, so the
+LAN-fast QA server answers at about 120 ms per poster. The proxy logs each
+poster request's start, end or abort by rating key only. The driver then:
+
+1. opens the library and times the first screen (`openVisibleMs`);
+2. scrolls 240 px per frame until 1,000 items have passed, stops, and times
+   until every card on screen shows its poster (`visibleCompleteMs`);
+3. scrolls 20 px per frame for 10 s and counts on-screen cards without a
+   poster each frame (`blankCardFrames`, `framesWithBlank`, `maxBlank`).
+
+`posterSummary` in the report compares the proxy log with the screen:
+`fast.startedWhere` splits the requests started during the scroll into items
+already scrolled past (`behind`), on screen and ahead, and
+`afterStop.endedOffScreenBeforeLastVisible` counts requests for off-screen
+items that finished before the last on-screen poster. Build the debug app with
+a free `PREXU_JOURNEY_PORT` (see below). For the BAD-674 low-end profile, wrap
+the runner in the `systemd-run` scope described under visual effects. Nothing
+is written to the server.
+
 ## Watch Together lobby
 
 `node scripts/real-journeys/lobby.mjs` runs two isolated native app clients with
