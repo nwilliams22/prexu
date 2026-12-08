@@ -93,6 +93,39 @@ fn take_pending_webview_transparency() -> bool {
   PENDING_WEBVIEW_TRANSPARENCY.with(|c| c.replace(false))
 }
 
+/// prexu-eokk: process-wide hooks that let the embedding app tune WebKit
+/// before anything is created. Some settings (the web process's
+/// `memory-pressure-settings`) are construct-only on `WebKitWebContext`, so
+/// they cannot be applied from `with_webview` after the fact.
+static WEB_CONTEXT_BUILDER_HOOK: std::sync::OnceLock<
+  fn(webkit2gtk::WebContextBuilder) -> webkit2gtk::WebContextBuilder,
+> = std::sync::OnceLock::new();
+static WEBVIEW_SETTINGS_HOOK: std::sync::OnceLock<fn(&webkit2gtk::Settings)> =
+  std::sync::OnceLock::new();
+
+/// Register a hook applied to every persistent `WebKitWebContext` builder
+/// before `build()`. First registration wins. Call before creating a webview.
+pub fn set_web_context_builder_hook(
+  hook: fn(webkit2gtk::WebContextBuilder) -> webkit2gtk::WebContextBuilder,
+) {
+  let _ = WEB_CONTEXT_BUILDER_HOOK.set(hook);
+}
+
+/// Register a hook applied to every webview's `WebKitSettings` after wry's
+/// own defaults, before the first load. First registration wins.
+pub fn set_webview_settings_hook(hook: fn(&webkit2gtk::Settings)) {
+  let _ = WEBVIEW_SETTINGS_HOOK.set(hook);
+}
+
+pub(crate) fn apply_web_context_builder_hook(
+  builder: webkit2gtk::WebContextBuilder,
+) -> webkit2gtk::WebContextBuilder {
+  match WEB_CONTEXT_BUILDER_HOOK.get() {
+    Some(hook) => hook(builder),
+    None => builder,
+  }
+}
+
 mod drag_drop;
 mod synthetic_mouse_events;
 mod web_context;
@@ -499,6 +532,11 @@ impl InnerWebView {
 
       if attributes.javascript_disabled {
         settings.set_enable_javascript(false);
+      }
+
+      // prexu-eokk: embedding-app overrides (see WEBVIEW_SETTINGS_HOOK).
+      if let Some(hook) = WEBVIEW_SETTINGS_HOOK.get() {
+        hook(&settings);
       }
     }
   }

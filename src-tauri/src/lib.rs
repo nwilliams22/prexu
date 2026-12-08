@@ -20,6 +20,8 @@ mod probe_snapshot;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 mod player;
 mod util;
+#[cfg(target_os = "linux")]
+mod webkit_stability;
 
 use tauri_plugin_log::{Target, TargetKind};
 use tauri::{AppHandle, Manager};
@@ -628,6 +630,9 @@ pub fn run() {
         if std::env::var_os("PREXU_STOCK_WEBVIEW").is_none() {
             wry::set_pending_webview_transparency(true);
         }
+        // prexu-eokk: WebKitGTK 2.54 deadlock mitigations; must run before
+        // the first web context / webview is created.
+        webkit_stability::install();
     }
 
     // Per-session log file (prexu-0pkf): rotate the previous run's log BEFORE

@@ -375,6 +375,10 @@ pub(crate) mod webkitgtk;
 /// `set_pending_composition_hosting` fork addition.
 #[cfg(gtk)]
 pub use self::webkitgtk::set_pending_webview_transparency;
+/// prexu-eokk: process-wide WebKit tuning hooks (construct-only web-context
+/// properties and per-webview `WebKitSettings`).
+#[cfg(gtk)]
+pub use self::webkitgtk::{set_web_context_builder_hook, set_webview_settings_hook};
 /// Re-exported [raw-window-handle](https://docs.rs/raw-window-handle/latest/raw_window_handle/) crate.
 pub use raw_window_handle;
 use raw_window_handle::HasWindowHandle;
