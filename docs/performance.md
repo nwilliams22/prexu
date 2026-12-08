@@ -436,7 +436,30 @@ recorded below once measured; until then they are unverified on hardware.
 
 ## Measured tuning
 
-Not yet run. Acceptance on BAD-676: real Linux app under the BAD-674 low-end
+### bd-server, Xvfb, `PREXU_MPV_HWDEC=no` (2026-12-08, debug build, single runs)
+
+`PREXU_JOURNEY_STARVATION=1 node scripts/real-journeys/native.mjs` (see
+`scripts/real-journeys/README.md`). The ratio is the one the policy logged
+when it triggered. Every drop was at the video output (`vo=`, `dec=0`).
+
+| App CPU | 4K HEVC10 direct | after accepting 1080p transcode | 1080p H.264 direct (control) |
+| --- | --- | --- | --- |
+| `taskset -c 0-1` | offer at 48 % | offer again (720p) at 87 % | offer at 84 % |
+| all 12 cores | offer at 84 % | no second offer within 15 s | offer at 56 % |
+
+The offer, the accept path, the transcode at the same position and the
+dismiss path all ran in the real app. **These numbers do not tune or accept
+the policy.** Xvfb has no GPU: mpv's output and WebKit both render on Mesa
+llvmpipe, so even 1080p H.264 on 12 cores cannot be presented at 24 fps and a
+transcode does not help. The bottleneck there is rendering, not decoding.
+Tuning needs a machine whose GPU presents the video while mpv decodes in
+software (`PREXU_MPV_HWDEC=no`), under the BAD-674 low-end profile.
+
+Open question for that run: the policy cannot tell decode-bound drops from
+render-bound drops. If render-bound drops show up on real hardware, gate the
+offer on `hwdecCurrent === "no"` or on drops improving after the first switch.
+
+Acceptance on BAD-676 is still pending: real Linux app under the BAD-674 low-end
 cgroup profile with hwdec forced off — the QA 4K HEVC10 fixture must trigger
 the offer, accepting must continue from the same position with drops back
 under the threshold, and 1080p H.264 direct play must not trigger it.

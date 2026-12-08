@@ -180,6 +180,28 @@ cores with a wrapper set as `PREXU_JOURNEY_APP`:
 also starves the sign-in step. The report's `applicationSha256` is then the
 wrapper's hash, not the binary's.
 
+## Dropped-frame fallback
+
+`PREXU_JOURNEY_STARVATION=1 node scripts/real-journeys/native.mjs` checks the
+dropped-frame fallback (prexu-wl3b.19) through the real player UI. It signs in,
+opens `/play/30?offset=0` (QA 4K HEVC Main10) and requires, in order: the
+"Switch to 1080p (server transcode)" offer appears (`starvation-offer`);
+clicking it continues within 6 s of the same position, with dropped / expected
+frames ≤ 5 % over 15 s after a 6 s settle and no second offer
+(`starvation-switch`); 30 s of `/play/3?offset=0` (QA Surround, 1080p H.264
+direct play) raises no offer (`starvation-h264-clean`); and the watch state of
+both fixtures is put back (`starvation-restore`). Screenshots
+`starvation-offer`, `starvation-switched` and `starvation-h264` go to
+`PREXU_JOURNEY_SCREENSHOTS`; `perfReport` holds the measured ratios and
+samples; `PREXU_JOURNEY_PERF_LOG` keeps `[player:perf]`, `sourceDecision` and
+hwdec lines.
+
+The offer needs a starved software decoder: run the app through a wrapper set
+as `PREXU_JOURNEY_APP` that pins it to two cores and turns hardware decoding
+off, `PREXU_MPV_HWDEC=no exec taskset -c 0-1 /path/to/debug/prexu "$@"`.
+`PREXU_MPV_HWDEC` is a QA-only override of mpv's `hwdec` (default
+`auto-safe`).
+
 ## Library scroll
 
 Build the debug app from the commit being checked, then run:

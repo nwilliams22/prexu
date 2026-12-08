@@ -125,7 +125,24 @@ pub(super) fn configure_mpv_properties(wid: Option<i64>, composition: bool) -> R
             }
             init.set_property("vo", "gpu-next")?;
         }
-        init.set_property("hwdec", "auto-safe")?;
+        // QA override (prexu-wl3b.19): `PREXU_MPV_HWDEC=no` forces software
+        // decoding so the dropped-frame fallback can be exercised on a machine
+        // whose GPU would otherwise decode the test fixture. Unset in normal use.
+        let hwdec = std::env::var("PREXU_MPV_HWDEC")
+            .ok()
+            .filter(|v| {
+                !v.is_empty()
+                    && v.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ',')
+            })
+            .unwrap_or_else(|| "auto-safe".to_string());
+        if hwdec != "auto-safe" {
+            log::warn!(
+                "[player:init] hwdec overridden by PREXU_MPV_HWDEC={}",
+                hwdec
+            );
+        }
+        init.set_property("hwdec", hwdec.as_str())?;
         // Native playback keeps the original multichannel track. Normalize
         // downmixing to prevent clipping on stereo sinks, while auto-safe
         // preserves the sink's real layout on surround setups.
