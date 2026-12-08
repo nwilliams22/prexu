@@ -98,6 +98,7 @@ describe("storage", () => {
         skipCreditsEnabled: true,
         autoPlayEnabled: true,
         playerEngine: "auto",
+        autoLowerQuality: false,
         subtitleStyle: {
           fontFamily: "sans-serif",
           textColor: "#FFFFFF",
