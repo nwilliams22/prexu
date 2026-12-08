@@ -1,6 +1,7 @@
 import "./PendingInvites.css";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Users } from "lucide-react";
 import { useInvites } from "../hooks/useInvites";
 import { inviteTimeLeft, parseInviteLink } from "../services/watch-invites";
 
@@ -15,7 +16,13 @@ export default function PendingInvites() {
     return () => clearInterval(timer);
   }, []);
   return <details className="pending-invites">
-    <summary>Pending invites ({invites.length})</summary>
+    <summary aria-label={invites.length > 0 ? `Watch Together, ${invites.length} pending invite${invites.length === 1 ? "" : "s"}` : "Watch Together"}>
+      <span className="pending-invites-icon">
+        <Users size={18} strokeWidth={2} aria-hidden="true" />
+        {invites.length > 0 && <span className="pending-invites-badge" aria-hidden="true">{invites.length}</span>}
+      </span>
+      <span>Watch Together</span>
+    </summary>
     <section aria-label="Pending Watch Together invites" className="pending-invites-panel">
       <form onSubmit={(event) => {
         event.preventDefault();

@@ -17,9 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the server's health dot. Hover or keyboard focus shows each name;
   the expand button (or Settings › Appearance › Sidebar default) shows the
   names beside the icons. New profiles start on the icon rail.
-- Back/Forward float top-left and Search and pending Watch Together invites
-  float top-right, over the artwork. The account menu now names the server
-  and its connection state.
+- Back/Forward float top-left and Search and a Watch Together button float
+  top-right, over the artwork. Watch Together shows a count only when invites
+  are waiting and opens the invite list and the paste-a-link box. The account
+  menu now names the server and its connection state.
 - The sign-in and server screens, and every empty and error message, use the
   new look: an icon tile, a clear title, and gradient or outlined buttons.
 

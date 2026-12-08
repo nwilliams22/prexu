@@ -55,7 +55,7 @@ const expectUpdate = shellExtra && process.env.PREXU_JOURNEY_EXPECT_UPDATE === '
 const effectsLike = effectsMode || shellMode;
 const effectsSize = process.env.PREXU_JOURNEY_EFFECTS_SIZE || '1920x1080';
 if (effectsLike && !['1920x1080', '1280x800', ...(shellMode ? ['800x600'] : [])].includes(effectsSize)) throw new Error('PREXU_JOURNEY_EFFECTS_SIZE');
-const SHELL_SHOTS = (shellExtra ? ['signin-copied', 'signin-cancelled', 'section-menu', 'update-badge', 'downloads-badge', 'offline-recovered'] : ['signin-system', 'signin-full', 'signin-reduced', 'home-full', 'home-reduced', 'rail-expanded', 'account-menu', 'activity-panel', 'empty-full', 'empty-reduced', 'error-full', 'error-reduced', 'keyboard-focus', 'library-full', 'rail-scrolled']).map(name => `shell-${effectsSize}-${name}`);
+const SHELL_SHOTS = (shellExtra ? ['signin-copied', 'signin-cancelled', 'section-menu', 'update-badge', 'downloads-badge', 'offline-recovered'] : ['signin-system', 'signin-full', 'signin-reduced', 'home-full', 'watch-together-open', 'home-reduced', 'rail-expanded', 'account-menu', 'activity-panel', 'empty-full', 'empty-reduced', 'error-full', 'error-reduced', 'keyboard-focus', 'library-full', 'rail-scrolled']).map(name => `shell-${effectsSize}-${name}`);
 const SHELL_JOURNEYS = shellExtra ? ['shell-signin-copy', 'shell-signin-cancel', 'shell-section-menu', ...(expectUpdate ? ['shell-update-badge'] : []), 'shell-downloads-badge', 'shell-offline-banner', 'shell-offline-recovered'] : ['shell-signin', 'shell-home', 'shell-rail-expanded', 'shell-account-menu', 'shell-activity-panel', 'shell-empty-state', 'shell-error-state', 'shell-keyboard', 'shell-library', 'shell-signout'];
 let heldPinUrl, proxyCut = false;
 const SHELL_KEYS = ['Tab', 'shift+Tab', 'Return', 'Escape'];

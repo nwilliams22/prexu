@@ -140,6 +140,18 @@ async function run() {
     check('search-top-right', report.home.searchTopRight);
     check('back-top-left', report.home.backTopLeft);
     check('pill-no-blur', report.home.pillBackdrop === 'none', report.home.pillBackdrop);
+    // SH-32: the top-right pill is "Watch Together" with its icon; the count
+    // badge appears only when invites are waiting, and it opens the invite list.
+    const wt = document.querySelector('.shell-float-right .pending-invites summary');
+    report.watchTogether = wt && { text: wt.textContent.trim(), name: wt.getAttribute('aria-label'), icon: !!wt.querySelector('svg'), badge: wt.querySelector('.pending-invites-badge')?.textContent ?? null };
+    check('watch-together-pill', !!wt && /^\d*Watch Together$/.test(report.watchTogether.text) && report.watchTogether.icon && (report.watchTogether.badge === null) === (report.watchTogether.name === 'Watch Together'), report.watchTogether);
+    await click(wt);
+    await until(() => wt.parentElement.open && document.querySelector('[aria-label="Pending Watch Together invites"]')?.getBoundingClientRect().height > 0, 5000, 'invite-list');
+    report.watchTogether.listOpens = true;
+    await sleep(400);
+    await shot('watch-together-open');
+    await click(wt);
+    await until(() => !wt.parentElement.open, 5000, 'invite-list-close');
     await shot('home-full');
     await level('reduced');
     await settle();

@@ -326,7 +326,7 @@ try {
     await guest.getByRole('button', { name: 'Later' }).click();
     operation = 'paste-guest-link';
     await guest.evaluate(link => {
-      const summary = [...document.querySelectorAll('summary')].find(e => e.textContent.includes('Pending invites'));
+      const summary = [...document.querySelectorAll('summary')].find(e => e.textContent.includes('Watch Together'));
       if (!summary.parentElement.open) summary.click();
       const input = [...document.querySelectorAll('input')].find(e => e.parentElement.textContent.includes('Paste invite link'));
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, link);
