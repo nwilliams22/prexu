@@ -670,6 +670,13 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         let win = gtk_window.clone();
         let mut checks = 0;
         let mut attempted = false;
+        // BAD-725: the monitor work-area fit waits until this guard is done.
+        crate::window_fit::LINUX_BOOT_GUARD_ACTIVE
+            .store(true, std::sync::atomic::Ordering::Release);
+        let guard_done = || {
+            crate::window_fit::LINUX_BOOT_GUARD_ACTIVE
+                .store(false, std::sync::atomic::Ordering::Release);
+        };
         glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
             checks += 1;
             let (w, h) = win.size();
@@ -723,15 +730,18 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
                     CONFIGURED.0, CONFIGURED.1
                 );
                 win.resize(CONFIGURED.0, CONFIGURED.1);
+                guard_done();
                 return glib::ControlFlow::Break;
             }
             if !below_min && (attempted || checks >= 10) {
                 log::info!(
                     "[player:linux] boot size guard settled: {w}x{h} (gtk-restore-attempted={attempted})"
                 );
+                guard_done();
                 return glib::ControlFlow::Break;
             }
             if checks >= 12 {
+                guard_done();
                 return glib::ControlFlow::Break;
             }
             glib::ControlFlow::Continue

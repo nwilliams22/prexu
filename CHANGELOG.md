@@ -174,6 +174,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Prexu now tells WebKit not to keep this disk cache, so the folder stays
   empty. Posters still load from your Plex server as before. Set
   `PREXU_WEBKIT_DEFAULT_CACHE_MODEL=1` to keep WebKit's default cache.
+- The window no longer opens taller than the screen. On a desktop with
+  monitors of different sizes, a size remembered from a big monitor (for
+  example half of a 4K panel, 1920x2132) was restored unchanged on a smaller
+  one, and the bottom of the window was off the screen. Once the window is
+  shown and Prexu knows which monitor it is on, a remembered size that does
+  not fit that monitor is replaced by 80% of it (never below 800x600). A size
+  that fits is left exactly as it is, so a window-manager rule that places
+  and sizes Prexu is respected. A maximised window still opens maximised.
+- A tiled (snapped to half the screen), full-screen or pop-out window size is
+  no longer remembered as the normal window size: Prexu saves the last
+  normal size instead. With client-side window decorations (for example
+  GNOME), the window also no longer grows by about 50x90 px every time Prexu
+  starts.
+- On Wayland the desktop, not Prexu, chooses where the window opens. To pin
+  Prexu to a monitor with a KDE window rule, match the window class `Prexu`
+  (capital P): KDE's "Exact match" is case-sensitive, so a rule for `prexu`
+  never applies.
 - A hung web view now recovers by itself. WebKitGTK 2.54 can deadlock its web
   process (seen while scrolling or opening a large library), which used to
   leave a window that never responded again. Prexu now checks the page every
