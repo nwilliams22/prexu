@@ -264,6 +264,9 @@ function ItemHeroSection({
   };
 
   type Fact = { label: string; value: string };
+  // Beside the title block only on wide windows; below ~1440 px it would
+  // squeeze the buttons (and cover Fix Match), so it joins the column.
+  const factsBeside = bp === "large";
 
   /** Phones: label/value lines under the summary. */
   const renderFactsInline = (facts: Fact[]) =>
@@ -282,9 +285,13 @@ function ItemHeroSection({
    * returned (video, audio, directors, writers). Solid panel, no blur: it
    * scrolls with the page (BAD-639).
    */
-  const renderFactsPanel = (facts: Fact[]) =>
+  const renderFactsPanel = (facts: Fact[], inColumn = false) =>
     facts.length > 0 && (
-      <aside aria-label="Media facts" data-testid="hero-facts" style={styles.factsPanel}>
+      <aside
+        aria-label="Media facts"
+        data-testid="hero-facts"
+        style={inColumn ? { ...styles.factsPanel, ...styles.factsPanelInColumn } : styles.factsPanel}
+      >
         <dl style={styles.factsList}>
           {facts.map((d) => (
             <div key={d.label} style={styles.factRow}>
@@ -475,7 +482,7 @@ function ItemHeroSection({
                 marginTop: "0.25rem",
               }}>{decodeHtmlEntities(movie.summary)}</p>
             )}
-            {mobile && renderFactsInline(movieMediaDetails)}
+            {mobile ? renderFactsInline(movieMediaDetails) : !factsBeside && renderFactsPanel(movieMediaDetails, true)}
             {serverUri && serverToken && (
               <button
                 onClick={openSubtitleSearch}
@@ -507,7 +514,7 @@ function ItemHeroSection({
               document.body,
             )}
           </div>
-          {!mobile && renderFactsPanel(movieMediaDetails)}
+          {!mobile && factsBeside && renderFactsPanel(movieMediaDetails)}
         </div>
       </>
     );
@@ -886,7 +893,7 @@ function ItemHeroSection({
               <DownloadButton item={ep} />
             </div>
 
-            {mobile && renderFactsInline(mediaDetails)}
+            {mobile ? renderFactsInline(mediaDetails) : !factsBeside && renderFactsPanel(mediaDetails, true)}
             {serverUri && serverToken && (
               <button
                 onClick={openSubtitleSearch}
@@ -918,7 +925,7 @@ function ItemHeroSection({
               document.body,
             )}
           </div>
-          {!mobile && renderFactsPanel(mediaDetails)}
+          {!mobile && factsBeside && renderFactsPanel(mediaDetails)}
         </div>
       </>
     );
@@ -965,6 +972,13 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid var(--border)",
     borderRadius: "var(--r-card)",
     boxSizing: "border-box",
+  },
+  factsPanelInColumn: {
+    marginLeft: 0,
+    alignSelf: "flex-start",
+    width: "auto",
+    minWidth: "260px",
+    maxWidth: "420px",
   },
   factsList: {
     display: "flex",
@@ -1015,6 +1029,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   buttonRow: {
     display: "flex",
+    flexWrap: "wrap",
     gap: "0.85rem",
     marginTop: "0.75rem",
     alignItems: "center",

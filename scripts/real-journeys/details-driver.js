@@ -90,6 +90,12 @@ function facts() {
     blurred: blurredInPage(),
     backdrop: Boolean(main().querySelector('[data-testid="hero-backdrop"], [data-testid="actor-backdrop"]')),
     posterFallback: Boolean(main().querySelector('[data-testid="hero-poster-fallback"]')),
+    factsOverlaps: (() => {
+      const panel = main().querySelector('[aria-label="Media facts"]');
+      if (!panel) return [];
+      const pr = rect(panel);
+      return [...main().querySelectorAll('h1, button, [role="button"], a')].filter(el => !panel.contains(el) && hit(pr, rect(el))).map(label).slice(0, 8);
+    })(),
     factsPanel: main().querySelector('[aria-label="Media facts"], [aria-label="Facts"]')?.textContent?.trim().slice(0, 200) ?? null,
     sections: [...main().querySelectorAll('section[aria-label], h2, h3')].map(e => e.getAttribute('aria-label') || e.textContent.trim()).filter(Boolean).slice(0, 30),
     buttons: [...new Set(buttons())].slice(0, 40),
@@ -123,6 +129,7 @@ async function page(name, path, ready) {
   main().scrollTop = 0;
   report.pages[name] = { full, reduced, end };
   check(`${name}-pills-clear`, full.pillOverlaps.length === 0 && reduced.pillOverlaps.length === 0, full.pillOverlaps.concat(reduced.pillOverlaps));
+  check(`${name}-facts-clear`, full.factsOverlaps.length === 0, full.factsOverlaps);
   check(`${name}-no-h-overflow`, full.hOverflow <= 1, full.hOverflow);
   check(`${name}-no-blur-in-page`, full.blurred.length === 0, full.blurred);
   check(`${name}-same-layout-reduced`, JSON.stringify(full.titleRect) === JSON.stringify(reduced.titleRect) && full.buttons.join('|') === reduced.buttons.join('|'), { full: full.titleRect, reduced: reduced.titleRect });
