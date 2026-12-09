@@ -645,7 +645,7 @@ recorded in px), the library at Settings › Poster Size Small and Large (the
 column count must fall as the size grows; Medium is put back), Collections, Playlists and History. It also captures a
 Continue card hovered and its More menu when the QA account has items on
 deck. The report records hero geometry and cross-fade duration, Continue
-card art size, library column count and card size, and any element inside
+card art size, poster path and text (BAD-717), library column count and card size, and any element inside
 the scrolling page with a `backdrop-filter` (BAD-639). It changes nothing on
 the server.
 

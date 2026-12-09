@@ -407,26 +407,13 @@ describe("PosterCard", () => {
       expect(art.style.height).toBe("");
     });
 
-    it("puts title, subtitle and progress on the art with overlayText", () => {
-      const { container } = render(
-        <PosterCard
-          imageUrl="/a.jpg"
-          title="Show · S1 E2"
-          subtitle="Pilot · 7m left"
-          width={390}
-          aspectRatio={9 / 16}
-          progress={0.4}
-          overlayText
-        />,
+    it("shows a caption line below the subtitle (Continue Watching time left)", () => {
+      render(
+        <PosterCard imageUrl="/a.jpg" title="Show" subtitle="S01E02 · Pilot" caption="7m left" progress={0.4} />,
       );
-      const overlay = container.querySelector(".poster-card-overlay") as HTMLElement;
-      expect(overlay).toBeTruthy();
-      expect(overlay.textContent).toContain("Show · S1 E2");
-      expect(overlay.textContent).toContain("Pilot · 7m left");
-      // Text is not repeated below the art.
-      expect(screen.getAllByText("Show · S1 E2")).toHaveLength(1);
-      const art = (container.querySelector(".poster-card") as HTMLElement).firstElementChild as HTMLElement;
-      expect(art.style.height).toBe(`${Math.round(390 * (9 / 16))}px`);
+      expect(screen.getByText("Show")).toBeInTheDocument();
+      expect(screen.getByText("S01E02 · Pilot")).toBeInTheDocument();
+      expect(screen.getByText("7m left")).toBeInTheDocument();
     });
   });
 });

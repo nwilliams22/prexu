@@ -3,7 +3,7 @@
  * (BAD-663). Window size comes from PREXU_JOURNEY_EFFECTS_SIZE (1920x1080 or
  * 1280x800). Every screen is captured in Full and Reduced:
  *
- *   - Home top (full-bleed hero, landscape Continue row) and Home scrolled
+ *   - Home top (full-bleed hero, portrait Continue row, BAD-717) and Home scrolled
  *     (poster rows), with the hero, Continue card and blur facts read from
  *     the live DOM;
  *   - the More menu of a Continue card (Remove from Continue Watching);
@@ -92,8 +92,11 @@ function homeFacts() {
       heading: row.querySelector('h3')?.textContent,
       cards: cards.length,
       art: art && round(art.getBoundingClientRect()),
-      overlayText: cards[0]?.querySelector('.poster-card-overlay')?.textContent,
-      progress: Boolean(cards[0]?.querySelector('.poster-card-overlay ~ div')),
+      // Portrait poster cards (BAD-717): the image path, the text below
+      // the art (title, SxxEyy · episode, time left) and the progress bar.
+      image: cards[0]?.querySelector('img:not(.fx-blur-layer)')?.getAttribute('src')?.match(/url=([^&]+)/)?.[1],
+      text: cards.map(c => [...c.querySelectorAll(':scope > div:last-child > span')].map(s => s.textContent).join(' | ')),
+      progress: Boolean(art?.querySelector('div > div[style*="width"]')),
     },
     rows: [...main().querySelectorAll('section[aria-label] h3')].map(h => h.textContent),
     blurred: blurredInPage(),

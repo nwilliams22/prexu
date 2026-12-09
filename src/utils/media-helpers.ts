@@ -207,3 +207,18 @@ export function getTimeLeftLabel(item: PlexMediaItem): string | undefined {
   if (h > 0) return m > 0 ? `${h}h ${m}m left` : `${h}h left`;
   return `${m}m left`;
 }
+
+/**
+ * Poster for a Continue Watching card (BAD-717): the show's poster for an
+ * episode and the movie's own poster otherwise, as in the other Home rows.
+ * An episode without a show poster falls back to its season poster, then
+ * its own still, then the show backdrop (cropped by the card), so the card
+ * only goes blank when Plex has no picture for it at all ("").
+ */
+export function getContinueWatchingPoster(item: PlexMediaItem): string {
+  if (item.type === "episode") {
+    const ep = item as PlexEpisode;
+    return ep.grandparentThumb || ep.parentThumb || ep.thumb || ep.grandparentArt || ep.art || "";
+  }
+  return item.thumb || item.art || "";
+}

@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is still there next time.
 - The sign-in and server screens, and every empty and error message, use the
   new look: an icon tile, a clear title, and gradient or outlined buttons.
+- Home's Continue Watching shows the show's poster for an episode and the
+  movie's poster for a movie again, in portrait cards the same size as the
+  other Home rows (Settings › Poster Size applies). The Cinema redesign had
+  switched it to wide cards with the episode still or the movie backdrop.
+  Below the poster: the title, the season/episode and episode title (or the
+  year for a movie) and the time left, with the progress bar on the poster.
+  An episode whose show has no poster uses the season poster, then the
+  episode still.
 - Home's "Recently Added in TV Shows" no longer shrinks to a handful of
   shows after a whole series is added. The row was built from the 30 newest
   episodes, so a few bulk-added series could fill it on their own (one

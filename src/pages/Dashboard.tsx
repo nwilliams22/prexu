@@ -32,6 +32,8 @@ import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { usePosterSize } from "../hooks/usePosterSize";
 import {
   getMediaSubtitleShort as getSubtitle,
+  getContinueWatchingPoster,
+  getMediaSubtitle,
   getProgress,
   getTimeLeftLabel,
   isWatched,
@@ -274,12 +276,7 @@ function Dashboard() {
     () => filterByRating(dashData.recentShows as (GroupedRecentItem & { contentRating?: string })[]),
     [dashData.recentShows, filterByRating],
   );
-  const { posterWidth, preference: posterPreference } = usePosterSize();
-  // Cinema landscape Continue cards (BAD-663): 390 px at 1920, ~260 at
-  // 1280, scaled by Settings › Poster Size like the poster rows (ST-23).
-  const continueWidth = Math.round(
-    CONTINUE_CARD_WIDTH[bp] * CONTINUE_SIZE_SCALE[posterPreference],
-  );
+  const { posterWidth } = usePosterSize();
   const sections = preferences.appearance.dashboardSections;
   const navigate = useNavigate();
   const { play } = usePlayerSession();
@@ -449,11 +446,6 @@ function Dashboard() {
   const posterSrcSet = (thumb: string) =>
     getImageSrcSet(server.uri, server.accessToken, thumb, 300);
 
-  const landscapeUrl = (art: string) =>
-    getImageUrl(server.uri, server.accessToken, art, 480, 270);
-  const landscapeSrcSet = (art: string) =>
-    getImageSrcSet(server.uri, server.accessToken, art, 400, CONTINUE_ASPECT);
-
   const backdropUrl = (art: string) =>
     getImageUrl(server.uri, server.accessToken, art, 1920, 1080);
 
@@ -574,7 +566,7 @@ function Dashboard() {
             <h3 style={styles.sectionTitle}>Continue Watching</h3>
             <div style={styles.skeletonRow}>
               {Array.from({ length: 8 }).map((_, i) => (
-                <SkeletonCard key={i} index={i} width={continueWidth} aspectRatio={CONTINUE_ASPECT} />
+                <SkeletonCard key={i} index={i} />
               ))}
             </div>
           </section>
@@ -586,39 +578,26 @@ function Dashboard() {
           />
         ) : (
           onDeck.length > 0 && (
-            <HorizontalRow title="Continue Watching" meta={onDeck.length} overlayCards>
+            <HorizontalRow title="Continue Watching" meta={onDeck.length}>
               {onDeck.map((item, index) => {
                 const isEpisode = item.type === "episode";
                 const ep = isEpisode ? (item as PlexEpisode) : null;
-                // Landscape art: the episode still, else the show/movie
-                // backdrop, else the poster (cropped by object-fit).
-                const art =
-                  (ep ? item.thumb || ep.grandparentArt : item.art) ||
-                  ep?.grandparentThumb ||
-                  item.thumb;
-                const left = getTimeLeftLabel(item);
+                // Portrait show/movie poster like the other Home rows
+                // (BAD-717), not the episode still.
+                const poster = getContinueWatchingPoster(item);
                 return (
                   <PosterCard
                     key={item.ratingKey}
                     index={index}
                     ratingKey={item.ratingKey}
-                    imageUrl={landscapeUrl(art)}
-                    placeholderUrl={posterPlaceholder(art)}
-                    srcSet={landscapeSrcSet(art)}
-                    title={
-                      ep && ep.parentIndex != null && ep.index != null
-                        ? `${ep.grandparentTitle || item.title} · S${ep.parentIndex} E${ep.index}`
-                        : ep?.grandparentTitle || item.title
-                    }
-                    subtitle={
-                      [ep ? ep.title : left ? undefined : getSubtitle(item), left]
-                        .filter(Boolean)
-                        .join(" · ")
-                    }
+                    imageUrl={posterUrl(poster)}
+                    placeholderUrl={posterPlaceholder(poster)}
+                    srcSet={posterSrcSet(poster)}
+                    title={ep?.grandparentTitle || item.title}
+                    subtitle={getMediaSubtitle(item)}
+                    caption={getTimeLeftLabel(item)}
                     progress={getProgress(item)}
-                    width={continueWidth}
-                    aspectRatio={CONTINUE_ASPECT}
-                    overlayText
+                    width={posterWidth}
                     onClick={stableDeckNavigate(item.ratingKey, item, (it) =>
                       navigate(`/item/${it.ratingKey}`),
                     )}
@@ -811,12 +790,6 @@ function Dashboard() {
     </div>
   );
 }
-
-/** Landscape Continue card widths by breakpoint (A · Cinema mockups). */
-const CONTINUE_CARD_WIDTH = { mobile: 220, tablet: 240, desktop: 260, large: 390 } as const;
-const CONTINUE_SIZE_SCALE = { small: 0.85, medium: 1, large: 1.15 } as const;
-/** 16:9 art (height / width). */
-const CONTINUE_ASPECT = 9 / 16;
 
 const styles: Record<string, React.CSSProperties> = {
   container: {

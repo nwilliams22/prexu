@@ -12,15 +12,15 @@ interface PosterCardProps {
   srcSet?: string;
   title: string;
   subtitle?: string;
+  /** Third text line below the subtitle, e.g. "23m left" on Continue
+   *  Watching cards (BAD-717). */
+  caption?: string;
   badge?: string;
   onClick?: () => void;
   /** Card width in px, or "fill" to take the width of its grid cell (the
    *  library grid, BAD-663); the art keeps `aspectRatio` either way. */
   width?: number | "fill";
   aspectRatio?: number; // height / width, default 1.5 (2:3 poster)
-  /** Title, subtitle and progress sit on the art over a bottom gradient
-   *  (Cinema landscape Continue cards, BAD-663) instead of below it. */
-  overlayText?: boolean;
   /** Width hint for `sizes` when `width` is "fill" (px). */
   sizesHint?: number;
   /** Optional progress bar (0-1) for continue watching */
@@ -79,11 +79,11 @@ function PosterCard({
   srcSet,
   title,
   subtitle,
+  caption,
   badge,
   onClick,
   width = 190,
   aspectRatio = 1.5,
-  overlayText = false,
   sizesHint,
   progress,
   onContextMenu,
@@ -412,7 +412,7 @@ function PosterCard({
 
         {/* Media quality badges (4K, HDR, Atmos, etc.) */}
         {mediaBadges && mediaBadges.length > 0 && (
-          <div style={overlayText ? { ...styles.mediaBadgeRow, ...styles.mediaBadgeRowTop } : styles.mediaBadgeRow}>
+          <div style={styles.mediaBadgeRow}>
             {mediaBadges.map((b) => (
               <span
                 key={b.label}
@@ -427,17 +427,9 @@ function PosterCard({
           </div>
         )}
 
-        {/* Title on the art (landscape Continue cards) */}
-        {overlayText && (
-          <div className="poster-card-overlay" style={styles.overlayText}>
-            <span style={{ ...styles.title, ...styles.overlayTitle }}>{title}</span>
-            {subtitle && <span style={{ ...styles.subtitle, ...styles.overlaySubtitle }}>{subtitle}</span>}
-          </div>
-        )}
-
         {/* Progress bar */}
         {progress !== undefined && progress > 0 && (
-          <div style={overlayText ? { ...styles.progressTrack, ...styles.overlayProgressTrack } : styles.progressTrack}>
+          <div style={styles.progressTrack}>
             <div
               style={{
                 ...styles.progressBar,
@@ -452,12 +444,11 @@ function PosterCard({
       </div>
 
       {/* Text below image */}
-      {!overlayText && (
-        <div style={styles.textContainer}>
-          <span style={styles.title}>{title}</span>
-          {subtitle && <span style={styles.subtitle}>{subtitle}</span>}
-        </div>
-      )}
+      <div style={styles.textContainer}>
+        <span style={styles.title}>{title}</span>
+        {subtitle && <span style={styles.subtitle}>{subtitle}</span>}
+        {caption && <span style={styles.subtitle}>{caption}</span>}
+      </div>
     </div>
   );
 }
@@ -490,11 +481,11 @@ const COMPARED_PROP_KEYS: Record<keyof PosterCardProps, true> = {
   srcSet: true,
   title: true,
   subtitle: true,
+  caption: true,
   badge: true,
   onClick: true,
   width: true,
   aspectRatio: true,
-  overlayText: true,
   sizesHint: true,
   progress: true,
   onContextMenu: true,
@@ -691,43 +682,6 @@ const styles: Record<string, React.CSSProperties> = {
     height: "100%",
     background: "var(--accent)",
     borderRadius: "0 2px 2px 0",
-  },
-  mediaBadgeRowTop: {
-    top: "var(--space-2)",
-    bottom: "auto",
-    left: "var(--space-2)",
-  },
-  // Bottom gradient (bg-0 tint) keeps text-1 legible on any still, in
-  // either theme.
-  overlayText: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-    padding: "var(--space-7) var(--space-4) var(--space-5)",
-    background:
-      "linear-gradient(to top, color-mix(in srgb, var(--bg-0) 92%, transparent) 0%, color-mix(in srgb, var(--bg-0) 60%, transparent) 55%, transparent 100%)",
-    pointerEvents: "none",
-  },
-  overlayTitle: {
-    color: "var(--text-1)",
-    fontWeight: 700,
-    fontSize: "var(--fs-body)",
-  },
-  overlaySubtitle: {
-    color: "var(--text-2)",
-    fontSize: "var(--fs-caption)",
-  },
-  overlayProgressTrack: {
-    left: "var(--space-4)",
-    right: "var(--space-4)",
-    bottom: "var(--space-3)",
-    height: "4px",
-    borderRadius: "2px",
-    overflow: "hidden",
   },
   textContainer: {
     display: "flex",

@@ -7,12 +7,9 @@ interface HorizontalRowProps {
   onSeeAll?: () => void;
   /** Small caption after the title: an item count or a scope ("Movies"). */
   meta?: string | number;
-  /** Cards carry their text on the art (landscape Continue row), so the
-   *  scroll arrows run the full card height. */
-  overlayCards?: boolean;
 }
 
-function HorizontalRow({ title, children, onSeeAll, meta, overlayCards = false }: HorizontalRowProps) {
+function HorizontalRow({ title, children, onSeeAll, meta }: HorizontalRowProps) {
   const bp = useBreakpoint();
   const showScrollButtons = isDesktopOrAbove(bp);
   const isTouchDevice = isTabletOrBelow(bp);
@@ -144,7 +141,7 @@ function HorizontalRow({ title, children, onSeeAll, meta, overlayCards = false }
             style={{
               ...styles.scrollButton,
               left: 0,
-              bottom: overlayCards ? "4px" : "30px",
+              bottom: "30px",
               opacity: canScrollLeft ? 1 : 0,
               pointerEvents: canScrollLeft ? "auto" : "none",
             }}
@@ -193,7 +190,7 @@ function HorizontalRow({ title, children, onSeeAll, meta, overlayCards = false }
             style={{
               ...styles.scrollButton,
               right: 0,
-              bottom: overlayCards ? "4px" : "30px",
+              bottom: "30px",
               opacity: canScrollRight ? 1 : 0,
               pointerEvents: canScrollRight ? "auto" : "none",
             }}
