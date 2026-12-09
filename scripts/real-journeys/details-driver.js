@@ -9,7 +9,7 @@
  *   - no horizontal overflow; no blur inside the scrolling page (BAD-639);
  *   - which controls are on the page (feature inventory DT/AC rows).
  *
- * Fixtures: movie 2752 (Prexu QA Detail 0001), show 17 (Prexu QA Seasons,
+ * Fixtures: movie 2752 (Prexu QA Detail 0001), movie 13 (chapter still), show 17 (Prexu QA Seasons,
  * several seasons), season 26, show 4 (Prexu QA Show, one season), episode
  * 27 and the actor "Ada Fixture" (scripts/qa/seed-cast-fixture.py).
  * Read-only on the server.
@@ -104,6 +104,7 @@ function facts() {
     scrollHeight: main().scrollHeight,
     blurred: blurredInPage(),
     wrappedLabels: wrappedLabels(),
+    chapters: [...main().querySelectorAll('[data-testid="chapter-card"]')].map(c => ({ text: c.textContent.trim(), still: Boolean(c.querySelector('img')?.naturalWidth) })),
     backdrop: Boolean(main().querySelector('[data-testid="hero-backdrop"], [data-testid="actor-backdrop"]')),
     posterFallback: Boolean(main().querySelector('[data-testid="hero-poster-fallback"]')),
     factsOverlaps: (() => {
@@ -151,6 +152,7 @@ async function page(name, path, ready) {
   check(`${name}-no-blur-in-page`, full.blurred.length === 0, full.blurred);
   check(`${name}-same-layout-reduced`, JSON.stringify(full.titleRect) === JSON.stringify(reduced.titleRect) && full.buttons.join('|') === reduced.buttons.join('|'), { full: full.titleRect, reduced: reduced.titleRect });
   check(`${name}-reaches-end`, end.atEnd, end);
+  if (name === 'movie-chapters') check('movie-chapters-stills', full.chapters.length > 0 && full.chapters.every(c => c.still), full.chapters);
 }
 
 async function run() {
@@ -182,6 +184,9 @@ async function run() {
     const hasButton = re => () => buttons().some(b => re.test(b));
     for (const [name, path, ready] of [
       ['movie', '/item/2752', hasButton(/Play/)],
+      // Movie 13 (Prexu QA Lossless Surround) is the fixture with a generated
+      // chapter still (DT-06).
+      ['movie-chapters', '/item/13', () => [...(main().querySelectorAll('[data-testid="chapter-card"] img'))].some(i => i.complete && i.naturalWidth > 0)],
       ['show-multi', '/item/17', () => main().querySelector('h1')],
       ['season', '/item/26', hasButton(/Download Season/i)],
       ['show-single', '/item/4', () => main().querySelector('section[aria-label="Cast & Crew"]')],

@@ -85,7 +85,7 @@ const screensMode = shellMode && !shellExtra && !shellSearch && !homeMode && pro
 // layout facts (floating pills clear, no horizontal overflow, facts panel).
 // Also allows the 2560x1080 ultrawide size. Read-only on the server.
 const detailsMode = shellMode && !shellExtra && !shellSearch && !homeMode && !screensMode && process.env.PREXU_JOURNEY_DETAILS === '1';
-const DETAILS_PAGES = ['movie', 'show-multi', 'season', 'show-single', 'episode', 'actor'];
+const DETAILS_PAGES = ['movie', 'movie-chapters', 'show-multi', 'season', 'show-single', 'episode', 'actor'];
 const DETAILS_SHOTS = DETAILS_PAGES.flatMap(n => [`${n}-full`, `${n}-reduced`, `${n}-scrolled`]);
 const SCREENS_SETTINGS = ['playback', 'audio', 'subtitles', 'appearance', 'connections', 'parental-controls', 'about'];
 const SCREENS_SHOTS = ['settings-effects-auto', 'settings-effects-reduced', 'settings-effects-switch', ...[...SCREENS_SETTINGS.map(c => `settings-${c}`), 'search', 'downloads', 'requests'].flatMap(n => [`${n}-full`, `${n}-reduced`]), ...SCREENS_SETTINGS.map(c => `settings-${c}-end`), 'requests-form'];

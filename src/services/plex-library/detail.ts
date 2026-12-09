@@ -16,7 +16,7 @@ export async function getItemMetadata<T extends PlexMediaItem>(
   const data = await fetchJson<PlexMediaContainer<T>>(
     serverUri,
     serverToken,
-    `/library/metadata/${ratingKey}?includeRatings=1&includeMarkers=1`,
+    `/library/metadata/${ratingKey}?includeRatings=1&includeMarkers=1&includeChapters=1`,
     signal
   );
   const items = data.MediaContainer.Metadata;

@@ -20,6 +20,7 @@ import CastSection from "../components/detail/CastSection";
 import AdminActionsBar from "../components/detail/AdminActionsBar";
 import RatingsSection from "../components/detail/RatingsSection";
 import DetailSkeleton from "../components/detail/DetailSkeleton";
+import ChapterStrip, { itemChapters } from "../components/detail/ChapterStrip";
 import ShelfSkeleton from "../components/detail/ShelfSkeleton";
 import type {
   PlexMovie,
@@ -185,26 +186,10 @@ function ItemDetail() {
     ));
   };
 
-  /** Render chapters list (movies and episodes) */
-  const renderChapters = (chapters: PlexChapter[]) => {
-    if (chapters.length === 0) return null;
-    return (
-      <div style={styles.section}>
-        <h3 style={styles.sectionTitle}>Chapters</h3>
-        <div style={styles.chapterList}>
-          {chapters.map((ch, i) => (
-            <div key={ch.id} style={styles.chapterItem}>
-              <span style={styles.chapterIndex}>{i + 1}</span>
-              <span style={styles.chapterTitle}>{ch.tag}</span>
-              <span style={styles.chapterTime}>
-                {formatDuration(ch.startTimeOffset)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
+  /** Render chapter stills (movies and episodes, DT-06) */
+  const renderChapters = (chapters: PlexChapter[]) => (
+    <ChapterStrip chapters={chapters} stillUrl={episodeThumbUrl} />
+  );
 
   /** Render extras row */
   const renderExtras = () => {
@@ -315,7 +300,7 @@ function ItemDetail() {
   // ── Movie Detail ──
   if (item.type === "movie") {
     const movie = item as PlexMovie;
-    const chapters: PlexChapter[] = movie.Media?.[0]?.Part?.[0]?.Chapter ?? [];
+    const chapters = itemChapters(movie);
     return (
       <div style={styles.container}>
         <ItemHeroSection
@@ -461,7 +446,7 @@ function ItemDetail() {
   // ── Episode Detail ──
   if (item.type === "episode") {
     const ep = item as PlexEpisode;
-    const chapters: PlexChapter[] = ep.Media?.[0]?.Part?.[0]?.Chapter ?? [];
+    const chapters = itemChapters(ep);
     return (
       <div style={styles.container}>
         <ItemHeroSection
@@ -638,34 +623,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "1.15rem",
     fontWeight: 600,
     marginBottom: "0.75rem",
-  },
-  chapterList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.25rem",
-  },
-  chapterItem: {
-    display: "flex",
-    gap: "0.75rem",
-    padding: "0.4rem 0",
-    alignItems: "center",
-    borderBottom: "1px solid var(--border)",
-  },
-  chapterIndex: {
-    color: "var(--text-secondary)",
-    fontSize: "0.8rem",
-    width: "24px",
-    textAlign: "right",
-    flexShrink: 0,
-  },
-  chapterTitle: {
-    fontSize: "0.85rem",
-    flex: 1,
-  },
-  chapterTime: {
-    color: "var(--text-secondary)",
-    fontSize: "0.8rem",
-    flexShrink: 0,
   },
   seasonNav: {
     position: "relative",
