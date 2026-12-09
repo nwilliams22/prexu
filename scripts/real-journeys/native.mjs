@@ -281,7 +281,7 @@ try {
     // Real QA bytes, bounded to a repeatable speed so Pause can interrupt a
     // nonempty transfer. No metadata, file contents, or download state is seeded.
     queueProxy = await downloadProxy({ uri: server.uri, token: server.token, onResume: offset => resumedRanges.push(offset),
-      origins: [`http://localhost:${vitePort}`, `http://127.0.0.1:${vitePort}`], ...(shellExtra || dlScreens ? { delayMs: 250 } : {}), ...(posterMode ? { photoDelayMs: posterDelayMs, onPhoto: e => posterEvents.push(e) } : {}) });
+      origins: [`http://localhost:${vitePort}`, `http://127.0.0.1:${vitePort}`], ...(shellExtra ? { delayMs: 250 } : dlScreens ? { delayMs: 60 } : {}), ...(posterMode ? { photoDelayMs: posterDelayMs, onPhoto: e => posterEvents.push(e) } : {}) });
     queueProxyUrl = queueProxy.url;
   }
   root = await mkdtemp(`${tmpdir()}/prexu-native-journey-`);

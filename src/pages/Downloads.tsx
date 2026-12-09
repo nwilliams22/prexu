@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, FolderOpen, Play, RotateCw, Trash2, X } from "lucide-react";
+import { ChevronRight, Download, FolderOpen, Play, RotateCw, Trash2, X } from "lucide-react";
 import StorageSummary from "../components/downloads/StorageSummary";
 import DownloadQueue from "../components/downloads/DownloadQueue";
 import { formatBytes } from "../components/downloads/format";
@@ -14,6 +14,7 @@ import { usePlayerSession } from "../contexts/PlayerContext";
 import { getItemMetadata, getImageUrl } from "../services/plex-library";
 import { logger } from "../services/logger";
 import EmptyState from "../components/EmptyState";
+import "./Downloads.css";
 import type { DownloadItem } from "../types/downloads";
 
 function openDownloadsFolder() {
@@ -254,8 +255,11 @@ function Downloads() {
                 </div>
               </div>
               {groupSeasons(show.items).map((season) => (
-                <details key={season.index ?? "unknown"} open style={{ marginBottom: "0.75rem" }}>
-                  <summary style={{ cursor: "pointer", padding: "var(--space-2) 0", color: "var(--text-2)" }}>{season.title} ({season.items.length})</summary>
+                <details key={season.index ?? "unknown"} open className="downloads-season" style={{ marginBottom: "0.75rem" }}>
+                  <summary>
+                    <ChevronRight className="downloads-season-chevron" size={16} strokeWidth={2} aria-hidden="true" />
+                    {season.title} ({season.items.length})
+                  </summary>
                   {season.items.map((item) => <DownloadItemRow key={item.ratingKey} item={item} serverUri={server.uri} serverToken={server.accessToken} />)}
                 </details>
               ))}

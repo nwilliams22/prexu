@@ -191,7 +191,7 @@ async function run() {
     await emit(stage);
     if (dlScreens) {
       stage = 'download-screens-downloading';
-      // Throttled proxy (250 ms per 64 KiB): progress, speed and ETA are live.
+      // Throttled proxy (60 ms per 64 KiB): progress, speed and ETA are live.
       await until(async () => (await getDownloadItems()).some(d => d.status === 'downloading' && d.bytesDownloaded > 0), 30000);
       await sleep(2000);
       await dlShot('downloading');
@@ -201,7 +201,7 @@ async function run() {
     await until(async () => {
       const items = await getDownloadItems();
       return fixtures.every(f => items.some(d => d.ratingKey === f.key && d.status === 'complete' && d.bytesDownloaded === d.fileSize && d.fileSize > 0));
-    }, 120000);
+    }, dlScreens ? 300000 : 120000);
     for (const fixture of fixtures) if (!await getLocalFilePath(fixture.key)) throw new Error('file');
     await shot('complete');
     await dlShot('complete');
