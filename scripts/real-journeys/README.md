@@ -331,6 +331,13 @@ for three seconds, advancing playback on both clients, and restores each QA
 account's fixture progress. It does not establish macOS acceptance or replace
 Downloads coverage. Missing prerequisites or interrupted checks are NOT_VERIFIED.
 
+For design evidence (BAD-720), set `PREXU_JOURNEY_LOBBY_SIZE` to `1280x800`
+(default) or `1920x1080` and `PREXU_JOURNEY_LOBBY_EFFECTS` to `full` or
+`reduced`. Both clients then run on a screen of that size with that Visual
+effects level, and the screenshots are prefixed `<size>-<level>-`. The run adds
+`host-session-creator`, `guest-invite-notification`, `host-participant-overlay`
+and `host-manage-session` to the usual captures.
+
 ## Downloads storage warning
 
 Build the debug app from the commit under test, then run:
