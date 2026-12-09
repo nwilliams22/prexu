@@ -2,6 +2,7 @@ import type { AppearancePreferences, Preferences } from "../../types/preferences
 import type { DeepPartial } from "../../hooks/preferencePersistence";
 import { PreferenceRow } from "./PreferenceRow";
 import { SettingsChoiceGroup, SettingsSection } from "./SettingsPrimitives";
+import { VisualEffectsSettings } from "./VisualEffectsSettings";
 
 interface AppearanceSettingsPanelProps {
   appearance: AppearancePreferences;
@@ -22,6 +23,7 @@ export function AppearanceSettingsPanel({ appearance: ap, updateAppearance, upda
         {(props) => <SettingsChoiceGroup {...props} legend="Sidebar default" value={String(ap.sidebarCollapsed)} options={[{ value: "false", label: "Expanded" }, { value: "true", label: "Collapsed" }]} onChange={(value) => updateAppearance({ sidebarCollapsed: value === "true" })} />}
       </PreferenceRow>
     </SettingsSection>
+    <VisualEffectsSettings />
     <SettingsSection title="Home" description="Hidden sections can be enabled here at any time.">
       <fieldset className="settings-dashboard-group"><legend>Dashboard sections</legend>
         {(["continueWatching", "recentMovies", "recentShows"] as const).map((key) => <PreferenceRow key={key} path={`appearance.dashboardSections.${key}`}>
