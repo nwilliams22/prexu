@@ -737,6 +737,24 @@ for "Fight Club", picks the result, confirms, submits, and requires
 `screens-request-submit`). Only the TMDb search goes past loopback. Never pass
 the key to the runner itself, only to the relay process.
 
+Add `PREXU_JOURNEY_HOME_INVENTORY=1` for the feature-inventory pass of those
+screens (`home-inventory-driver.js`, BAD-649 items CD, HM, LB, CO, PL, HI,
+ST-23/25). It uses real X input (clicks, right-clicks, arrow keys, typing)
+and records `{ ok, detail }` per inventory id under `effectsReport.inventory`,
+with one screenshot per state (`shell-<size>-inv-*.png`, and
+`inv-diag-<id>.png` for a failed item). It needs the QA fixtures from BAD-710
+(sections "Prexu QA Continue" and "Prexu QA Continue Shows", items on deck)
+and the collection "Prexu QA Continue Pair" (5156) in section 6. Unlike the
+read-only pass it writes to the QA server: it creates, reorders, renames and
+deletes a playlist "Prexu QA BAD663 Temp", marks one Recently Added movie
+watched and back, and plays the Continue items for a few seconds (Play All
+and Shuffle), which moves their resume points. Put the resume points back
+afterwards (`/:/timeline` with `state=stopped` for 4952 at 120000, 4953 at
+330000 and 4957 at 200000). The Settings changes stay in the run's
+throwaway profile. Parental filtering, the restricted-item lock and the
+per-section error card are not exercised: the QA server has no managed user
+and no way to fail one dashboard request.
+
 Add `PREXU_JOURNEY_SHELL_EXTRA=1` for the shell rows the main pass does not
 reach (BAD-699, driver `shell-extra-driver.js`). The runner holds the first
 sign-in PIN, so nobody signs in: the driver clicks Copy sign-in link (the
