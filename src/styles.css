@@ -198,9 +198,15 @@ a:hover {
 /* Endless spinners take the class, not an inline `animation`: WebKitGTK
    writes an inline `animation: spin 1s ...` back as `animation: 1s linear
    infinite spin`, so an attribute selector cannot find them to swap in the
-   animations-off pulse (BAD-722). */
+   animations-off pulse (BAD-722).
+   will-change puts each spinner on its own compositing layer. Under WebKitGTK
+   GPU compositing an endless transform animation that shares a layer with
+   something repainting (a hover transition, a progress bar) stopped on screen
+   until that repaint ended; on its own layer it keeps turning (BAD-727). The
+   layer exists only while a spinner is mounted. */
 .spin-forever {
   animation: spin 1s linear infinite;
+  will-change: transform;
 }
 @keyframes spin {
   to {
@@ -224,6 +230,7 @@ a:hover {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 1s linear infinite;
+  will-change: transform;
 }
 
 /* Shimmer animation for skeleton loading */

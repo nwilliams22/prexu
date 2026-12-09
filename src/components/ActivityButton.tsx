@@ -52,27 +52,30 @@ function ActivityButton({ expanded = false }: ActivityButtonProps) {
         data-tip={expanded ? undefined : label}
       >
         <span className="rail-icon">
-          {/* Spinning ring (visible only when activities are running) */}
+          {/* Spinning ring (visible only when activities are running). The
+              rotation runs on this HTML element on its own compositing
+              layer, not on the <svg>: under WebKitGTK GPU compositing an SVG
+              transform animation stopped whenever the rail item repainted
+              (hover, the open panel's progress updates) (BAD-727). */}
           {isActive && (
-            <svg
-              width={32}
-              height={32}
-              viewBox="0 0 32 32"
+            <span
               className="activity-ring spin-forever"
               aria-hidden="true"
               data-testid="activity-spinner"
             >
-              <circle
-                cx={16}
-                cy={16}
-                r={14}
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth={2}
-                strokeDasharray="22 66"
-                strokeLinecap="round"
-              />
-            </svg>
+              <svg width={32} height={32} viewBox="0 0 32 32">
+                <circle
+                  cx={16}
+                  cy={16}
+                  r={14}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                  strokeDasharray="22 66"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
           )}
           <Activity size={22} strokeWidth={2} aria-hidden="true" />
           {sessionCount > 0 && (

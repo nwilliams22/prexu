@@ -60,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   looked stuck in one spot, and Home kept reloading its rows back to back
   while the task ran. A second click on the Activity button now closes its
   panel instead of reopening it.
+- The Activity ring and the loading spinners now turn on their own
+  compositing layer. With GPU rendering on Linux the ring stopped while the
+  Activity panel was open or the pointer rested on the Activity button, and
+  started again only when the panel closed.
 - With animations off, the Activity ring and the loading spinners on the
   sign-in, server and collection pages pulse gently instead of spinning, as
   the other loading spinners already did.

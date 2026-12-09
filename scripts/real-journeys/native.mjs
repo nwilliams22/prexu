@@ -85,7 +85,7 @@ const shellMode = process.env.PREXU_JOURNEY_SHELL === '1';
 // with animations off; ring crops straight from the X screen (BAD-722,
 // activity-ring-driver.js).
 const shellActivity = shellMode && process.env.PREXU_JOURNEY_SHELL_ACTIVITY === '1';
-const ACTIVITY_JOURNEYS = ['activity-ring-closed', 'activity-ring-open', 'activity-ring-reclosed', 'activity-ring-escape', 'activity-ring-hide-show', 'activity-ring-reduced', 'activity-ring-ends'];
+const ACTIVITY_JOURNEYS = ['activity-ring-closed', 'activity-ring-hover', 'activity-ring-open', 'activity-ring-reclosed', 'activity-ring-escape', 'activity-ring-hide-show', 'activity-ring-reduced', 'activity-ring-ends'];
 const shellExtra = shellMode && !shellActivity && process.env.PREXU_JOURNEY_SHELL_EXTRA === '1';
 const expectUpdate = shellExtra && process.env.PREXU_JOURNEY_EXPECT_UPDATE === '1';
 // PREXU_JOURNEY_SHELL_SEARCH=1 (with SHELL): floating pill readability over a

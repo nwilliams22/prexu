@@ -799,7 +799,8 @@ For the rail Activity ring (BAD-722), add `PREXU_JOURNEY_SHELL_ACTIVITY=1` to
 `PREXU_JOURNEY_SHELL=1` (driver `activity-ring-driver.js`). After the real PIN
 sign-in the driver clears leftover butler tasks on the QA server and keeps the
 `DeepMediaAnalysis` butler task running (a "Butler tasks" activity), then
-checks the ring with the panel closed, opened by a real click, closed by a
+checks the ring with the panel closed, with the pointer resting on the
+Activity button (BAD-727), opened by a real click, closed by a
 second real click, opened again and closed with a real Escape, after an X
 unmap/map of the window (what the pop-out tile-break does), and with Reduced
 effects. Each check is 40 readings 50 ms apart (one ring element and one

@@ -175,12 +175,18 @@
 }
 
 /* Spinning ring around the Activity icon while a server task runs; the
-   rotation comes from .spin-forever (styles.css). */
+   rotation comes from .spin-forever (styles.css), on this HTML wrapper
+   rather than the <svg> so it gets its own compositing layer (BAD-727). */
 .activity-ring {
   position: absolute;
   left: -5px;
   top: -5px;
+  width: 32px;
+  height: 32px;
   pointer-events: none;
+}
+.activity-ring > svg {
+  display: block;
 }
 
 .rail-label {

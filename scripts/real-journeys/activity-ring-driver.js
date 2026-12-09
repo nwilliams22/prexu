@@ -180,6 +180,13 @@ async function run() {
     await scenario(stage, 'closed');
     await shot('activity-ring-closed');
 
+    // Pointer resting on the Activity button, panel closed: the hover
+    // transition repaints the rail item (BAD-727 owner report).
+    stage = 'activity-ring-hover';
+    { const r = button().getBoundingClientRect(); await post('input', JSON.stringify({ action: 'move', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) })); }
+    await sleep(600);
+    await scenario(stage, 'hover');
+
     stage = 'activity-ring-open';
     await click(button());
     await until(() => panel(), 5000, 'panel-open');
