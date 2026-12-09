@@ -352,9 +352,13 @@ jobs:
           components: clippy
 
       - name: Install Linux dependencies
+        # A dead apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). Bound with the same cap the fixture step uses.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -426,9 +430,13 @@ jobs:
           components: clippy
 
       - name: Install Linux dependencies
+        # A dead apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). Bound with the same cap the fixture step uses.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -496,9 +504,13 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Linux + Xvfb dependencies
+        # A dead apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). Bound with the same cap the fixture step uses.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
