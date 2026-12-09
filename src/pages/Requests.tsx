@@ -4,6 +4,7 @@
  * Non-admin: sees own submitted requests with status + can submit new ones.
  */
 
+import { Inbox } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -76,7 +77,7 @@ function Requests() {
     <div style={styles.container}>
       <div style={{
         ...styles.header,
-        ...(mobile ? { flexDirection: "column", alignItems: "flex-start", gap: "0.75rem" } : {}),
+        ...(mobile ? { flexDirection: "column", alignItems: "flex-start", gap: "var(--space-3)" } : {}),
       }}>
         <div>
           <h2 style={styles.title}>
@@ -123,20 +124,7 @@ function Requests() {
             (prexu-0szx.17). */}
         {!isLoading && filtered.length === 0 && (
           <div style={styles.emptyState}>
-            <svg
-              width={40}
-              height={40}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--text-secondary)"
-              strokeWidth={1.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
-              <path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z" />
-            </svg>
+            <Inbox size={40} strokeWidth={1.5} color="var(--text-2)" aria-hidden="true" />
             <p style={styles.emptyText}>
               {filter === "all"
                 ? isAdmin
@@ -204,9 +192,9 @@ function RequestCard({
 
   const statusStyle: React.CSSProperties =
     request.status === "approved"
-      ? { color: "var(--success)", background: "rgba(76,175,80,0.1)" }
+      ? { color: "var(--success)", background: "color-mix(in srgb, var(--success) 14%, transparent)" }
       : request.status === "declined"
-        ? { color: "var(--error)", background: "rgba(229,57,53,0.1)" }
+        ? { color: "var(--error)", background: "color-mix(in srgb, var(--error) 14%, transparent)" }
         : { color: "var(--accent)", background: "rgb(var(--accent-rgb) / 0.1)" };
 
   return (
@@ -286,33 +274,36 @@ function RequestCard({
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "1.5rem",
-    maxWidth: "800px",
-    margin: "0 auto",
+    padding: "var(--space-5) var(--page-gutter)",
+    maxWidth: "960px",
   },
   header: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "1rem",
+    gap: "var(--space-4)",
+    marginBottom: "var(--space-4)",
   },
   title: {
-    fontSize: "1.5rem",
-    fontWeight: 700,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.02em",
+    lineHeight: 1.1,
     margin: 0,
   },
   relayWarning: {
-    fontSize: "0.75rem",
+    fontSize: "var(--fs-caption)",
     color: "var(--error)",
     margin: "0.25rem 0 0",
   },
   requestButton: {
     background: "var(--accent)",
     color: "var(--on-accent)",
-    fontSize: "0.85rem",
+    fontSize: "var(--fs-caption)",
     fontWeight: 600,
-    padding: "0.5rem 1rem",
-    borderRadius: "8px",
+    padding: "var(--space-2) var(--space-4)",
+    borderRadius: "var(--r-btn)",
     border: "none",
     cursor: "pointer",
     whiteSpace: "nowrap",
@@ -320,16 +311,16 @@ const styles: Record<string, React.CSSProperties> = {
   },
   filterRow: {
     display: "flex",
-    gap: "0.25rem",
-    marginBottom: "1rem",
+    gap: "var(--space-1)",
+    marginBottom: "var(--space-4)",
     overflowX: "auto",
     paddingBottom: "2px",
   },
   filterTab: {
-    padding: "0.4rem 0.75rem",
-    fontSize: "0.8rem",
+    padding: "var(--space-2) var(--space-3)",
+    fontSize: "var(--fs-caption)",
     fontWeight: 500,
-    borderRadius: "6px",
+    borderRadius: "var(--r-sm)",
     border: "1px solid var(--border)",
     background: "transparent",
     color: "var(--text-secondary)",
@@ -337,7 +328,7 @@ const styles: Record<string, React.CSSProperties> = {
     whiteSpace: "nowrap",
     display: "flex",
     alignItems: "center",
-    gap: "0.35rem",
+    gap: "var(--space-2)",
   },
   filterTabActive: {
     background: "var(--accent)",
@@ -346,76 +337,76 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
   },
   filterCount: {
-    fontSize: "0.7rem",
+    fontSize: "var(--fs-caption)",
     opacity: 0.8,
   },
   list: {
     display: "flex",
     flexDirection: "column",
-    gap: "0.5rem",
+    gap: "var(--space-2)",
   },
   card: {
     display: "flex",
-    gap: "0.75rem",
-    padding: "0.75rem",
+    gap: "var(--space-3)",
+    padding: "var(--space-3)",
     background: "var(--bg-card)",
-    borderRadius: "8px",
+    borderRadius: "var(--r-btn)",
     border: "1px solid var(--border)",
     alignItems: "flex-start",
     justifyContent: "space-between",
   },
   cardContent: {
     display: "flex",
-    gap: "0.75rem",
+    gap: "var(--space-3)",
     flex: 1,
     overflow: "hidden",
   },
   cardPoster: {
     width: "46px",
     height: "69px",
-    borderRadius: "4px",
+    borderRadius: "var(--r-sm)",
     objectFit: "cover",
     flexShrink: 0,
-    background: "rgba(255,255,255,0.05)",
+    background: "var(--bg-3)",
   },
   cardInfo: {
     display: "flex",
     flexDirection: "column",
-    gap: "0.2rem",
+    gap: "var(--space-1)",
     overflow: "hidden",
     flex: 1,
   },
   cardTitleRow: {
     display: "flex",
     alignItems: "center",
-    gap: "0.5rem",
+    gap: "var(--space-2)",
   },
   cardTitle: {
-    fontSize: "0.9rem",
+    fontSize: "var(--fs-body)",
     fontWeight: 600,
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
   statusBadge: {
-    fontSize: "0.65rem",
+    fontSize: "var(--fs-caption)",
     fontWeight: 600,
     padding: "1px 6px",
-    borderRadius: "4px",
+    borderRadius: "var(--r-sm)",
     textTransform: "capitalize",
     flexShrink: 0,
   },
   cardMeta: {
     display: "flex",
-    gap: "0.5rem",
-    fontSize: "0.75rem",
+    gap: "var(--space-2)",
+    fontSize: "var(--fs-caption)",
     color: "var(--text-secondary)",
   },
   requesterRow: {
     display: "flex",
     alignItems: "center",
-    gap: "0.35rem",
-    marginTop: "0.15rem",
+    gap: "var(--space-2)",
+    marginTop: "var(--space-1)",
   },
   requesterThumb: {
     width: "16px",
@@ -424,11 +415,11 @@ const styles: Record<string, React.CSSProperties> = {
     objectFit: "cover",
   },
   requesterName: {
-    fontSize: "0.75rem",
+    fontSize: "var(--fs-caption)",
     color: "var(--text-secondary)",
   },
   cardOverview: {
-    fontSize: "0.75rem",
+    fontSize: "var(--fs-caption)",
     color: "var(--text-secondary)",
     lineHeight: 1.3,
     margin: "0.15rem 0 0",
@@ -438,41 +429,41 @@ const styles: Record<string, React.CSSProperties> = {
     WebkitBoxOrient: "vertical",
   },
   adminNote: {
-    fontSize: "0.75rem",
+    fontSize: "var(--fs-caption)",
     color: "var(--text-secondary)",
     fontStyle: "italic",
     margin: "0.15rem 0 0",
   },
   cardActions: {
     display: "flex",
-    gap: "0.35rem",
+    gap: "var(--space-2)",
     flexShrink: 0,
     alignItems: "center",
   },
   approveButton: {
-    padding: "0.35rem 0.75rem",
-    fontSize: "0.75rem",
+    padding: "var(--space-2) var(--space-3)",
+    fontSize: "var(--fs-caption)",
     fontWeight: 600,
-    borderRadius: "4px",
+    borderRadius: "var(--r-sm)",
     background: "var(--success)",
-    color: "#fff",
+    color: "var(--on-accent)",
     border: "none",
     cursor: "pointer",
   },
   declineButton: {
-    padding: "0.35rem 0.75rem",
-    fontSize: "0.75rem",
+    padding: "var(--space-2) var(--space-3)",
+    fontSize: "var(--fs-caption)",
     fontWeight: 600,
-    borderRadius: "4px",
+    borderRadius: "var(--r-sm)",
     background: "transparent",
     color: "var(--error)",
     border: "1px solid var(--error)",
     cursor: "pointer",
   },
   dismissButton: {
-    padding: "0.35rem 0.6rem",
-    fontSize: "0.7rem",
-    borderRadius: "4px",
+    padding: "var(--space-2) var(--space-3)",
+    fontSize: "var(--fs-caption)",
+    borderRadius: "var(--r-sm)",
     background: "transparent",
     color: "var(--text-secondary)",
     border: "1px solid var(--border)",
@@ -482,11 +473,11 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "0.75rem",
-    padding: "3rem 1rem",
+    gap: "var(--space-3)",
+    padding: "var(--space-7) var(--space-4)",
   },
   emptyText: {
-    fontSize: "0.9rem",
+    fontSize: "var(--fs-body)",
     color: "var(--text-secondary)",
     margin: 0,
   },
