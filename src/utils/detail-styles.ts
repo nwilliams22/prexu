@@ -209,7 +209,7 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     minWidth: 0,
     // Wide enough for the whole button row on one line at 1920 px
     // (BAD-664 board note 1); the summary keeps its own reading width.
-    maxWidth: "min(1000px, 64%)",
+    maxWidth: "min(1160px, 64%)",
   },
 
   cinemaTitle: {
