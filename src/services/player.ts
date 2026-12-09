@@ -14,6 +14,18 @@ import { type MiniCorner } from "../utils/mini-rect";
 export type { MiniCorner };
 
 /**
+ * DOM event fired on `window` when the player surface changes mode or size
+ * without necessarily resizing the window (pop-out, mini player). The
+ * dropped-frame fallback treats it, like `resize`, as a disturbance
+ * (BAD-719).
+ */
+export const PLAYER_GEOMETRY_EVENT = "prexu:player-geometry";
+
+function notePlayerGeometryChange(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(PLAYER_GEOMETRY_EVENT));
+}
+
+/**
  * Enter pop-out mode. The Tauri main window is resized + snapped to a
  * corner of the current display's WORK area (taskbar excluded), set
  * always-on-top, and the mpv host window is resynced.
@@ -31,7 +43,12 @@ export async function playerEnterPopOut(
   height?: number,
 ): Promise<void> {
   logger.info("player:cmd", "player_enter_popout", { corner, width, height });
-  await invoke("player_enter_popout", { corner, width, height });
+  notePlayerGeometryChange();
+  try {
+    await invoke("player_enter_popout", { corner, width, height });
+  } finally {
+    notePlayerGeometryChange();
+  }
 }
 
 /**
@@ -46,7 +63,12 @@ export async function playerEnterPopOut(
  */
 export async function playerExitPopOut(): Promise<void> {
   logger.info("player:cmd", "player_exit_popout");
-  await invoke("player_exit_popout");
+  notePlayerGeometryChange();
+  try {
+    await invoke("player_exit_popout");
+  } finally {
+    notePlayerGeometryChange();
+  }
 }
 
 /**
@@ -70,7 +92,12 @@ export async function playerEnterMinimize(
   corner?: MiniCorner,
 ): Promise<void> {
   logger.info("player:cmd", "player_enter_minimize", { width, height, padding, corner });
-  await invoke("player_enter_minimize", { width, height, padding, corner });
+  notePlayerGeometryChange();
+  try {
+    await invoke("player_enter_minimize", { width, height, padding, corner });
+  } finally {
+    notePlayerGeometryChange();
+  }
 }
 
 /**
@@ -79,7 +106,12 @@ export async function playerEnterMinimize(
  */
 export async function playerExitMinimize(): Promise<void> {
   logger.info("player:cmd", "player_exit_minimize");
-  await invoke("player_exit_minimize");
+  notePlayerGeometryChange();
+  try {
+    await invoke("player_exit_minimize");
+  } finally {
+    notePlayerGeometryChange();
+  }
 }
 
 /**
@@ -99,5 +131,10 @@ export async function playerUpdateMiniGeometry(
   corner?: MiniCorner,
 ): Promise<void> {
   logger.debug("player:minimize", "player_update_mini_geometry", { width, height, padding, corner });
-  await invoke("player_update_mini_geometry", { width, height, padding, corner });
+  notePlayerGeometryChange();
+  try {
+    await invoke("player_update_mini_geometry", { width, height, padding, corner });
+  } finally {
+    notePlayerGeometryChange();
+  }
 }

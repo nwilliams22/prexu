@@ -227,6 +227,17 @@ both fixtures is put back (`starvation-restore`). Screenshots
 samples; `PREXU_JOURNEY_PERF_LOG` keeps `[player:perf]`, `sourceDecision`,
 `transcodeDecision`, mpv `HTTP error` and hwdec lines.
 
+`PREXU_JOURNEY_POPOUT_RESIZE=1` (BAD-719) plays `/play/3?offset=0` (QA
+Surround) in the player UI on a 1920x1080 Xvfb, clicks "Pop out floating
+player", waits 6 s (quiet window), then posts `/popout-resize` three times, 5 s
+apart: the launcher resizes the window with `xdotool windowsize` from 805x545
+to 1878x1088 and back in 40 ms steps (no WM). `perfReport.windows` holds
+dropped/expected frames for the quiet window, inside the bursts (a sample
+counts as in a burst if it overlaps it or the 1.5 s after) and outside them,
+plus `promptSeen` for the lower-quality offer. `PREXU_JOURNEY_PERF_LOG` keeps
+the GLArea resize, margin write and perf lines. Software GL: compare two builds
+on the same machine; the numbers are not GPU numbers.
+
 The offer needs a starved software decoder: run the app through a wrapper set
 as `PREXU_JOURNEY_APP` that pins it to two cores and turns hardware decoding
 off, `PREXU_MPV_HWDEC=no exec taskset -c 0-1 /path/to/debug/prexu "$@"`.

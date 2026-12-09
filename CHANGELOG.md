@@ -107,6 +107,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now offers to switch to a lower-resolution server transcode from the same
   position. A new Playback setting switches automatically instead (off by
   default). Thresholds: `docs/performance.md`, "Dropped-frame fallback".
+- Resizing the window, or entering or leaving pop-out, the mini player or
+  fullscreen, no longer makes the player offer lower quality. The few frames
+  that can drop while the picture is resized are left out of the count; frames
+  that keep dropping are still counted, so a stream of resizes cannot hide a
+  computer that really cannot keep up.
+- Linux: resizing the pop-out window no longer re-sends the subtitle-safe
+  margin and subtitle scale to the player on every size step when they have
+  not changed.
 - Starting a movie no longer shows the episodes of the last show you watched
   in Up Next, including after a restart or an upgrade. The automatic episode
   queue is cleared when a movie starts, Up Next is empty with no count, and

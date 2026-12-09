@@ -6,6 +6,7 @@ vi.mock("../../services/logger", () => ({
 }));
 
 import { useStarvationFallback, type FallbackSource } from "./useStarvationFallback";
+import { PLAYER_GEOMETRY_EVENT } from "../../services/player";
 import type { FrameSample } from "./starvationPolicy";
 
 let clock = 0;
@@ -55,6 +56,30 @@ describe("useStarvationFallback", () => {
     act(() => result.current.accept());
     expect(onSwitch).toHaveBeenCalledWith("1080p");
     expect(result.current.offer).toBeNull();
+  });
+
+  // BAD-719: 12 + 1 dropped frames while the pop-out window is dragged larger.
+  function resizeBurst(fire: () => void) {
+    const { result } = setup();
+    tick(15, 0);
+    act(fire);
+    tick(1, 12);
+    act(fire);
+    tick(1, 1);
+    tick(10, 0);
+    return result.current.offer;
+  }
+
+  it("a window resize burst does not offer lower quality", () => {
+    expect(resizeBurst(() => { window.dispatchEvent(new Event("resize")); })).toBeNull();
+  });
+
+  it("a pop-out or mini player change does not offer lower quality", () => {
+    expect(resizeBurst(() => { window.dispatchEvent(new Event(PLAYER_GEOMETRY_EVENT)); })).toBeNull();
+  });
+
+  it("the same burst with no resize does offer (control)", () => {
+    expect(resizeBurst(() => {})?.preset).toBe("1080p");
   });
 
   it("does not offer for clean playback", () => {

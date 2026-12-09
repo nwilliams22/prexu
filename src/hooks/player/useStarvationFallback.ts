@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logger } from "../../services/logger";
+import { PLAYER_GEOMETRY_EVENT } from "../../services/player";
 import {
   createStarvationDetector,
   nextLowerPreset,
@@ -92,6 +93,18 @@ export function useStarvationFallback(
     if (isPlaying && !wasPlayingRef.current) detectorRef.current.noteSettle(nowRef.current());
     wasPlayingRef.current = isPlaying;
   }, [isPlaying]);
+
+  // Window resize, pop-out, mini player or fullscreen change (BAD-719): a
+  // short drop burst while the surface reallocates is not starvation.
+  useEffect(() => {
+    const onDisturbance = () => detectorRef.current.noteDisturbance(nowRef.current());
+    window.addEventListener("resize", onDisturbance);
+    window.addEventListener(PLAYER_GEOMETRY_EVENT, onDisturbance);
+    return () => {
+      window.removeEventListener("resize", onDisturbance);
+      window.removeEventListener(PLAYER_GEOMETRY_EVENT, onDisturbance);
+    };
+  }, []);
 
   const noteSeek = useCallback(() => {
     detectorRef.current.noteSettle(nowRef.current());
