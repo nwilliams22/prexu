@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Search } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { useSearch } from "../hooks/useSearch";
 import { getImageUrl } from "../services/plex-library";
@@ -98,10 +99,7 @@ function SearchResultsView({ onRetry }: { onRetry: () => void }) {
       {!isSearching && query && results.length === 0 && !error && (
         <EmptyState
           icon={
-            <svg width={48} height={48} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-              <circle cx={11} cy={11} r={8} />
-              <line x1={21} y1={21} x2={16.65} y2={16.65} />
-            </svg>
+            <Search size={48} strokeWidth={1.5} aria-hidden="true" />
           }
           title={`No results found for "${query}"`}
           subtitle="Try a different search term or check your spelling."
@@ -112,10 +110,7 @@ function SearchResultsView({ onRetry }: { onRetry: () => void }) {
       {!query && !isSearching && (
         <EmptyState
           icon={
-            <svg width={48} height={48} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-              <circle cx={11} cy={11} r={8} />
-              <line x1={21} y1={21} x2={16.65} y2={16.65} />
-            </svg>
+            <Search size={48} strokeWidth={1.5} aria-hidden="true" />
           }
           title="Start typing to search your libraries"
         />
@@ -126,19 +121,22 @@ function SearchResultsView({ onRetry }: { onRetry: () => void }) {
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "1.5rem",
+    padding: "var(--space-5) var(--page-gutter)",
   },
   title: {
-    fontSize: "1.5rem",
-    fontWeight: 600,
-    marginBottom: "1rem",
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.02em",
+    lineHeight: 1.1,
+    margin: "0 0 var(--space-5)",
   },
   skeletonSection: {
-    marginBottom: "1.75rem",
+    marginBottom: "var(--space-6)",
   },
   skeletonRow: {
     display: "flex",
-    gap: "0.75rem",
+    gap: "var(--space-3)",
     overflow: "hidden",
   },
 };
