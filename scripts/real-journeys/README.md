@@ -699,7 +699,14 @@ still, and the page then shows the numbered tile.
 
 For Settings, search, Downloads and Requests (BAD-666), run
 `PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and
-size variables (driver `screens-driver.js`). Without a relay it only opens the
+size variables (driver `screens-driver.js`). Journey `screens-settings-controls`
+drives the Settings controls through real input. It checks the category nav,
+which is the side list or the narrow-window select (`settings-narrow-nav`, at
+`800x600`). It runs a settings search for "subtitle" and clears it with Escape.
+It toggles Show Skip Intro until the row reads "Saved" and then puts it back.
+It opens the subtitle colour picker and cancels it. It also edits the custom
+relay URL and leaves the page, which must raise "Discard unsaved changes?";
+the run picks Keep editing and then Cancel. Without a relay it only opens the
 request form. For the request form end to end (RQ-02, BAD-721), also set
 `PREXU_JOURNEY_ACTOR_RELAY_URL` to a loopback relay that has `TMDB_API_KEY`,
 reached through `relay-cors-proxy.mjs` (it adds CORS for loopback origins and

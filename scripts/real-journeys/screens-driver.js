@@ -45,6 +45,23 @@ const center = el => { const r = el.getBoundingClientRect(); return { x: Math.ro
 const click = async el => { await post('input', JSON.stringify({ action: 'click', ...center(el) })); await sleep(400); };
 const move = async (x, y) => { await post('input', JSON.stringify({ action: 'move', x, y })); await sleep(500); };
 const main = () => document.querySelector('main');
+/** Bring an element to the middle of the screen by scrolling its pane directly (no smooth scroll). */
+async function reveal(el) {
+  for (let pane = el.parentElement; pane; pane = pane.parentElement) {
+    if (pane.scrollHeight > pane.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(pane).overflowY)) {
+      const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect();
+      pane.scrollTop += (r.top + r.height / 2) - (p.top + p.height / 2);
+    }
+  }
+  const r = el.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) {
+    const panes = [];
+    for (let pane = el.parentElement; pane; pane = pane.parentElement) panes.push(`${pane.tagName}.${typeof pane.className === 'string' ? pane.className.split(' ')[0] : ''}:${pane.scrollHeight}/${pane.clientHeight}/${getComputedStyle(pane).overflowY}`);
+    (report.reveal ||= []).push({ top: r.top, innerHeight, panes });
+    document.scrollingElement.scrollTop += (r.top + r.height / 2) - innerHeight / 2;
+  }
+  await sleep(600);
+}
 const rail = () => document.querySelector('nav.rail[aria-label="Main navigation"]');
 const fx = () => ['animations', 'blur', 'backdrops'].map(n => document.documentElement.getAttribute(`data-fx-${n}`) ?? 'on').join(',');
 const report = { size, checks: {} };
@@ -192,6 +209,90 @@ async function run() {
       await shot('settings-effects-switch');
       await click(document.getElementById('fx-blur'));
       await until(() => fx() === 'on,on,on', 5000, 'fx-blur-on');
+    }
+    await emit(stage);
+
+    // ST-01..ST-05: category picker, settings search, per-row save status,
+    // the discard guard and the colour picker, all through real input. Every
+    // change is put back, and the profile is thrown away afterwards anyway.
+    stage = 'screens-settings-controls';
+    {
+      go('/settings/playback');
+      await until(() => document.getElementById('settings-search'), 10000, 'settings-search');
+      main().scrollTop = 0;
+      const mobileNav = document.querySelector('.settings-mobile-nav');
+      const narrow = mobileNav && getComputedStyle(mobileNav).display !== 'none';
+      report.settingsNav = { narrow, select: [...document.querySelectorAll('#settings-category option')].map(o => o.textContent), side: [...document.querySelectorAll('nav.settings-nav a')].map(a => a.textContent) };
+      check('settings-nav', narrow ? report.settingsNav.select.length >= 6 : report.settingsNav.side.length >= 6, report.settingsNav);
+      if (narrow) await shot('settings-narrow-nav');
+
+      const search = document.getElementById('settings-search');
+      await click(search);
+      typeInto(search, 'subtitle');
+      await until(() => document.getElementById('settings-results-heading'), 5000, 'settings-results');
+      await sleep(500);
+      report.settingsSearch = { url: location.search, results: [...document.querySelectorAll('[aria-labelledby="settings-results-heading"] a, [aria-labelledby="settings-results-heading"] button')].map(e => e.textContent.trim().slice(0, 60)).slice(0, 10) };
+      check('settings-search-results', /q=subtitle/.test(location.search) && report.settingsSearch.results.length > 0, report.settingsSearch);
+      await both('settings-search', pageFacts);
+      await click(document.getElementById('settings-search'));
+      await key('Escape');
+      await until(() => !document.getElementById('settings-results-heading'), 5000, 'settings-search-cleared');
+
+      const skipIntro = () => [...main().querySelectorAll('label')].find(l => /Show Skip Intro button/.test(l.textContent));
+      const box = () => skipIntro()?.htmlFor ? document.getElementById(skipIntro().htmlFor) : null;
+      await until(() => box(), 10000, 'skip-intro');
+      const before = box().checked;
+      await reveal(box());
+      await click(box());
+      await until(() => [...main().querySelectorAll('.preference-save-status [role="status"]')].some(s => s.textContent === 'Saved'), 10000, 'saved');
+      check('settings-row-saved', box().checked !== before);
+      await shot('settings-row-saved');
+      await click(box());
+      await until(() => box().checked === before, 5000, 'skip-intro-restored');
+      await sleep(1500);
+
+      go('/settings/subtitles');
+      const colour = () => main().querySelector('button.settings-color');
+      await until(() => colour(), 10000, 'colour-button');
+      await sleep(1500); // let the route's scroll restoration finish first
+      await reveal(colour());
+      if (center(colour()).y > innerHeight) await reveal(colour());
+      const colourBefore = colour().value;
+      const at = center(colour());
+      const hit = document.elementFromPoint(at.x, at.y);
+      report.colourHit = { innerHeight, scrollTop: main().scrollTop, at, hit: `${hit?.tagName}.${hit?.className}`, inside: colour().contains(hit), disabled: colour().disabled };
+      await click(colour());
+      const colourDialog = () => [...document.querySelectorAll('dialog.settings-color-dialog')].find(d => d.open);
+      await until(() => colourDialog(), 5000, 'colour-dialog');
+      report.colourDialog = { title: colourDialog().querySelector('h3')?.textContent, hex: colourDialog().querySelector('input[type="text"]')?.value, buttons: [...colourDialog().querySelectorAll('button')].map(b => b.textContent) };
+      check('settings-colour-dialog', report.colourDialog.title === 'Choose color' && report.colourDialog.buttons.join() === 'Cancel,Apply', report.colourDialog);
+      await both('settings-colour', () => report.colourDialog);
+      await click([...colourDialog().querySelectorAll('button')].find(b => b.textContent === 'Cancel'));
+      await until(() => !colourDialog(), 5000, 'colour-closed');
+      check('settings-colour-unchanged', colour().value === colourBefore);
+
+      go('/settings/connections');
+      await until(() => document.getElementById('relay-edit'), 10000, 'relay-edit');
+      await sleep(1500);
+      await reveal(document.getElementById('relay-edit'));
+      await click(document.getElementById('relay-edit'));
+      const relayInput = () => document.getElementById('N1');
+      await until(() => relayInput(), 5000, 'relay-input');
+      await click(relayInput());
+      typeInto(relayInput(), 'wss://relay.invalid');
+      await sleep(400);
+      const playbackLink = [...document.querySelectorAll('nav.settings-nav a')].find(a => /Playback/.test(a.textContent));
+      if (playbackLink && getComputedStyle(playbackLink).display !== 'none') await click(playbackLink); else go('/settings/playback');
+      const discard = () => [...document.querySelectorAll('dialog.settings-discard-dialog')].find(d => d.open);
+      await until(() => discard(), 5000, 'discard-dialog');
+      report.discardDialog = { title: discard().querySelector('h2')?.textContent, buttons: [...discard().querySelectorAll('button')].map(b => b.textContent), path: location.pathname };
+      check('settings-discard-guard', report.discardDialog.title === 'Discard unsaved changes?' && location.pathname === '/settings/connections', report.discardDialog);
+      await both('settings-discard', () => report.discardDialog);
+      await click([...discard().querySelectorAll('button')].find(b => b.textContent === 'Keep editing'));
+      await until(() => !discard(), 5000, 'discard-kept');
+      check('settings-discard-kept', relayInput()?.value === 'wss://relay.invalid' && location.pathname === '/settings/connections');
+      await click([...relayInput().form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel'));
+      await until(() => !relayInput(), 5000, 'relay-cancelled');
     }
     await emit(stage);
 
