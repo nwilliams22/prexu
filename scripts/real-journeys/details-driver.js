@@ -353,7 +353,9 @@ async function skeleton() {
     const busy = () => main().querySelector('[aria-busy="true"][aria-label="Loading item details"]');
     await until(busy, 3000, 'skeleton-shown');
     await sleep(300);
-    const full = { shown: Boolean(busy()), shimmer: busy().querySelectorAll('.shimmer').length, hOverflow: main().scrollWidth - main().clientWidth };
+    const pills = [...document.querySelectorAll('.shell-float > *')].filter(el => el.getBoundingClientRect().width > 0).map(rect);
+    const shimmerUnderPills = () => [...busy().querySelectorAll('.shimmer')].filter(el => pills.some(p => hit(p, rect(el)))).length;
+    const full = { shown: Boolean(busy()), shimmer: busy().querySelectorAll('.shimmer').length, hOverflow: main().scrollWidth - main().clientWidth, underPills: shimmerUnderPills() };
     await shot('skeleton-full');
     setEffectsLevel('reduced');
     await sleep(300);
@@ -365,6 +367,7 @@ async function skeleton() {
     report.pages.skeleton = { key, full, reduced, loadedTitle: main().querySelector('h1').textContent };
     check('skeleton-shown-full-and-reduced', full.shown && reduced.shown && full.shimmer > 0, report.pages.skeleton);
     check('skeleton-no-h-overflow', full.hOverflow <= 1, full.hOverflow);
+    check('skeleton-pills-clear', full.underPills === 0, full.underPills);
   } finally {
     release();
     window.fetch = realFetch;
