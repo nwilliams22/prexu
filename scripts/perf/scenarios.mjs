@@ -10,7 +10,7 @@ const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
@@ -24,6 +24,8 @@ try {
   for (let i = 0; i < 60 && !s.linked; i++) await sleep(500);
   if (!s.linked) throw new Error('PIN never linked');
   await sleep(8000); // let the app persist the token
+  // offline: relaunch with a dead proxy so the QA server is unreachable (no root/netns needed); signed-in profile persists.
+  if (name === 'offline') Object.assign(s.env, { http_proxy: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', no_proxy: '' });
   await s.relaunch();
 
   // 2. cold start: app_ready log line, window visible, then home content settled
@@ -48,6 +50,7 @@ try {
     code = r.status ?? 1;
   } else {
     await sleep(5000);
+    if (name === 'offline') { await sleep(15000); s.shot(`${outDir}/offline-page.png`); }
     if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
     // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
     const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614], filters: [243, 492], detail: [243, 492], downloads: [235, 368] };
