@@ -409,11 +409,11 @@
 
 /* ── Over the player (fixed layers: glass pills) ─────────────────────────── */
 .wt-glass {
-  border: 1px solid color-mix(in srgb, var(--text-1) 10%, transparent);
-  background: var(--overlay-bg);
+  border: 1px solid var(--player-overlay-border);
+  background: var(--player-overlay-bg);
   -webkit-backdrop-filter: var(--overlay-blur);
   backdrop-filter: var(--overlay-blur);
-  color: var(--text-1);
+  color: var(--player-overlay-text);
 }
 .wt-participants {
   position: absolute;
@@ -447,7 +447,7 @@
   background: var(--accent);
   color: var(--on-accent);
 }
-.wt-participant-note { font-size: var(--fs-caption); font-weight: 600; color: var(--text-1); padding-right: var(--space-1); }
+.wt-participant-note { font-size: var(--fs-caption); font-weight: 600; color: var(--player-overlay-text); padding-right: var(--space-1); }
 .wt-pill-btn {
   position: absolute;
   top: 4rem;

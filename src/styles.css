@@ -38,6 +38,12 @@
      scrolling content (BAD-639). */
   --overlay-bg: rgba(17, 15, 30, 0.62);
   --overlay-blur: blur(24px) saturate(140%);
+  /* Glass over video: the player is dark in both themes, so this one is not
+     overridden by the light theme. */
+  --player-overlay-bg: rgba(17, 15, 30, 0.62);
+  --player-overlay-solid: #110f1e;
+  --player-overlay-text: #f3f1ff;
+  --player-overlay-border: rgba(243, 241, 255, 0.1);
 
   /* Legacy names, mapped onto the Cinema tokens */
   --bg-primary: var(--bg-0);
@@ -634,6 +640,7 @@ select option {
 :root[data-fx-blur="off"] {
   --overlay-blur: none;
   --overlay-bg: var(--bg-1);
+  --player-overlay-bg: var(--player-overlay-solid);
 }
 :root[data-fx-blur="off"] *,
 :root[data-fx-blur="off"] *::before,
