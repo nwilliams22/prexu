@@ -327,8 +327,8 @@ async function rated() {
 }
 
 /** DT-12: the cold-load skeleton. The item request for one not-yet-visited
- *  QA movie is held for 4 s so the skeleton stays up long enough to capture
- *  in Full and Reduced; then the page must finish loading normally. */
+ *  QA movie is held until the skeleton has been captured in Full and
+ *  Reduced (at most 30 s); then the page must finish loading normally. */
 async function skeleton() {
   const seen = new Set(['2752', '13']);
   const movies = (await plexGet('/library/sections')).Directory?.filter(d => d.type === 'movie') ?? [];
@@ -340,8 +340,11 @@ async function skeleton() {
   if (!key) return false;
   const hold = new RegExp(`/library/metadata/${key}(\\?|$)`);
   const realFetch = window.fetch;
+  // Held until both captures are taken (at most 30 s), not for a fixed time.
+  let release;
+  const held = new Promise(r => { release = r; setTimeout(r, 30000); });
   window.fetch = async (input, init) => {
-    if (hold.test(String(input?.url ?? input))) await sleep(4000);
+    if (hold.test(String(input?.url ?? input))) await held;
     return realFetch(input, init);
   };
   try {
@@ -356,12 +359,14 @@ async function skeleton() {
     await sleep(300);
     const reduced = { shown: Boolean(busy()), shimmer: busy()?.querySelectorAll('.shimmer').length ?? 0 };
     await shot('skeleton-reduced');
+    release();
     await level('full');
     await until(() => !busy() && main().querySelector('h1'), 60000, 'skeleton-loaded');
     report.pages.skeleton = { key, full, reduced, loadedTitle: main().querySelector('h1').textContent };
     check('skeleton-shown-full-and-reduced', full.shown && reduced.shown && full.shimmer > 0, report.pages.skeleton);
     check('skeleton-no-h-overflow', full.hOverflow <= 1, full.hOverflow);
   } finally {
+    release();
     window.fetch = realFetch;
   }
   return true;

@@ -705,8 +705,8 @@ ratings; later runs only read it. The driver finds the movie by its file
 path, because after the match it carries the film's title. That is the journey's one write to the
 server. Without that movie it falls back to the first rated QA item and is
 NOT_RUN when there is none. `details-skeleton` holds the item request of one
-not-yet-visited QA movie for 4 s so the loading skeleton can be captured in
-Full and Reduced, then checks the page still loads.
+not-yet-visited QA movie until the loading skeleton has been captured in
+Full and Reduced (at most 30 s), then checks the page still loads.
 
 For Settings, search, Downloads and Requests (BAD-666), run
 `PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and
