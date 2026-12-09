@@ -250,6 +250,30 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     expect(poster.style.aspectRatio).toBe("2 / 3");
   });
 
+  it("keeps the full 72 % hero only when there is art (BAD-716 note 1)", () => {
+    const { container } = renderHero();
+    const heroOf = () =>
+      [...container.querySelectorAll<HTMLElement>("div")].find((d) => d.style.minHeight === "72vh");
+    expect(heroOf()).toBeTruthy();
+    cleanup();
+    const second = renderHero(MOVIE_NO_ART);
+    expect(
+      [...second.container.querySelectorAll<HTMLElement>("div")].some((d) => d.style.minHeight === "72vh"),
+    ).toBe(false);
+  });
+
+  it("shows Video and Audio in the facts panel", () => {
+    renderHero({
+      ...MOVIE,
+      Media: [{ ...MOVIE.Media![0], videoResolution: "1080", videoCodec: "h264", audioCodec: "aac", audioChannels: 2 }],
+    } as unknown as PlexMovie);
+    const facts = screen.getByRole("complementary", { name: "Media facts" });
+    expect(facts).toHaveTextContent("Video");
+    expect(facts).toHaveTextContent("H264");
+    expect(facts).toHaveTextContent("Audio");
+    expect(facts).toHaveTextContent("AAC");
+  });
+
   it("never blurs the scrolling backdrop (BAD-639)", () => {
     renderHero();
     expect((screen.getByTestId("hero-backdrop") as HTMLImageElement).style.filter).not.toMatch(/blur/);

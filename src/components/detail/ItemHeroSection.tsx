@@ -263,6 +263,39 @@ function ItemHeroSection({
     );
   };
 
+  type Fact = { label: string; value: string };
+
+  /** Phones: label/value lines under the summary. */
+  const renderFactsInline = (facts: Fact[]) =>
+    facts.length > 0 && (
+      <div style={styles.factsInline}>
+        {facts.map((d) => (
+          <span key={d.label} style={styles.factInline}>
+            <span style={styles.factInlineLabel}>{d.label}:</span> {d.value}
+          </span>
+        ))}
+      </div>
+    );
+
+  /**
+   * A · Cinema facts panel at the lower right of the hero: media facts Plex
+   * returned (video, audio, directors, writers). Solid panel, no blur: it
+   * scrolls with the page (BAD-639).
+   */
+  const renderFactsPanel = (facts: Fact[]) =>
+    facts.length > 0 && (
+      <aside aria-label="Media facts" data-testid="hero-facts" style={styles.factsPanel}>
+        <dl style={styles.factsList}>
+          {facts.map((d) => (
+            <div key={d.label} style={styles.factRow}>
+              <dt style={styles.factLabel}>{d.label}</dt>
+              <dd style={styles.factValue}>{d.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </aside>
+    );
+
   const formatDuration = (ms: number): string => {
     const mins = Math.round(ms / 60000);
     if (mins < 60) return `${mins}m`;
@@ -442,35 +475,7 @@ function ItemHeroSection({
                 marginTop: "0.25rem",
               }}>{decodeHtmlEntities(movie.summary)}</p>
             )}
-            {movieMediaDetails.length > 0 && (
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "auto 1fr",
-                gap: "0.3rem 1.25rem",
-                marginTop: "0.5rem",
-                ...(mobile ? { justifyItems: "center", gridTemplateColumns: "1fr" } : {}),
-              }}>
-                {movieMediaDetails.map((d) => (
-                  mobile ? (
-                    <span key={d.label} style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                      <span style={{ fontWeight: 500, color: "var(--text-primary)" }}>{d.label}:</span> {d.value}
-                    </span>
-                  ) : (
-                    <span key={d.label} style={{ display: "contents" }}>
-                      <span style={{
-                        fontSize: "0.85rem",
-                        color: "var(--text-secondary)",
-                        textAlign: "right",
-                      }}>{d.label}</span>
-                      <span style={{
-                        fontSize: "0.85rem",
-                        color: "var(--text-primary)",
-                      }}>{d.value}</span>
-                    </span>
-                  )
-                ))}
-              </div>
-            )}
+            {mobile && renderFactsInline(movieMediaDetails)}
             {serverUri && serverToken && (
               <button
                 onClick={openSubtitleSearch}
@@ -502,6 +507,7 @@ function ItemHeroSection({
               document.body,
             )}
           </div>
+          {!mobile && renderFactsPanel(movieMediaDetails)}
         </div>
       </>
     );
@@ -880,35 +886,7 @@ function ItemHeroSection({
               <DownloadButton item={ep} />
             </div>
 
-            {mediaDetails.length > 0 && (
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "auto 1fr",
-                gap: "0.3rem 1.25rem",
-                marginTop: "0.5rem",
-                ...(mobile ? { justifyItems: "center", gridTemplateColumns: "1fr" } : {}),
-              }}>
-                {mediaDetails.map((d) => (
-                  mobile ? (
-                    <span key={d.label} style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                      <span style={{ fontWeight: 500, color: "var(--text-primary)" }}>{d.label}:</span> {d.value}
-                    </span>
-                  ) : (
-                    <span key={d.label} style={{ display: "contents" }}>
-                      <span style={{
-                        fontSize: "0.85rem",
-                        color: "var(--text-secondary)",
-                        textAlign: "right",
-                      }}>{d.label}</span>
-                      <span style={{
-                        fontSize: "0.85rem",
-                        color: "var(--text-primary)",
-                      }}>{d.value}</span>
-                    </span>
-                  )
-                ))}
-              </div>
-            )}
+            {mobile && renderFactsInline(mediaDetails)}
             {serverUri && serverToken && (
               <button
                 onClick={openSubtitleSearch}
@@ -940,6 +918,7 @@ function ItemHeroSection({
               document.body,
             )}
           </div>
+          {!mobile && renderFactsPanel(mediaDetails)}
         </div>
       </>
     );
@@ -960,6 +939,56 @@ const styles: Record<string, React.CSSProperties> = {
     boxShadow: "0 6px 30px rgba(0,0,0,0.6)",
     flexShrink: 0,
     objectFit: "cover",
+  },
+  factsInline: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "var(--space-1)",
+    marginTop: "var(--space-2)",
+  },
+  factInline: {
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
+  },
+  factInlineLabel: {
+    fontWeight: 600,
+    color: "var(--text-1)",
+  },
+  factsPanel: {
+    marginLeft: "auto",
+    alignSelf: "flex-end",
+    width: "320px",
+    flexShrink: 0,
+    padding: "var(--space-4)",
+    background: "color-mix(in srgb, var(--bg-1) 92%, transparent)",
+    border: "1px solid var(--border)",
+    borderRadius: "var(--r-card)",
+    boxSizing: "border-box",
+  },
+  factsList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--space-3)",
+    margin: 0,
+  },
+  factRow: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+  },
+  factLabel: {
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    color: "var(--text-3)",
+  },
+  factValue: {
+    margin: 0,
+    fontSize: "var(--fs-body)",
+    color: "var(--text-1)",
+    overflowWrap: "anywhere",
   },
   rating: {
     border: "1px solid var(--text-secondary)",
