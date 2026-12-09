@@ -701,7 +701,8 @@ still, and the page then shows the numbered tile.
 (a copy of the MP4 H.264 AC3 fixture, ratingKey 6449 when it was added). If
 it has no ratings yet, the driver matches it to *Night of the Living Dead*
 (1968) through the app's own Fix Match dialog and waits for Plex to fetch the
-ratings; later runs only read it. That is the journey's one write to the
+ratings; later runs only read it. The driver finds the movie by its file
+path, because after the match it carries the film's title. That is the journey's one write to the
 server. Without that movie it falls back to the first rated QA item and is
 NOT_RUN when there is none. `details-skeleton` holds the item request of one
 not-yet-visited QA movie for 4 s so the loading skeleton can be captured in

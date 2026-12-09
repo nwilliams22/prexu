@@ -261,6 +261,8 @@ function type(input, value) {
 // apply path); later runs find it already matched and only read.
 const RATED_FIXTURE = /^Prexu QA Rated/;
 const RATED_MATCH = { title: 'Night of the Living Dead', year: '1968' };
+// Found by file, not title: once matched, the item takes the film's title.
+const isRatedFixture = i => RATED_FIXTURE.test(i.title ?? '') || (i.Media ?? []).some(m => (m.Part ?? []).some(pt => /\/Prexu QA Rated \(2026\)\//.test(pt.file ?? '')));
 const hasRatings = i => i && (i.rating > 0 || i.audienceRating > 0 || (i.Rating ?? []).length > 0);
 
 async function plexGet(path) {
@@ -280,7 +282,8 @@ async function matchRatedFixture(key) {
   type(dialog('Fix match').querySelector('input[aria-label="Year"]'), RATED_MATCH.year);
   await sleep(200);
   [...dialog('Fix match').querySelectorAll('button')].find(b => b.textContent.trim() === 'Search').click();
-  await until(() => !/Searching/.test(dialog('Fix match').textContent), 30000, 'rated-fixmatch-search');
+  // "Searching..." only appears once the request starts, so wait for Apply rows instead.
+  await until(() => [...dialog('Fix match').querySelectorAll('button')].some(b => b.textContent.trim() === 'Apply'), 60000, 'rated-fixmatch-search');
   await sleep(500);
   const rows = [...dialog('Fix match').querySelectorAll('button')].filter(b => b.textContent.trim() === 'Apply')
     .map(b => ({ b, text: b.parentElement.textContent }));
@@ -289,7 +292,8 @@ async function matchRatedFixture(key) {
   if (!pick) throw new Error(`no "${RATED_MATCH.title} (${RATED_MATCH.year})" in Fix Match results`);
   await shot('rated-fixmatch-results');
   pick.b.click();
-  await until(() => dialog('Match applied'), 30000, 'rated-match-applied');
+  // The match PUT returns only after Plex has fetched the new metadata.
+  await until(() => dialog('Match applied'), 120000, 'rated-match-applied');
   await shot('rated-match-applied');
   // Plex fetches the new metadata and ratings in the background.
   await until(async () => hasRatings((await plexGet(`/library/metadata/${key}`)).Metadata?.[0]), 120000, 'rated-ratings-arrived');
@@ -300,7 +304,7 @@ async function rated() {
   const sections = (await plexGet('/library/sections')).Directory ?? [];
   let key = null;
   for (const section of sections.filter(d => d.type === 'movie')) {
-    const fixture = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(i => RATED_FIXTURE.test(i.title ?? '') || RATED_FIXTURE.test(i.originalTitle ?? ''));
+    const fixture = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(isRatedFixture);
     if (fixture) { key = fixture.ratingKey; break; }
   }
   if (key) {
@@ -330,7 +334,7 @@ async function skeleton() {
   const movies = (await plexGet('/library/sections')).Directory?.filter(d => d.type === 'movie') ?? [];
   let key = null;
   for (const section of movies) {
-    const item = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(i => !seen.has(String(i.ratingKey)) && !RATED_FIXTURE.test(i.title ?? ''));
+    const item = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(i => !seen.has(String(i.ratingKey)) && !isRatedFixture(i));
     if (item) { key = String(item.ratingKey); break; }
   }
   if (!key) return false;
