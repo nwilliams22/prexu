@@ -44,6 +44,9 @@
   --player-overlay-solid: #110f1e;
   --player-overlay-text: #f3f1ff;
   --player-overlay-border: rgba(243, 241, 255, 0.1);
+  /* Channels for tints over art: rgb(var(--scrim-rgb) / 0.8) */
+  --player-overlay-text-rgb: 243 241 255;
+  --scrim-rgb: 11 10 20;
 
   /* Legacy names, mapped onto the Cinema tokens */
   --bg-primary: var(--bg-0);
@@ -585,6 +588,29 @@ select option {
   :root:not([data-theme="dark"]) ::-webkit-scrollbar-thumb:hover {
     background: var(--text-2);
   }
+}
+
+/* Surfaces that stay dark in every theme (post-play, like the player chrome).
+   Re-declares the dark Cinema colours for the subtree; keep identical to the
+   dark values in :root above. */
+.cinema-dark {
+  --bg-0: #0b0a14;
+  --bg-1: #110f1e;
+  --bg-2: #191729;
+  --bg-3: #231f38;
+  --border: #2d2947;
+  --text-1: #f3f1ff;
+  --text-2: #b9b5d6;
+  --text-3: #8e89ad;
+  --accent: #9a8cff;
+  --accent-hover: #b3a8ff;
+  --accent-rgb: 154 140 255;
+  --accent-2: #3dd6f5;
+  --accent-grad: linear-gradient(120deg, #9a8cff, #6fb2ff 55%, #3dd6f5);
+  --on-accent: #0b0a14;
+  --success: #4caf50;
+  --overlay-bg: var(--player-overlay-bg);
+  color-scheme: dark;
 }
 
 /* Locate an alphabet jump whose row cannot align at the end of the library. */

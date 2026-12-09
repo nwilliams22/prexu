@@ -35,6 +35,7 @@ import { usePictureInPicture } from "../hooks/player/usePictureInPicture";
 import { usePopOutPlayer } from "../hooks/player/usePopOutPlayer";
 import { usePlayerLifecycle } from "../hooks/player/usePlayerLifecycle";
 import { usePostPlay } from "../hooks/player/usePostPlay";
+import { usePostPlayContext } from "../hooks/player/usePostPlayContext";
 import PlayerControls from "../components/PlayerControls";
 import WatchTogetherMediaDetails from "../components/WatchTogetherMediaDetails";
 import { ArrowLeft, Users } from "lucide-react";
@@ -57,6 +58,7 @@ import { hasNextItem as computeHasNextItem } from "./player-postplay-gate";
 import { activeQueueFor, queueRelation, remainingIn } from "../utils/queue-relation";
 import {
   derivePostPlayDetailProps,
+  derivePostPlaySidePanelProps,
   deriveUpNextSlice,
 } from "./player-postplay-props";
 import { playQueueItem } from "./player-queue-navigation";
@@ -725,6 +727,14 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
     () => derivePostPlayDetailProps(postPlay.postPlayDetail),
     [postPlay.postPlayDetail],
   );
+  const postPlayContext = usePostPlayContext(
+    postPlay.showPostPlay ? server : null,
+    postPlay.showPostPlay ? postPlay.postPlayDetail : null,
+  );
+  const postPlaySidePanelProps = useMemo(
+    () => derivePostPlaySidePanelProps(postPlayContext),
+    [postPlayContext],
+  );
   const upNextSlice = useMemo(
     () => deriveUpNextSlice(queue),
     [queue],
@@ -979,6 +989,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
             updatePreferences({ playback: { autoPlayEnabled: enabled } })
           }
           {...postPlayDetailProps}
+          {...postPlaySidePanelProps}
           upNext={upNextSlice}
         />
       )}

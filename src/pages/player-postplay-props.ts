@@ -14,6 +14,11 @@
 
 import type { PlexEpisode, PlexMediaItem } from "../types/library";
 import type { PlaybackQueue, QueueItem } from "../types/queue";
+import type {
+  PostPlayRelatedTitle,
+  PostPlaySeasonEpisode,
+} from "../components/player/PostPlayScreen";
+import type { PostPlayContext } from "../hooks/player/usePostPlayContext";
 
 export interface DerivedPostPlayDetailProps {
   synopsis: string | undefined;
@@ -77,4 +82,38 @@ export function deriveUpNextSlice(
   const start = queue.currentIndex + 2;
   const slice = queue.items.slice(start, start + UP_NEXT_MAX);
   return slice.length > 0 ? slice : undefined;
+}
+
+/** Side-panel props for PostPlayScreen from usePostPlayContext (BAD-665). */
+export interface DerivedPostPlaySidePanelProps {
+  seasonNumber: number | null;
+  seasonEpisodes: PostPlaySeasonEpisode[] | undefined;
+  showSummary: string | undefined;
+  related: PostPlayRelatedTitle[] | undefined;
+  relatedFor: string | null;
+}
+
+export function derivePostPlaySidePanelProps(
+  ctx: PostPlayContext,
+): DerivedPostPlaySidePanelProps {
+  return {
+    seasonNumber: ctx.seasonNumber,
+    seasonEpisodes: ctx.seasonEpisodes?.map((ep) => ({
+      ratingKey: ep.ratingKey,
+      index: ep.index,
+      title: ep.title,
+      summary: ep.summary || undefined,
+      thumb: ep.thumb || undefined,
+      duration: ep.duration,
+      watched: (ep.viewCount ?? 0) > 0,
+    })),
+    showSummary: ctx.show?.summary || undefined,
+    related: ctx.related?.map((r) => ({
+      ratingKey: r.ratingKey,
+      title: r.title,
+      thumb: r.thumb || undefined,
+      year: r.year,
+    })),
+    relatedFor: ctx.relatedFor,
+  };
 }

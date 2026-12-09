@@ -506,4 +506,69 @@ describe("PostPlayScreen", () => {
       expect(posterUrl).toHaveBeenCalledWith("/t", 480, 270);
     });
   });
+
+  describe("split side panel (BAD-665)", () => {
+    const season = [
+      { ratingKey: "ep-1", index: 15, title: "Granite State", watched: true, duration: 4500000 },
+      { ratingKey: "ep-2", index: 16, title: "Felina", watched: false, summary: "All bad things must come to an end." },
+    ];
+
+    it("lists the season with watched marks and highlights the next episode", () => {
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={episodeItem}
+          seasonNumber={5}
+          seasonEpisodes={season}
+        />,
+      );
+      expect(screen.getByRole("heading", { level: 3, name: "Season 5" })).toBeInTheDocument();
+      const rows = screen.getAllByTestId("postplay-season-episode");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveAttribute("data-current", "false");
+      expect(rows[0]!.querySelector('[aria-label="Watched"]')).not.toBeNull();
+      expect(rows[1]).toHaveAttribute("aria-current", "true");
+      expect(rows[1]).toHaveTextContent("Up next · Episode 16");
+      expect(rows[1]!.querySelector('[aria-label="Watched"]')).toBeNull();
+    });
+
+    it("keeps queue items that are not in the season as Coming up", () => {
+      const inSeason: QueueItem = { ...episodeItem, ratingKey: "ep-1", subtitle: "S05E15 · Granite State" };
+      const other: QueueItem = { ...movieItem, ratingKey: "mv-9", title: "Heat" };
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={episodeItem}
+          seasonEpisodes={season}
+          upNext={[inSeason, other]}
+        />,
+      );
+      const tiles = screen.getAllByTestId("postplay-upnext-tile");
+      expect(tiles).toHaveLength(1);
+      expect(tiles[0]).toHaveTextContent("Heat");
+    });
+
+    it("shows About the show and related titles when given", () => {
+      render(
+        <PostPlayScreen
+          {...baseProps}
+          nextItem={episodeItem}
+          showSummary="A chemistry teacher turns to crime."
+          related={[{ ratingKey: "r1", title: "Better Call Saul", thumb: "/r1", year: 2015 }]}
+          relatedFor="Breaking Bad"
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "About the show" })).toBeInTheDocument();
+      expect(screen.getByText("A chemistry teacher turns to crime.")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Because you watched Breaking Bad" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("postplay-related")).toHaveTextContent("Better Call Saul (2015)");
+    });
+
+    it("omits the side panel when there is nothing to show", () => {
+      render(<PostPlayScreen {...baseProps} nextItem={movieItem} />);
+      expect(screen.queryByTestId("postplay-panel")).toBeNull();
+    });
+  });
 });
