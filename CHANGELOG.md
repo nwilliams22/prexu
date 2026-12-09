@@ -49,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- Home no longer floods the server while it scans or empties its trash. Every
+  library notification used to start a new refresh of the Home rows without
+  stopping the ones already running, so a burst of notifications sent dozens
+  of identical "Recently Added" requests at once. Home now runs one refresh at
+  a time and catches up with a single refresh after the burst.
 - After a fast scroll or an A–Z jump in a large library, the posters you
   stopped on load first. Every row the grid passed on the way used to request
   its poster, and those requests were never cancelled, so the posters on
