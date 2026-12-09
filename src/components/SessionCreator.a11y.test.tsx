@@ -38,14 +38,15 @@ function renderSessionCreator(props = {}) {
 
 describe("SessionCreator a11y", () => {
   it("has no axe violations", async () => {
-    const { container } = renderSessionCreator();
-    const results = await axe(container);
+    // The dialog is portalled to <body>.
+    const { baseElement } = renderSessionCreator();
+    const results = await axe(baseElement);
     expect(results).toHaveNoViolations();
   });
 
   it("has dialog role with aria-modal", () => {
-    const { container } = renderSessionCreator();
-    const dialog = container.querySelector("[role='dialog']");
+    const { baseElement } = renderSessionCreator();
+    const dialog = baseElement.querySelector("[role='dialog']");
     expect(dialog).not.toBeNull();
     expect(dialog?.getAttribute("aria-modal")).toBe("true");
   });

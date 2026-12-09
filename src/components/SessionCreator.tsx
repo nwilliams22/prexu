@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -182,7 +183,9 @@ function SessionCreator({
     }
   };
 
-  return (
+  // Portalled: the details hero is a containing block for fixed children,
+  // which clipped the modal to the hero.
+  return createPortal(
     <div className="wt-scrim" onClick={onClose}>
       <div
         ref={modalRef}
@@ -293,7 +296,8 @@ function SessionCreator({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
