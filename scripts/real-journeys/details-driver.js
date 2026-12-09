@@ -12,12 +12,24 @@
  * Fixtures: movie 2752 (Prexu QA Detail 0001), movie 13 (chapter still), show 17 (Prexu QA Seasons,
  * several seasons), season 26, show 4 (Prexu QA Show, one season), episode
  * 27 and the actor "Ada Fixture" (scripts/qa/seed-cast-fixture.py).
+ *
+ * Then the dialogs and states on the same pages (feature inventory CD-10,
+ * DT-04, DT-05, DT-12, AC-03): the Fix Match dialog with a real match search
+ * (never applied), the subtitle panel's two tabs (nothing downloaded), the
+ * first QA item that carries ratings (if any), the error state and Retry, the
+ * Discover page with the relay down and, when PREXU_JOURNEY_ACTOR_RELAY_URL
+ * points at a relay with a TMDb key, the full Discover page. Last, the
+ * restricted-item toast: parental controls are set to G for the active user,
+ * the app reloads, and the controls are put back before the run ends.
  * Read-only on the server.
  */
-import { getAuth, getServer } from '/src/services/storage/index.ts';
+import { getAuth, getServer, getActiveUser, saveRelayUrl, saveParentalControls } from '/src/services/storage/index.ts';
 import { setEffectsLevel } from '/src/hooks/useVisualEffects.ts';
+import { resetTmdbRelayCache } from '/src/services/tmdb.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
 const size = __EFFECTS_SIZE__;
+const relayUp = __ACTOR_RELAY__;
+const RESTRICT_KEY = 'prexu-details-journey-restricted';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000, label = '') {
   const end = Date.now() + timeout;
@@ -34,7 +46,8 @@ async function post(path, body) {
 const shot = name => post('screenshot', `shell-${size}-${name}`);
 const main = () => document.querySelector('main');
 const fx = () => ['animations', 'blur', 'backdrops'].map(n => document.documentElement.getAttribute(`data-fx-${n}`) ?? 'on').join(',');
-const report = { size, pages: {}, checks: {} };
+const saved = sessionStorage.getItem(RESTRICT_KEY);
+const report = saved ? JSON.parse(saved) : { size, pages: {}, checks: {} };
 function go(path) {
   history.pushState({}, '', path);
   dispatchEvent(new PopStateEvent('popstate'));
@@ -152,7 +165,174 @@ async function page(name, path, ready) {
   check(`${name}-no-blur-in-page`, full.blurred.length === 0, full.blurred);
   check(`${name}-same-layout-reduced`, JSON.stringify(full.titleRect) === JSON.stringify(reduced.titleRect) && full.buttons.join('|') === reduced.buttons.join('|'), { full: full.titleRect, reduced: reduced.titleRect });
   check(`${name}-reaches-end`, end.atEnd, end);
-  if (name === 'movie-chapters') check('movie-chapters-stills', full.chapters.length > 0 && full.chapters.every(c => c.still), full.chapters);
+  if (name === 'movie-chapters') {
+    // Record what the server says about each still, so a missing one names
+    // the server rather than the page.
+    const server = await getServer();
+    const auth = `X-Plex-Token=${encodeURIComponent(server.accessToken)}`;
+    const meta = await (await fetch(`${server.uri}/library/metadata/13?includeChapters=1&${auth}`, { headers: { Accept: 'application/json' } })).json();
+    const chapters = meta.MediaContainer?.Metadata?.[0]?.Chapter ?? [];
+    report.pages[name].serverStills = await Promise.all(chapters.map(async c => ({ id: c.id, hasThumb: Boolean(c.thumb), status: c.thumb ? (await fetch(`${server.uri}${c.thumb}${c.thumb.includes('?') ? '&' : '?'}${auth}`)).status : null })));
+    // A still on the page exactly where the server serves one; the numbered
+    // tile where it does not (the QA server can lose generated stills).
+    const stills = report.pages[name].serverStills;
+    check('movie-chapters-stills', full.chapters.length > 0 && full.chapters.length === stills.length && full.chapters.every((c, i) => c.still === (stills[i].status === 200)), { page: full.chapters, server: stills });
+  }
+}
+
+const dialog = label => document.querySelector(`[role="dialog"][aria-label="${label}"]`);
+const clickText = (re, root = main()) => {
+  const el = [...root.querySelectorAll('button, [role="button"], [role="tab"]')].find(b => re.test((b.textContent || '').trim()));
+  if (!el) throw new Error(`no button ${re}`);
+  el.click();
+  return el;
+};
+const inViewport = el => { const r = rect(el); return r.l >= 0 && r.t >= 0 && r.r <= innerWidth && r.b <= innerHeight; };
+const backdropBlur = el => { const cs = getComputedStyle(el); return cs.backdropFilter || cs.webkitBackdropFilter || 'none'; };
+
+/** CD-10: Fix Match from the movie hero, a real title search, never applied. */
+async function fixMatch() {
+  go('/item/2752');
+  await until(() => buttons().some(b => /Fix Match/.test(b)), 60000, 'fixmatch-button');
+  main().scrollTop = 0;
+  await level('full');
+  clickText(/^Fix Match$/);
+  await until(() => dialog('Fix match'), 10000, 'fixmatch-dialog');
+  const panel = dialog('Fix match');
+  const backdrop = panel.parentElement;
+  await sleep(600);
+  const full = { blur: backdropBlur(backdrop), inViewport: inViewport(panel), panel: rect(panel), title: panel.querySelector('h2')?.textContent, subtitle: panel.querySelector('p')?.textContent?.trim() };
+  await shot('fixmatch-full');
+  await level('reduced');
+  const reduced = { blur: backdropBlur(dialog('Fix match').parentElement), panel: rect(dialog('Fix match')) };
+  await shot('fixmatch-reduced');
+  await level('full');
+  [...dialog('Fix match').querySelectorAll('button')].find(b => b.textContent.trim() === 'Search').click();
+  await until(() => !/Searching/.test(dialog('Fix match').textContent), 30000, 'fixmatch-search');
+  await sleep(800);
+  const results = [...dialog('Fix match').querySelectorAll('button')].filter(b => b.textContent.trim() === 'Apply').length;
+  const message = [...dialog('Fix match').querySelectorAll('p')].map(p => p.textContent.trim()).filter(Boolean).slice(-1)[0] ?? null;
+  await shot('fixmatch-results');
+  [...dialog('Fix match').querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel').click();
+  await until(() => !dialog('Fix match'), 5000, 'fixmatch-closed');
+  report.pages.fixmatch = { full, reduced, results, message };
+  check('fixmatch-in-viewport', full.inViewport, full.panel);
+  check('fixmatch-glass-full-solid-reduced', full.blur !== 'none' && reduced.blur === 'none', { full: full.blur, reduced: reduced.blur });
+  check('fixmatch-same-layout-reduced', JSON.stringify(full.panel) === JSON.stringify(reduced.panel), { full: full.panel, reduced: reduced.panel });
+  check('fixmatch-search-answered', results > 0 || Boolean(message), { results, message });
+}
+
+/** DT-04: the subtitle panel on the movie page, both tabs; nothing downloaded. */
+async function subtitles() {
+  go('/item/13');
+  await until(() => buttons().some(b => /Search & Download Subtitles/.test(b)), 60000, 'subtitle-button');
+  main().scrollTop = 0;
+  await level('full');
+  clickText(/Search & Download Subtitles/);
+  await until(() => [...document.querySelectorAll('button')].some(b => /^Embedded/.test(b.textContent.trim())), 10000, 'subtitle-panel');
+  await sleep(600);
+  const tabs = [...document.querySelectorAll('button')].map(b => b.textContent.trim()).filter(t => /^Embedded|^Search Online/.test(t));
+  await shot('subtitles-embedded');
+  await level('reduced');
+  await shot('subtitles-reduced');
+  await level('full');
+  clickText(/^Search Online/, document);
+  await sleep(1200);
+  await shot('subtitles-online');
+  const online = document.body.textContent.includes('Search Online');
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await until(() => ![...document.querySelectorAll('button')].some(b => /^Embedded/.test(b.textContent.trim())), 5000, 'subtitle-closed');
+  report.pages.subtitles = { tabs, online };
+  check('subtitles-two-tabs', tabs.length === 2, tabs);
+}
+
+/** DT-05: the first QA item whose metadata carries ratings, if the server has one. */
+async function rated() {
+  const server = await getServer();
+  const get = async path => (await (await fetch(`${server.uri}${path}${path.includes('?') ? '&' : '?'}X-Plex-Token=${encodeURIComponent(server.accessToken)}`, { headers: { Accept: 'application/json' } })).json()).MediaContainer;
+  const sections = (await get('/library/sections')).Directory ?? [];
+  let key = null;
+  for (const section of sections.filter(d => d.type === 'movie' || d.type === 'show')) {
+    const items = (await get(`/library/sections/${section.key}/all`)).Metadata ?? [];
+    const hit = items.find(i => i.rating > 0 || i.audienceRating > 0 || (i.Rating ?? []).length);
+    if (hit) { key = hit.ratingKey; break; }
+  }
+  report.checks['rated-item'] = key ?? 'no item on the QA server carries ratings';
+  if (!key) return false;
+  await page('rated', `/item/${key}`, () => main().querySelector('h1'));
+  check('rated-section', report.pages.rated.full.sections.includes('Ratings'), report.pages.rated.full.sections);
+  return true;
+}
+
+/** DT-12: a ratingKey that does not exist → error state with Retry. */
+async function errorState() {
+  go('/item/999999999');
+  await until(() => buttons().some(b => /retry/i.test(b)), 60000, 'error-retry');
+  await level('full');
+  await sleep(800);
+  const text = main().textContent.trim().slice(0, 200);
+  await shot('error-full');
+  await level('reduced');
+  await shot('error-reduced');
+  await level('full');
+  clickText(/retry/i);
+  await until(() => buttons().some(b => /retry/i.test(b)), 30000, 'error-retry-again');
+  report.pages.error = { text, pillOverlaps: pillOverlaps() };
+  check('error-pills-clear', report.pages.error.pillOverlaps.length === 0, report.pages.error.pillOverlaps);
+}
+
+/** AC-03: Discover with the relay down (what a user with no relay sees). */
+async function discoverNoRelay() {
+  await saveRelayUrl('ws://127.0.0.1:1/ws');
+  resetTmdbRelayCache();
+  go('/discover/movie/603');
+  await until(() => buttons().some(b => /retry/i.test(b)), 60000, 'discover-norelay');
+  await sleep(800);
+  const text = main().textContent.trim().slice(0, 200);
+  await shot('discover-norelay');
+  report.pages['discover-norelay'] = { text };
+  check('discover-norelay-no-url', !/https?:\/\/|wss?:\/\/|127\.0\.0\.1/.test(text), text);
+}
+
+/** AC-03: Discover with a relay that has a TMDb key. */
+async function discoverRelay() {
+  await saveRelayUrl(relayUp);
+  resetTmdbRelayCache();
+  await page('discover', '/discover/movie/550', () => buttons().some(b => /Request This Content/.test(b)));
+  const f = report.pages.discover.full;
+  check('discover-request-button', f.buttons.some(b => /Request This Content/.test(b)), f.buttons);
+  check('discover-backdrop', Boolean(main().querySelector('[data-testid="discover-backdrop"]')));
+}
+
+/** DT-12: restricted item → toast and back. Runs across one reload. */
+async function restrictedBegin() {
+  const user = await getActiveUser();
+  if (!user?.id) { report.checks['restricted'] = 'no active Plex user id; parental controls cannot apply'; return false; }
+  await saveParentalControls(user.id, { enabled: true, maxContentRating: 'G' });
+  sessionStorage.setItem(RESTRICT_KEY, JSON.stringify(report));
+  location.reload();
+  await sleep(60000);
+  return true;
+}
+async function restrictedEnd() {
+  sessionStorage.removeItem(RESTRICT_KEY);
+  const user = await getActiveUser();
+  try {
+    go('/');
+    await sleep(3000);
+    go('/item/2752');
+    let toastText = null;
+    await until(() => {
+      const t = [...document.querySelectorAll('[role="status"], [role="alert"], .toast, [class*="toast"]')].map(e => e.textContent).find(x => /restricted/i.test(x || ''));
+      if (t) toastText = t.trim();
+      return toastText;
+    }, 30000, 'restricted-toast');
+    await shot('restricted-toast');
+    await until(() => location.pathname !== '/item/2752', 10000, 'restricted-back');
+    report.pages.restricted = { toastText, path: location.pathname };
+  } finally {
+    await saveParentalControls(user.id, { enabled: false, maxContentRating: 'none' });
+  }
 }
 
 async function run() {
@@ -170,6 +350,17 @@ async function run() {
       if (server) server.click();
       return (await getServer())?.name === 'Prexu QA Test Server';
     });
+    if (saved) {
+      // Second load (after the parental-controls reload): native-login was
+      // already reported by the first load.
+      await post('resize', '');
+      stage = 'details-restricted';
+      await restrictedEnd();
+      await emit(stage);
+      await post('effects', JSON.stringify(report));
+      await emit('native-driver');
+      return;
+    }
     await emit(stage);
     await post('resize', '');
     await sleep(2000);
@@ -186,7 +377,9 @@ async function run() {
       ['movie', '/item/2752', hasButton(/Play/)],
       // Movie 13 (Prexu QA Lossless Surround) is the fixture with a generated
       // chapter still (DT-06).
-      ['movie-chapters', '/item/13', () => [...(main().querySelectorAll('[data-testid="chapter-card"] img'))].some(i => i.complete && i.naturalWidth > 0)],
+      // Wait for the cards only; settle() waits for their images and the
+      // movie-chapters-stills check then reports what each card showed.
+      ['movie-chapters', '/item/13', () => main().querySelector('[data-testid="chapter-card"]')],
       ['show-multi', '/item/17', () => main().querySelector('h1')],
       ['season', '/item/26', hasButton(/Download Season/i)],
       ['show-single', '/item/4', () => main().querySelector('section[aria-label="Cast & Crew"]')],
@@ -197,6 +390,13 @@ async function run() {
       await page(name, path, ready);
       await emit(stage);
     }
+
+    for (const [name, fn] of [['fixmatch', fixMatch], ['subtitles', subtitles], ['rated', rated], ['error', errorState], ['discover-norelay', discoverNoRelay], ...(relayUp ? [['discover', discoverRelay]] : [])]) {
+      stage = `details-${name}`;
+      if ((await fn()) !== false) await emit(stage);
+    }
+    stage = 'details-restricted';
+    if (await restrictedBegin()) throw new Error('reload did not happen');
 
     await post('effects', JSON.stringify(report));
     await emit('native-driver');
