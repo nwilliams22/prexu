@@ -142,12 +142,17 @@ async function more(name) {
   return items;
 }
 async function startPlayback(path) {
+  // The previous page (for example the movie detail after Stop) also has a
+  // Play button, so only accept one rendered after the navigation.
+  const stale = new Set(document.querySelectorAll('button'));
   go(path);
-  await until(() => playButton(), 60000, 'play-button');
+  let button;
+  await until(() => (button = playButton()) && !stale.has(button), 60000, 'play-button');
+  await sleep(500);
   let time = 0;
   const unlisten = await listen('player://time-pos', e => { time = e.payload; });
   try {
-    playButton().click();
+    (playButton() || button).click();
     await until(() => time > 1, 90000, 'playback');
   } finally { unlisten(); }
   await sleep(1500);
