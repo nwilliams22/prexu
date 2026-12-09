@@ -73,7 +73,7 @@ async function imagesLoaded(root, timeout = 45000) {
 
 function facts() {
   const pp = document.querySelector('.postplay');
-  const panel = document.querySelector('.postplay-panel');
+  const panel = document.querySelector('.postplay-side');
   const pill = document.querySelector('.postplay-pill');
   const rows = [...document.querySelectorAll('[data-testid="postplay-season-episode"]')];
   const rect = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
@@ -86,8 +86,17 @@ function facts() {
     gridTemplateColumns: ppStyle?.gridTemplateColumns ?? null,
     postplayBackground: ppStyle?.backgroundColor ?? null,
     titleColor: (() => { const t = document.querySelector('.postplay-title'); return t ? getComputedStyle(t).color : null; })(),
-    panelBackdropFilter: panel ? getComputedStyle(panel).backdropFilter : null,
-    panelBackground: panel ? getComputedStyle(panel).backgroundColor : null,
+    // The side area and each panel in it: none may blur (BAD-639). In the
+    // normal layout .postplay-side is the solid panel; on ultrawide each
+    // panel is.
+    panelBackdropFilter: [document.querySelector('.postplay-side'), ...document.querySelectorAll('.postplay-side > .postplay-panel')]
+      .filter(Boolean).map(el => getComputedStyle(el).backdropFilter).find(v => v !== 'none') ?? 'none',
+    sideBackground: (() => { const s = document.querySelector('.postplay-side'); return s ? getComputedStyle(s).backgroundColor : null; })(),
+    panels: [...document.querySelectorAll('.postplay-side > .postplay-panel')].map(el => {
+      const r = el.getBoundingClientRect(); const st = getComputedStyle(el);
+      return { cls: el.className, l: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), bg: st.backgroundColor, bf: st.backdropFilter, display: st.display,
+        related: el.querySelectorAll('[data-testid="postplay-related"]').length, season: el.querySelectorAll('[data-testid="postplay-season-episode"]').length };
+    }),
     pillBackdropFilter: pill ? getComputedStyle(pill).backdropFilter : null,
     pillBackground: pill ? getComputedStyle(pill).backgroundColor : null,
     sideColumns: (() => { const s = document.querySelector('.postplay-side'); return s ? getComputedStyle(s).gridTemplateColumns.split(' ').length : null; })(),
