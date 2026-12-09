@@ -247,6 +247,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   launch open as a tiny frameless window in the pop-out's corner. Prexu
   saves the last normal window size and position, with the title bar, also
   when the window was never resized before the pop-out.
+- Closing Prexu while a video plays full screen no longer makes the next
+  launch open the library full screen over the taskbar.
 - Japanese IME candidate windows follow the caret while the window moves,
   including titlebar dragging, without cancelling composition.
 - Native multichannel downmix is normalized. Video clicks toggle playback

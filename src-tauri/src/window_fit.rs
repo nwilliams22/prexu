@@ -304,7 +304,17 @@ pub(crate) fn record_mode(mode: WindowMode) {
 /// window undecorated on purpose, only the pop-out drops the title bar, and
 /// the plugin saves `DECORATIONS` from whatever the window is at close. A
 /// saved `false` opens the next launch as a frameless window (BAD-735).
+///
+/// On Windows and Linux `fullscreen` is always written back as `false`: there
+/// the main window is only ever fullscreen for the player, which leaves it
+/// when it unmounts, so a saved `true` reopened the library fullscreen over
+/// the taskbar (BAD-736). macOS keeps the plugin's value, because the user
+/// can put the whole window into native fullscreen from the title bar.
 pub(crate) fn patch_state_json(json: &str, patch: &StatePatch) -> Option<String> {
+    patch_state_json_for(json, patch, !cfg!(target_os = "macos"))
+}
+
+fn patch_state_json_for(json: &str, patch: &StatePatch, clear_fullscreen: bool) -> Option<String> {
     let mut v: serde_json::Value = serde_json::from_str(json).ok()?;
     let main = v.get_mut("main")?.as_object_mut()?;
     if let Some((w, h)) = patch.size {
@@ -316,6 +326,9 @@ pub(crate) fn patch_state_json(json: &str, patch: &StatePatch) -> Option<String>
         main.insert("y".into(), y.into());
     }
     main.insert("decorated".into(), true.into());
+    if clear_fullscreen {
+        main.insert("fullscreen".into(), false.into());
+    }
     serde_json::to_string(&v).ok()
 }
 
@@ -346,7 +359,7 @@ pub(crate) fn exit_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> 
             match patch_state_json(&original, &patch) {
                 Some(json) if json != original => match std::fs::write(&path, json) {
                     Ok(()) => log::info!(
-                        "[window] fit: corrected saved window state (size {:?}, position {:?}, decorated true)",
+                        "[window] fit: corrected saved window state (size {:?}, position {:?}, frame/fullscreen flags)",
                         patch.size,
                         patch.position
                     ),
@@ -891,6 +904,19 @@ mod tests {
         let patch = t.exit_patch(false);
         assert_eq!(patch.size, Some((1264, 713)));
         assert_eq!(patch.position, Some((40, 30)));
+
+        // BAD-736 on win11-test: the plugin saved `fullscreen: true`, and the
+        // next launch opened the library fullscreen over the taskbar.
+        let saved = r#"{"main":{"width":1264,"height":713,"x":0,"y":0,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":true,"fullscreen":true}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json_for(saved, &patch, true).unwrap()).unwrap();
+        assert_eq!(v["main"]["fullscreen"], false);
+        assert_eq!(v["main"]["width"], 1264);
+        assert_eq!(v["main"]["x"], 40);
+        // macOS keeps the user's native fullscreen.
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json_for(saved, &patch, false).unwrap()).unwrap();
+        assert_eq!(v["main"]["fullscreen"], true);
     }
 
     #[test]
