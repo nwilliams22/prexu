@@ -377,7 +377,18 @@ async function run() {
     report.episode.more = null;
     await shot('playerchrome-episode');
     report.episode.more = await more('playerchrome-episode-more');
-    const all = [...report.episode.controls, ...(report.episode.more || [])].join(' | ');
+    // The volume slider opens on a real hover over Mute.
+    await showControls();
+    const mute = byLabel('Mute') || byLabel('Unmute');
+    let volume = null;
+    if (mute) {
+      const [mx, my] = center(mute);
+      await input('move', mx, my);
+      await sleep(400);
+      volume = document.querySelector('input[type="range"][aria-label="Volume"]');
+      report.episode.volumeOnHover = Boolean(volume && volume.getBoundingClientRect().width > 0);
+    }
+    const all = [...report.episode.controls, ...(report.episode.more || []), ...(report.episode.volumeOnHover ? ['Volume'] : [])].join(' | ');
     report.episode.inventory = Object.fromEntries([
       ['Stop', /Stop/], ['Previous episode', /Previous episode/], ['Next episode', /Next episode/],
       ['Previous chapter or −30 s', /Previous chapter|Rewind 30/], ['Next chapter or +30 s', /Next chapter|Forward 30/],
