@@ -93,6 +93,13 @@ slice reports as well as the required-row verdict. Attach it to the task;
   the setting turned off in Settings, the show page stays and its season page
   still carries the show's information. The fixture has no ratings or extras, so
   those are not checked here.
+- `PREXU_JOURNEY_UP_NEXT=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
+  (driver `up-next-driver.js`, BAD-718): plays "Prexu QA Seasons" S01E01
+  from its detail page (the automatic episode queue is built and shown in Up
+  Next), restarts the app (the queue is restored from localStorage), then
+  plays "Prexu QA Pattern". Up Next must be empty with no count and no Now
+  Playing row, and Shift+N / Shift+P must not load another item. S01E01's
+  resume point is put back afterwards (`upnext-episode-state-restored`).
 - `relay.mjs`: an isolated browser host and a real PIN-authenticated Tauri guest use
   the two identities and a fresh loopback production relay. Plain browser
   playback invokes native APIs, so the guest uses the supported native path. Session creation and invite dispatch use
