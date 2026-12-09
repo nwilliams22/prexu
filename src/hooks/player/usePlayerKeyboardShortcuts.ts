@@ -27,6 +27,14 @@ export interface KeyboardShortcutDeps {
   toggleMute: () => void;
   /** Whether currently fullscreen */
   isFullscreen: boolean;
+  /**
+   * A player panel or popup (subtitles, audio, enhancements, speed, queue) is
+   * open. Those close themselves on Escape, so Escape must not also leave the
+   * player.
+   */
+  panelOpen?: boolean;
+  /** The keyboard shortcuts overlay is open; Escape closes it. */
+  shortcutsOpen?: boolean;
   /** Navigate back */
   onBack: () => void;
   /** Reset controls hide timer */
@@ -127,7 +135,13 @@ export function usePlayerKeyboardShortcuts(deps: KeyboardShortcutDeps): void {
           deps.toggleMute();
           break;
         case "Escape":
-          if (deps.isFullscreen) {
+          // Innermost first: a panel (closes itself), the shortcuts
+          // overlay, fullscreen, and only then the player.
+          if (deps.panelOpen) {
+            break;
+          } else if (deps.shortcutsOpen) {
+            deps.onToggleShortcuts?.();
+          } else if (deps.isFullscreen) {
             deps.toggleFullscreen();
           } else {
             deps.onBack();

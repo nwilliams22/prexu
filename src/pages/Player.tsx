@@ -645,6 +645,8 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
     toggleFullscreen: toggleFullscreenWithTransition,
     toggleMute: player.toggleMute,
     isFullscreen: player.isFullscreen,
+    panelOpen: panelPinned || (queuePanelOpen && !wt.isInSession),
+    shortcutsOpen: showShortcuts,
     onBack: lifecycle.exit,
     resetHideTimer,
     chapters: player.chapters,
