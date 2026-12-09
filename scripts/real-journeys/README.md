@@ -269,6 +269,19 @@ default 180000) and after 20 s idle. `scrollMetrics` holds the samples.
 - Run-to-run noise on retained RSS is about ±40 MB; compare several runs before
   calling a smaller change.
 
+### Home during a burst of library notifications
+
+`PREXU_JOURNEY_HOME_BURST=1` (with `PREXU_JOURNEY_SCREENSHOTS`) signs in, lets
+Home settle, then asks the QA server for a scan and an empty-trash of every
+section five times (80 admin calls in about 3 s) and watches Home for 45 s
+(BAD-708). It counts the dashboard's own `refetch triggered` / `fetch complete`
+debug lines per row. `native-home-burst` passes when each row had at most one
+request in flight at a time, every request completed, and both Recently Added
+rows still show cards. A scan of unchanged files and an empty trash change no
+metadata. Measured on 2026-12-09: 44 notifications gave about 40 requests per
+row with up to 14 started in one second before the fix, 12 per row with one in
+flight after it.
+
 ### Poster load order after a fast scroll
 
 `PREXU_JOURNEY_GRID_MEMORY=1 PREXU_JOURNEY_POSTER_PRIORITY=1` (with

@@ -55,7 +55,30 @@ function summarize(since) {
     // Most requests started within any one second.
     let maxPerSecond = 0;
     for (const t of starts) maxPerSecond = Math.max(maxPerSecond, starts.filter(s => s >= t && s < t + 1000).length);
-    out[row] = { requests: starts.length, maxStartsInOneSecond: maxPerSecond, completed: window.filter(e => e.kind === 'done' && e.row === row).length };
+    // Most requests of this row in flight at the same time.
+    let inFlight = 0, maxInFlight = 0;
+    for (const e of window.filter(x => x.row === row)) {
+      inFlight = Math.max(0, inFlight + (e.kind === 'start' ? 1 : -1));
+      maxInFlight = Math.max(maxInFlight, inFlight);
+    }
+    out[row] = { requests: starts.length, maxStartsInOneSecond: maxPerSecond, maxInFlight, completed: window.filter(e => e.kind === 'done' && e.row === row).length };
+  }
+  return out;
+}
+
+// The launcher accepts only flat numeric metrics.
+function flatten(metrics) {
+  const out = {};
+  const rows = rs => ({ rows: rs.length, minCards: rs.length ? Math.min(...rs.map(r => r.cards)) : 0 });
+  for (const [key, value] of Object.entries(metrics)) {
+    if (typeof value === 'number') out[key] = value;
+    else if (Array.isArray(value)) for (const [k, v] of Object.entries(rows(value))) out[`${key}.${k}`] = v;
+    else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) {
+        if (typeof v === 'number') out[`${key}.${k}`] = v;
+        else for (const [k2, v2] of Object.entries(v)) out[`${key}.${k}.${k2}`] = v2;
+      }
+    }
   }
   return out;
 }
@@ -65,9 +88,12 @@ async function run() {
   const metrics = {};
   try {
     await saveRelayUrl('ws://127.0.0.1:1/ws');
+    metrics.loginStep = 1;
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('Sign in with Plex')));
+    metrics.loginStep = 2;
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('Sign in with Plex')).click();
     await until(async () => Boolean((await getAuth())?.authToken));
+    metrics.loginStep = 3;
     await until(async () => {
       const server = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Prexu QA Test Server'));
       if (server) server.click();
@@ -102,15 +128,17 @@ async function run() {
     document.querySelector('section[role="group"]')?.scrollIntoView({ block: 'center' });
     await sleep(1500);
     await shot('home-burst');
-    await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(metrics) });
+    await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(flatten(metrics)) });
     const ok = metrics.burst.notifications > 0
-      && ['movies', 'shows'].every(r => metrics.burst[r].maxStartsInOneSecond <= 2)
+      && ['movies', 'shows', 'deck'].every(r => metrics.burst[r].maxInFlight <= 1 && metrics.burst[r].completed === metrics.burst[r].requests)
       && metrics.afterRows.length > 0 && metrics.afterRows.every(r => r.cards > 0);
     await emit(stage, ok ? 'PASS' : 'FAIL');
     await emit('native-driver');
   } catch (error) {
-    metrics.error = String(error?.message ?? error);
-    await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(metrics) }).catch(() => {});
+    console.error('home-burst driver failed', error);
+    metrics.buttons = document.querySelectorAll('button').length;
+    await shot('home-burst').catch(() => {});
+    await fetch(`${endpoint}/metrics`, { method: 'POST', body: JSON.stringify(flatten(metrics)) }).catch(() => {});
     await emit(stage, 'FAIL');
     await emit('native-driver', 'FAIL');
   }
