@@ -685,8 +685,8 @@ driver (`details-driver.js`) captures movie, chapter-still movie, multi- and
 single-season show, season, episode and actor pages in Full, Reduced and
 scrolled. Then it covers the dialogs and states: the Fix Match dialog with a
 real match search (never applied), both subtitle panel tabs (nothing is
-downloaded), the first QA item that carries ratings (`details-rated` is
-NOT_RUN when there is none), the error state and Retry, Discover with the
+downloaded), the rated item (DT-05), the cold-load skeleton, the error state
+and Retry, Discover with the
 relay down, and the restricted-item toast. For the restricted toast, parental
 controls are set to G for the active user across one reload and are then put
 back. For the full Discover page, set `PREXU_JOURNEY_ACTOR_RELAY_URL` to a
@@ -696,6 +696,16 @@ Vite on `http://localhost:1420`, so you need a local forwarding proxy that
 adds CORS in front of the relay. The chapters check compares the page with
 the stills the server actually serves. The QA server can lose a generated
 still, and the page then shows the numbered tile.
+
+`details-rated` uses the owner-approved spare movie "Prexu QA Rated (2026)"
+(a copy of the MP4 H.264 AC3 fixture, ratingKey 6449 when it was added). If
+it has no ratings yet, the driver matches it to *Night of the Living Dead*
+(1968) through the app's own Fix Match dialog and waits for Plex to fetch the
+ratings; later runs only read it. That is the journey's one write to the
+server. Without that movie it falls back to the first rated QA item and is
+NOT_RUN when there is none. `details-skeleton` holds the item request of one
+not-yet-visited QA movie for 4 s so the loading skeleton can be captured in
+Full and Reduced, then checks the page still loads.
 
 For Settings, search, Downloads and Requests (BAD-666), run
 `PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and

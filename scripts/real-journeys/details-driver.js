@@ -21,7 +21,9 @@
  * points at a relay with a TMDb key, the full Discover page. Last, the
  * restricted-item toast: parental controls are set to G for the active user,
  * the app reloads, and the controls are put back before the run ends.
- * Read-only on the server.
+ * Read-only on the server, except that the owner-approved "Prexu QA Rated"
+ * movie is matched once through Fix Match if it is still unmatched (DT-05).
+ * DT-12's cold-load skeleton is held on screen by delaying one item request.
  */
 import { getAuth, getServer, getActiveUser, saveRelayUrl, saveParentalControls } from '/src/services/storage/index.ts';
 import { setEffectsLevel } from '/src/hooks/useVisualEffects.ts';
@@ -246,21 +248,118 @@ async function subtitles() {
   check('subtitles-two-tabs', tabs.length === 2, tabs);
 }
 
-/** DT-05: the first QA item whose metadata carries ratings, if the server has one. */
-async function rated() {
+/** Set a React-controlled input the way typing does. */
+function type(input, value) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// The owner approved one spare QA movie for DT-05 (BAD-664, 2026-12-09): a
+// copy of a codec fixture titled "Prexu QA Rated (2026)", matched once to a
+// public-domain film so Plex fetches real IMDb / Rotten Tomatoes / TMDB
+// ratings. The match goes through the app's own Fix Match dialog (CD-10
+// apply path); later runs find it already matched and only read.
+const RATED_FIXTURE = /^Prexu QA Rated/;
+const RATED_MATCH = { title: 'Night of the Living Dead', year: '1968' };
+const hasRatings = i => i && (i.rating > 0 || i.audienceRating > 0 || (i.Rating ?? []).length > 0);
+
+async function plexGet(path) {
   const server = await getServer();
-  const get = async path => (await (await fetch(`${server.uri}${path}${path.includes('?') ? '&' : '?'}X-Plex-Token=${encodeURIComponent(server.accessToken)}`, { headers: { Accept: 'application/json' } })).json()).MediaContainer;
-  const sections = (await get('/library/sections')).Directory ?? [];
+  const url = `${server.uri}${path}${path.includes('?') ? '&' : '?'}X-Plex-Token=${encodeURIComponent(server.accessToken)}`;
+  return (await (await fetch(url, { headers: { Accept: 'application/json' } })).json()).MediaContainer;
+}
+
+/** Match the rated fixture through the real Fix Match dialog. */
+async function matchRatedFixture(key) {
+  go(`/item/${key}`);
+  await until(() => buttons().some(b => /Fix Match/.test(b)), 60000, 'rated-fixmatch-button');
+  main().scrollTop = 0;
+  clickText(/^Fix Match$/);
+  await until(() => dialog('Fix match'), 10000, 'rated-fixmatch-dialog');
+  type(dialog('Fix match').querySelector('input[aria-label="Title"]'), RATED_MATCH.title);
+  type(dialog('Fix match').querySelector('input[aria-label="Year"]'), RATED_MATCH.year);
+  await sleep(200);
+  [...dialog('Fix match').querySelectorAll('button')].find(b => b.textContent.trim() === 'Search').click();
+  await until(() => !/Searching/.test(dialog('Fix match').textContent), 30000, 'rated-fixmatch-search');
+  await sleep(500);
+  const rows = [...dialog('Fix match').querySelectorAll('button')].filter(b => b.textContent.trim() === 'Apply')
+    .map(b => ({ b, text: b.parentElement.textContent }));
+  const pick = rows.find(r => r.text.includes(RATED_MATCH.title) && r.text.includes(RATED_MATCH.year));
+  report.pages.ratedMatch = { results: rows.map(r => r.text.slice(0, 80)), picked: pick?.text.slice(0, 80) ?? null };
+  if (!pick) throw new Error(`no "${RATED_MATCH.title} (${RATED_MATCH.year})" in Fix Match results`);
+  await shot('rated-fixmatch-results');
+  pick.b.click();
+  await until(() => dialog('Match applied'), 30000, 'rated-match-applied');
+  await shot('rated-match-applied');
+  // Plex fetches the new metadata and ratings in the background.
+  await until(async () => hasRatings((await plexGet(`/library/metadata/${key}`)).Metadata?.[0]), 120000, 'rated-ratings-arrived');
+}
+
+/** DT-05: the owner-approved rated QA movie (matched once), else any rated QA item. */
+async function rated() {
+  const sections = (await plexGet('/library/sections')).Directory ?? [];
   let key = null;
-  for (const section of sections.filter(d => d.type === 'movie' || d.type === 'show')) {
-    const items = (await get(`/library/sections/${section.key}/all`)).Metadata ?? [];
-    const hit = items.find(i => i.rating > 0 || i.audienceRating > 0 || (i.Rating ?? []).length);
-    if (hit) { key = hit.ratingKey; break; }
+  for (const section of sections.filter(d => d.type === 'movie')) {
+    const fixture = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(i => RATED_FIXTURE.test(i.title ?? '') || RATED_FIXTURE.test(i.originalTitle ?? ''));
+    if (fixture) { key = fixture.ratingKey; break; }
+  }
+  if (key) {
+    const meta = (await plexGet(`/library/metadata/${key}`)).Metadata?.[0];
+    report.checks['rated-fixture-was-matched'] = hasRatings(meta);
+    if (!hasRatings(meta)) await matchRatedFixture(key);
+  } else {
+    for (const section of sections.filter(d => d.type === 'movie' || d.type === 'show')) {
+      const hit = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(hasRatings);
+      if (hit) { key = hit.ratingKey; break; }
+    }
   }
   report.checks['rated-item'] = key ?? 'no item on the QA server carries ratings';
   if (!key) return false;
-  await page('rated', `/item/${key}`, () => main().querySelector('h1'));
+  const meta = (await plexGet(`/library/metadata/${key}`)).Metadata?.[0];
+  report.pages.ratedSource = { title: meta?.title, year: meta?.year, rating: meta?.rating, audienceRating: meta?.audienceRating, Rating: meta?.Rating ?? null, ratingImage: meta?.ratingImage, audienceRatingImage: meta?.audienceRatingImage };
+  await page('rated', `/item/${key}`, () => main().querySelector('h1') && /Ratings/.test(main().textContent));
   check('rated-section', report.pages.rated.full.sections.includes('Ratings'), report.pages.rated.full.sections);
+  return true;
+}
+
+/** DT-12: the cold-load skeleton. The item request for one not-yet-visited
+ *  QA movie is held for 4 s so the skeleton stays up long enough to capture
+ *  in Full and Reduced; then the page must finish loading normally. */
+async function skeleton() {
+  const seen = new Set(['2752', '13']);
+  const movies = (await plexGet('/library/sections')).Directory?.filter(d => d.type === 'movie') ?? [];
+  let key = null;
+  for (const section of movies) {
+    const item = ((await plexGet(`/library/sections/${section.key}/all`)).Metadata ?? []).find(i => !seen.has(String(i.ratingKey)) && !RATED_FIXTURE.test(i.title ?? ''));
+    if (item) { key = String(item.ratingKey); break; }
+  }
+  if (!key) return false;
+  const hold = new RegExp(`/library/metadata/${key}(\\?|$)`);
+  const realFetch = window.fetch;
+  window.fetch = async (input, init) => {
+    if (hold.test(String(input?.url ?? input))) await sleep(4000);
+    return realFetch(input, init);
+  };
+  try {
+    await level('full');
+    go(`/item/${key}`);
+    const busy = () => main().querySelector('[aria-busy="true"][aria-label="Loading item details"]');
+    await until(busy, 3000, 'skeleton-shown');
+    await sleep(300);
+    const full = { shown: Boolean(busy()), shimmer: busy().querySelectorAll('.shimmer').length, hOverflow: main().scrollWidth - main().clientWidth };
+    await shot('skeleton-full');
+    setEffectsLevel('reduced');
+    await sleep(300);
+    const reduced = { shown: Boolean(busy()), shimmer: busy()?.querySelectorAll('.shimmer').length ?? 0 };
+    await shot('skeleton-reduced');
+    await level('full');
+    await until(() => !busy() && main().querySelector('h1'), 60000, 'skeleton-loaded');
+    report.pages.skeleton = { key, full, reduced, loadedTitle: main().querySelector('h1').textContent };
+    check('skeleton-shown-full-and-reduced', full.shown && reduced.shown && full.shimmer > 0, report.pages.skeleton);
+    check('skeleton-no-h-overflow', full.hOverflow <= 1, full.hOverflow);
+  } finally {
+    window.fetch = realFetch;
+  }
   return true;
 }
 
@@ -391,7 +490,7 @@ async function run() {
       await emit(stage);
     }
 
-    for (const [name, fn] of [['fixmatch', fixMatch], ['subtitles', subtitles], ['rated', rated], ['error', errorState], ['discover-norelay', discoverNoRelay], ...(relayUp ? [['discover', discoverRelay]] : [])]) {
+    for (const [name, fn] of [['fixmatch', fixMatch], ['subtitles', subtitles], ['rated', rated], ['skeleton', skeleton], ['error', errorState], ['discover-norelay', discoverNoRelay], ...(relayUp ? [['discover', discoverRelay]] : [])]) {
       stage = `details-${name}`;
       if ((await fn()) !== false) await emit(stage);
     }

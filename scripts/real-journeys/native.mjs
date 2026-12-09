@@ -101,15 +101,16 @@ const screensMode = shellMode && !shellActivity && !shellExtra && !shellSearch &
 // PREXU_JOURNEY_DETAILS=1 (with SHELL): A · Cinema movie, show, season,
 // episode and actor pages (BAD-664) in Full and Reduced, top and scrolled, with
 // layout facts (floating pills clear, no horizontal overflow, facts panel).
-// Also allows the 2560x1080 ultrawide size. Read-only on the server.
+// Also allows the 2560x1080 ultrawide size. Read-only on the server except the
+// one-time Fix Match of the owner-approved "Prexu QA Rated" movie (DT-05).
 const detailsMode = shellMode && !shellActivity && !shellExtra && !shellSearch && !homeMode && !screensMode && process.env.PREXU_JOURNEY_DETAILS === '1';
 const DETAILS_PAGES = ['movie', 'movie-chapters', 'show-multi', 'season', 'show-single', 'episode', 'actor'];
 // Dialogs and states after the pages (CD-10, DT-04, DT-05, DT-12, AC-03). "rated"
 // runs only when a QA item carries ratings and "discover" only with a TMDb relay,
 // so a missing one is reported NOT_RUN rather than failed.
-const DETAILS_STEPS = ['fixmatch', 'subtitles', 'rated', 'error', 'discover-norelay', 'discover', 'restricted'];
+const DETAILS_STEPS = ['fixmatch', 'subtitles', 'rated', 'skeleton', 'error', 'discover-norelay', 'discover', 'restricted'];
 const DETAILS_SHOTS = [...DETAILS_PAGES, 'rated', 'discover'].flatMap(n => [`${n}-full`, `${n}-reduced`, `${n}-scrolled`])
-  .concat(['fixmatch-full', 'fixmatch-reduced', 'fixmatch-results', 'subtitles-embedded', 'subtitles-reduced', 'subtitles-online', 'error-full', 'error-reduced', 'discover-norelay', 'restricted-toast']);
+  .concat(['fixmatch-full', 'fixmatch-reduced', 'fixmatch-results', 'rated-fixmatch-results', 'rated-match-applied', 'skeleton-full', 'skeleton-reduced', 'subtitles-embedded', 'subtitles-reduced', 'subtitles-online', 'error-full', 'error-reduced', 'discover-norelay', 'restricted-toast']);
 const SCREENS_SETTINGS = ['playback', 'audio', 'subtitles', 'appearance', 'connections', 'parental-controls', 'about'];
 const SCREENS_SHOTS = ['settings-effects-auto', 'settings-effects-reduced', 'settings-effects-switch', 'settings-narrow-nav', 'settings-row-saved', ...[...SCREENS_SETTINGS.map(c => `settings-${c}`), 'settings-search', 'settings-colour', 'settings-discard', 'search', 'downloads', 'requests'].flatMap(n => [`${n}-full`, `${n}-reduced`]), ...SCREENS_SETTINGS.map(c => `settings-${c}-end`), 'requests-form', ...(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL ? ['requests-results', 'requests-confirm', 'requests-submitted', 'requests-listed'].flatMap(n => [`${n}-full`, `${n}-reduced`]) : [])];
 const HOME_SCREENS = ['home', 'home-rows', 'library', 'library-hover', 'collections', 'playlists', 'history'];
