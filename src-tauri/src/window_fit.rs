@@ -180,6 +180,20 @@ impl NormalSizeTracker {
         self.mode = mode;
     }
 
+    /// Fill in the normal geometry from the window-state file the session was
+    /// restored from, where nothing has been observed yet. A session that
+    /// opens fullscreen or maximized never sees a normal `Resized`, and the
+    /// plugin's saved width/height/x/y are the normal geometry (BAD-737).
+    /// A later normal observation still wins.
+    pub(crate) fn seed_saved(&mut self, size: Option<(u32, u32)>, pos: Option<(i32, i32)>) {
+        if self.last_normal.is_none() {
+            self.last_normal = size.filter(|s| s.0 > 0 && s.1 > 0);
+        }
+        if self.last_normal_pos.is_none() {
+            self.last_normal_pos = pos;
+        }
+    }
+
     /// Mode change without a resize (e.g. the window is closed while tiled).
     pub(crate) fn observe_mode(&mut self, mode: WindowMode) {
         self.mode = mode;
@@ -240,6 +254,41 @@ pub(crate) fn record_position(mode: WindowMode, pos: (i32, i32)) {
     if let Ok(mut t) = TRACKER.lock() {
         t.observe_position(mode, pos);
     }
+}
+
+/// Size and position read from the window-state file.
+pub(crate) type SavedGeometry = (Option<(u32, u32)>, Option<(i32, i32)>);
+
+/// Normal size and position stored in the `main` entry of the window-state
+/// file JSON. The plugin never writes a maximized size there, and the exit
+/// plugin replaces a fullscreen / pop-out / tile one, so these are the last
+/// normal geometry.
+pub(crate) fn saved_normal_geometry(json: &str) -> SavedGeometry {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
+        return (None, None);
+    };
+    let main = &v["main"];
+    let uint = |k: &str| main[k].as_u64().and_then(|n| u32::try_from(n).ok());
+    let int = |k: &str| main[k].as_i64().and_then(|n| i32::try_from(n).ok());
+    let size = uint("width").zip(uint("height"));
+    let pos = int("x").zip(int("y"));
+    (size, pos)
+}
+
+fn seed_from_state_file(window: &tauri::WebviewWindow) {
+    use tauri::Manager;
+    let Ok(dir) = window.app_handle().path().app_config_dir() else {
+        return;
+    };
+    let path = dir.join(tauri_plugin_window_state::DEFAULT_FILENAME);
+    let Ok(json) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let (size, pos) = saved_normal_geometry(&json);
+    if let Ok(mut t) = TRACKER.lock() {
+        t.seed_saved(size, pos);
+    }
+    log::debug!("[window] fit: saved normal geometry {size:?} at {pos:?}");
 }
 
 pub(crate) fn record_mode(mode: WindowMode) {
@@ -374,6 +423,11 @@ fn restorable_size(win: &tauri::WebviewWindow) -> Option<(u32, u32)> {
 
 /// Feed the saved-size tracker from the main window's events. Register once.
 pub(crate) fn track_main_window(window: &tauri::WebviewWindow) {
+    // A session restored fullscreen or maximized has no normal geometry to
+    // observe; start from the one in the file it was restored from, so
+    // closing it again does not save the fullscreen size (BAD-737). The file
+    // is only rewritten at exit, so it still holds the restored values here.
+    seed_from_state_file(window);
     // Seed with the geometry the window has now. On Windows and macOS the
     // restore and the boot fit run before this listener exists, and a window
     // the user never resizes emits no further normal `Resized`: closing it
@@ -858,6 +912,68 @@ mod tests {
         assert_eq!(v["main"]["width"], 1264);
         assert_eq!(v["main"]["x"], 41);
         assert_eq!(v["main"]["decorated"], true);
+    }
+
+    /// BAD-737, as measured in the mac VM: the previous session quit from
+    /// fullscreen, so this one opens fullscreen and never sees a normal
+    /// window. The plugin saves the fullscreen size at the monitor origin.
+    #[test]
+    fn session_that_starts_fullscreen_keeps_the_previous_normal_geometry() {
+        let restored = r#"{"main":{"width":1638,"height":1200,"x":204,"y":138,"prev_x":204,"prev_y":138,"maximized":false,"visible":true,"decorated":true,"fullscreen":true}}"#;
+        let (size, pos) = saved_normal_geometry(restored);
+        assert_eq!(size, Some((1638, 1200)));
+        assert_eq!(pos, Some((204, 138)));
+
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(size, pos);
+        // Registration seed: already fullscreen.
+        t.observe(WindowMode::Fullscreen, (2048, 1536));
+        t.observe_position(WindowMode::Fullscreen, (0, 0));
+        t.observe_mode(WindowMode::Fullscreen);
+
+        let patch = t.exit_patch(false);
+        assert_eq!(patch.size, Some((1638, 1200)));
+        assert_eq!(patch.position, Some((204, 138)));
+        let saved = r#"{"main":{"width":2048,"height":1536,"x":0,"y":0,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":true,"fullscreen":true}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json(saved, &patch).unwrap()).unwrap();
+        assert_eq!(v["main"]["width"], 1638);
+        assert_eq!(v["main"]["height"], 1200);
+        assert_eq!(v["main"]["x"], 204);
+        assert_eq!(v["main"]["y"], 138);
+        // Same on Linux, where the size is always rewritten.
+        assert_eq!(t.exit_patch(true).size, Some((1638, 1200)));
+    }
+
+    #[test]
+    fn a_normal_observation_overrides_the_saved_geometry() {
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(Some((1638, 1200)), Some((204, 138)));
+        t.observe(WindowMode::Fullscreen, (2048, 1536));
+        // User leaves fullscreen and resizes / moves.
+        t.observe(WindowMode::Normal, (1400, 1000));
+        t.observe_position(WindowMode::Normal, (10, 60));
+        t.observe(WindowMode::Fullscreen, (2048, 1536));
+        let patch = t.exit_patch(false);
+        assert_eq!(patch.size, Some((1400, 1000)));
+        assert_eq!(patch.position, Some((10, 60)));
+        // Seeding later never replaces what was observed.
+        t.seed_saved(Some((1, 1)), Some((0, 0)));
+        assert_eq!(t.exit_patch(false).size, Some((1400, 1000)));
+    }
+
+    #[test]
+    fn saved_normal_geometry_tolerates_missing_or_bad_entries() {
+        assert_eq!(saved_normal_geometry("{}"), (None, None));
+        assert_eq!(saved_normal_geometry("not json"), (None, None));
+        assert_eq!(
+            saved_normal_geometry(r#"{"main":{"width":-5,"height":10,"x":-20,"y":5}}"#),
+            (None, Some((-20, 5)))
+        );
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(Some((0, 600)), None);
+        t.observe_mode(WindowMode::Fullscreen);
+        assert_eq!(t.exit_patch(false).size, None);
     }
 
     #[test]
