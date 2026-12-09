@@ -127,6 +127,16 @@
   box-shadow: 0 8px 24px rgb(var(--scrim-rgb) / 0.6);
   pointer-events: none;
 }
+/* No still (no chapter thumbnails): a time-only pill, not an empty frame. */
+.pc-seek-preview:not([data-still]) {
+  width: auto;
+  max-width: 176px;
+  border-width: 1px;
+  text-align: center;
+}
+.pc-seek-preview:not([data-still]) .pc-seek-preview-label {
+  align-items: center;
+}
 .pc-seek-preview-still {
   display: block;
   width: 100%;

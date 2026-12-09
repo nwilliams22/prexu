@@ -142,6 +142,7 @@ function SeekBar({
           <div
             className="pc-seek-preview"
             data-testid="seek-preview"
+            data-still={previewStill ? "" : undefined}
             style={{ left: `${previewLeft}px` }}
           >
             {previewStill && (
