@@ -678,6 +678,25 @@ card art size, poster path and text (BAD-717), library column count and card siz
 the scrolling page with a `backdrop-filter` (BAD-639). It changes nothing on
 the server.
 
+For the Cinema details pages (BAD-664), run `PREXU_JOURNEY_SHELL=1
+PREXU_JOURNEY_DETAILS=1` with `PREXU_JOURNEY_SCREENSHOTS` and
+`PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080`, `1280x800` or `2560x1080`). The
+driver (`details-driver.js`) captures movie, chapter-still movie, multi- and
+single-season show, season, episode and actor pages in Full, Reduced and
+scrolled. Then it covers the dialogs and states: the Fix Match dialog with a
+real match search (never applied), both subtitle panel tabs (nothing is
+downloaded), the first QA item that carries ratings (`details-rated` is
+NOT_RUN when there is none), the error state and Retry, Discover with the
+relay down, and the restricted-item toast. For the restricted toast, parental
+controls are set to G for the active user across one reload and are then put
+back. For the full Discover page, set `PREXU_JOURNEY_ACTOR_RELAY_URL` to a
+relay that has `TMDB_API_KEY`. The relay's CORS allows only the packaged
+app's `tauri://localhost` origin, and the journey serves the frontend from
+Vite on `http://localhost:1420`, so you need a local forwarding proxy that
+adds CORS in front of the relay. The chapters check compares the page with
+the stills the server actually serves. The QA server can lose a generated
+still, and the page then shows the numbered tile.
+
 Add `PREXU_JOURNEY_SHELL_EXTRA=1` for the shell rows the main pass does not
 reach (BAD-699, driver `shell-extra-driver.js`). The runner holds the first
 sign-in PIN, so nobody signs in: the driver clicks Copy sign-in link (the
