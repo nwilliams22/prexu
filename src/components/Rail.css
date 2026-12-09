@@ -311,7 +311,7 @@
    Reduced and costly on low-end machines. */
 .shell-pill {
   background: color-mix(in srgb, var(--bg-1) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text-1) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-1) 72%, transparent);
   border-radius: 999px;
   color: var(--text-1);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-1) 75%, transparent),
