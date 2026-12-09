@@ -76,6 +76,14 @@ function ItemHeroSection({
   const { play } = usePlayerSession();
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
+  // Phones stack poster over info; the top padding still clears the
+  // floating back/forward pill.
+  const heroMobile: React.CSSProperties = {
+    ...detailStyles.heroContent,
+    flexDirection: "column",
+    alignItems: "center",
+    paddingTop: "var(--shell-float-clear)",
+  };
   const [showSubtitleSearch, setShowSubtitleSearch] = useState(false);
   // Optimistic selection while the subtitle modal is open. refreshItem()
   // remounts the whole detail page (setItem(null)), which would close the
@@ -291,32 +299,35 @@ function ItemHeroSection({
           decoding="async"
           data-testid="hero-backdrop"
           onLoad={handleBackdropLoad}
-          style={movie.art ? styles.pageBgArt : styles.pageBgArtFallback}
+          style={movie.art ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
         />
-        <div style={styles.pageBgOverlay} />
+        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
 
         <div style={{
-          ...styles.heroContent,
-          ...(mobile ? { flexDirection: "column", alignItems: "center" } : {}),
+          ...(mobile ? heroMobile : styles.cinemaHero),
         }}>
-          <img
-            src={posterUrl(movie.thumb)}
-            alt={movie.title}
-            loading="eager"
-            decoding="async"
-            style={{
-              ...styles.heroPoster,
-              width: mobile ? "160px" : bp === "large" ? "280px" : "240px",
-              ...(mobile ? { alignSelf: "center" } : {}),
-            }}
-          />
+          {/* A · Cinema: the backdrop carries the page; the poster only
+              stands in when there is no art (and on phones). */}
+          {(mobile || !movie.art) && (
+            <img
+              src={posterUrl(movie.thumb)}
+              alt={movie.title}
+              loading="eager"
+              decoding="async"
+              style={{
+                ...styles.heroPoster,
+                width: mobile ? "160px" : bp === "large" ? "280px" : "240px",
+                ...(mobile ? { alignSelf: "center" } : {}),
+              }}
+            />
+          )}
           <div style={{
             ...styles.heroInfo,
-            ...(mobile ? { alignItems: "center" } : {}),
+            ...(mobile ? { alignItems: "center" } : styles.cinemaInfo),
           }}>
             <h1 style={{
               ...styles.heroTitle,
-              fontSize: mobile ? "1.6rem" : bp === "large" ? "2.8rem" : "2.4rem",
+              ...(mobile ? { fontSize: "1.6rem" } : styles.cinemaTitle),
               ...(mobile ? { textAlign: "center" } : {}),
             }}>{movie.title}</h1>
             <div
@@ -485,32 +496,35 @@ function ItemHeroSection({
           decoding="async"
           data-testid="hero-backdrop"
           onLoad={handleBackdropLoad}
-          style={show.art ? styles.pageBgArt : styles.pageBgArtFallback}
+          style={show.art ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
         />
-        <div style={styles.pageBgOverlay} />
+        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
 
         <div style={{
-          ...styles.heroContent,
-          ...(mobile ? { flexDirection: "column", alignItems: "center" } : {}),
+          ...(mobile ? heroMobile : styles.cinemaHero),
         }}>
-          <img
-            src={posterUrl(show.thumb)}
-            alt={show.title}
-            loading="eager"
-            decoding="async"
-            style={{
-              ...styles.heroPoster,
-              width: mobile ? "160px" : bp === "large" ? "280px" : "240px",
-              ...(mobile ? { alignSelf: "center" } : {}),
-            }}
-          />
+          {/* A · Cinema: the backdrop carries the page; the poster only
+              stands in when there is no art (and on phones). */}
+          {(mobile || !show.art) && (
+            <img
+              src={posterUrl(show.thumb)}
+              alt={show.title}
+              loading="eager"
+              decoding="async"
+              style={{
+                ...styles.heroPoster,
+                width: mobile ? "160px" : bp === "large" ? "280px" : "240px",
+                ...(mobile ? { alignSelf: "center" } : {}),
+              }}
+            />
+          )}
           <div style={{
             ...styles.heroInfo,
-            ...(mobile ? { alignItems: "center" } : {}),
+            ...(mobile ? { alignItems: "center" } : styles.cinemaInfo),
           }}>
             <h1 style={{
               ...styles.heroTitle,
-              fontSize: mobile ? "1.6rem" : bp === "large" ? "2.8rem" : "2.4rem",
+              ...(mobile ? { fontSize: "1.6rem" } : styles.cinemaTitle),
               ...(mobile ? { textAlign: "center" } : {}),
             }}>{show.title}</h1>
             <div
@@ -587,13 +601,12 @@ function ItemHeroSection({
           decoding="async"
           data-testid="hero-backdrop"
           onLoad={handleBackdropLoad}
-          style={bgArt ? styles.pageBgArt : styles.pageBgArtFallback}
+          style={bgArt ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
         />
-        <div style={styles.pageBgOverlay} />
+        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
 
         <div style={{
-          ...styles.heroContent,
-          ...(mobile ? { flexDirection: "column", alignItems: "center" } : {}),
+          ...(mobile ? heroMobile : styles.cinemaHero),
           opacity: seasonFading ? 0 : 1,
           transition: "opacity 0.15s ease",
         }}>
@@ -611,11 +624,11 @@ function ItemHeroSection({
           {singleSeason && parentShow ? (
             <div style={{
               ...styles.heroInfo,
-              ...(mobile ? { alignItems: "center" } : {}),
+              ...(mobile ? { alignItems: "center" } : styles.cinemaInfo),
             }}>
               <h1 style={{
                 ...styles.heroTitle,
-                fontSize: mobile ? "1.6rem" : bp === "large" ? "2.8rem" : "2.4rem",
+                ...(mobile ? { fontSize: "1.6rem" } : styles.cinemaTitle),
                 ...(mobile ? { textAlign: "center" } : {}),
               }}>{parentShow.title}</h1>
               <div
@@ -665,7 +678,7 @@ function ItemHeroSection({
           ) : (
           <div style={{
             ...styles.heroInfo,
-            ...(mobile ? { alignItems: "center" } : {}),
+            ...(mobile ? { alignItems: "center" } : styles.cinemaInfo),
           }}>
             <button
               onClick={() => navigate(`/item/${season.parentRatingKey}`)}
@@ -754,14 +767,12 @@ function ItemHeroSection({
           decoding="async"
           data-testid="hero-backdrop"
           onLoad={handleBackdropLoad}
-          style={(ep.grandparentArt || ep.art) ? styles.pageBgArt : styles.pageBgArtFallback}
+          style={(ep.grandparentArt || ep.art) ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
         />
-        <div style={styles.pageBgOverlay} />
+        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
 
         <div style={{
-          ...styles.heroContent,
-          padding: mobile ? "2rem 1.5rem 1.5rem" : "3.5rem 2.5rem 2.5rem",
-          ...(mobile ? { flexDirection: "column", alignItems: "center" } : {}),
+          ...(mobile ? heroMobile : styles.cinemaHero),
         }}>
           <img
             src={epThumbSrc}
@@ -779,7 +790,7 @@ function ItemHeroSection({
             gap: "0.75rem",
             minWidth: 0,
             flex: 1,
-            ...(mobile ? { alignItems: "center" } : {}),
+            ...(mobile ? { alignItems: "center" } : styles.cinemaInfo),
           }}>
             <div style={{
               display: "flex",
@@ -803,7 +814,7 @@ function ItemHeroSection({
             </div>
             <h1 style={{
               ...styles.heroTitle,
-              fontSize: mobile ? "1.6rem" : bp === "large" ? "2.8rem" : "2.4rem",
+              ...(mobile ? { fontSize: "1.6rem" } : styles.cinemaTitle),
               ...(mobile ? { textAlign: "center" } : {}),
             }}>{ep.title}</h1>
             <div style={{

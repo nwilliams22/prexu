@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../../contexts/PlayerContext", () => ({
@@ -84,11 +84,13 @@ const MOVIE = {
   ],
 } as unknown as PlexMovie;
 
-function renderHero() {
+const MOVIE_NO_ART = { ...MOVIE, art: undefined } as unknown as PlexMovie;
+
+function renderHero(item: PlexMovie = MOVIE) {
   return render(
     <MemoryRouter>
       <ItemHeroSection
-        item={MOVIE}
+        item={item}
         artUrl={(p) => p}
         posterUrl={(p) => p}
         isAdmin={false}
@@ -227,21 +229,37 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     expect(backdrop).toHaveAttribute("decoding", "async");
   });
 
-  it("renders the poster eagerly with async decode", () => {
+  // A · Cinema (BAD-664): with backdrop art the hero carries no poster; the
+  // poster only stands in when the item has no art.
+  it("drops the poster from the desktop hero when backdrop art exists", () => {
     renderHero();
+    expect(screen.queryByAltText("Test Movie")).toBeNull();
+    expect(screen.getByTestId("hero-backdrop")).toHaveAttribute("src", MOVIE.art);
+  });
+
+  it("renders the stand-in poster eagerly with async decode", () => {
+    renderHero(MOVIE_NO_ART);
     const poster = screen.getByAltText("Test Movie");
     expect(poster).toHaveAttribute("loading", "eager");
     expect(poster).toHaveAttribute("decoding", "async");
   });
 
   it("reserves the poster's box via aspect-ratio so its arrival cannot grow the hero row height", () => {
-    renderHero();
+    renderHero(MOVIE_NO_ART);
     const poster = screen.getByAltText("Test Movie") as HTMLImageElement;
     expect(poster.style.aspectRatio).toBe("2 / 3");
   });
 
+  it("never blurs the scrolling backdrop (BAD-639)", () => {
+    renderHero();
+    expect((screen.getByTestId("hero-backdrop") as HTMLImageElement).style.filter).not.toMatch(/blur/);
+    cleanup();
+    renderHero(MOVIE_NO_ART);
+    expect((screen.getByTestId("hero-backdrop") as HTMLImageElement).style.filter).not.toMatch(/blur/);
+  });
+
   it("keeps the backdrop and poster src stable across re-renders of the same item (no accidental reload)", () => {
-    const { rerender, container } = renderHero();
+    const { rerender, container } = renderHero(MOVIE_NO_ART);
     const backdropBefore = screen.getByTestId("hero-backdrop").getAttribute("src");
     const posterBefore = screen.getByAltText("Test Movie").getAttribute("src");
 
@@ -252,7 +270,7 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     rerender(
       <MemoryRouter>
         <ItemHeroSection
-          item={MOVIE}
+          item={MOVIE_NO_ART}
           artUrl={(p) => `${p}`}
           posterUrl={(p) => `${p}`}
           isAdmin={false}

@@ -250,7 +250,13 @@
   animation: fadeIn 0.12s ease-out;
 }
 
-/* Floating controls over the art (no top bar). */
+/* Floating controls over the art (no top bar).
+ * --shell-float-clear is the height page content must leave free at the top
+ * so nothing (poster, title) sits under the floating pills: 16 px offset +
+ * 44 px pill + 16 px breathing room. */
+:root {
+  --shell-float-clear: 76px;
+}
 .shell-stage {
   position: relative;
   flex: 1;
@@ -292,7 +298,7 @@
 
 /* Pages without full-bleed art start below the floating controls. */
 .shell-page[data-inset="true"] {
-  padding-top: 56px;
+  padding-top: var(--shell-float-clear);
 }
 
 /* Pending Watch Together invites as a floating pill. */

@@ -106,6 +106,85 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     alignItems: "center",
   },
 
+  /* ---------- A · Cinema details hero (ItemDetail, BAD-664) ---------- */
+
+  /**
+   * Backdrop filling the top 72 % of the window. Sharp art, no blur: the
+   * hero scrolls with the page and BAD-639 keeps blur off scrolling content,
+   * so the Full and Reduced effect levels render this identically.
+   */
+  cinemaBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    objectFit: "cover",
+    objectPosition: "center 25%",
+    pointerEvents: "none",
+  },
+
+  /** No art: the poster stands in, darkened (still no blur). */
+  cinemaBackdropFallback: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    objectFit: "cover",
+    objectPosition: "center 30%",
+    filter: "brightness(0.3) saturate(1.2)",
+    pointerEvents: "none",
+  },
+
+  /** Left scrim for the title block, bottom fade into the page colour. */
+  cinemaScrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    background: [
+      "linear-gradient(90deg, color-mix(in srgb, var(--bg-0) 88%, transparent) 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 38%, transparent 72%)",
+      "linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 45%, transparent) 0%, transparent 22%, transparent 55%, var(--bg-primary) 100%)",
+    ].join(", "),
+    pointerEvents: "none",
+  },
+
+  /**
+   * Title block over the art: fills the backdrop height and sits at its
+   * lower left. The top padding keeps everything clear of the floating
+   * back/forward and search pills at every window size.
+   */
+  cinemaHero: {
+    position: "relative",
+    zIndex: 1,
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "var(--space-6)",
+    minHeight: "72vh",
+    padding: "var(--shell-float-clear) var(--space-7) var(--space-6)",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+
+  /** Info column in the cinema hero: readable line length over the art. */
+  cinemaInfo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--space-3)",
+    minWidth: 0,
+    maxWidth: "min(760px, 60%)",
+  },
+
+  cinemaTitle: {
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: 800,
+    lineHeight: 1.1,
+    letterSpacing: "-0.01em",
+  },
+
   /* ---------- Responsive (mobile) ---------- */
 
   heroContentMobile: {
