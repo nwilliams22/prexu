@@ -723,6 +723,22 @@ and the pill's `backdrop-filter` in Full and Reduced. AUTO PLAY ON is ticked
 again and post-play is left with Stop. Playback updates the QA account's watch
 state for S01E01, as any play does.
 
+For the player's feature-inventory pass (BAD-649 items PC, PM, PK and MP), run
+`PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_PLAYERCHROME=1
+PREXU_JOURNEY_PLAYER_INVENTORY=1` with the same screenshot and size variables
+(driver `player-inventory-driver.js`). On "Prexu QA Seasons" S01E02 it uses
+every bar control with real clicks: seek, play/pause, ±10 s, ±30 s, mute,
+the volume slider on hover, speed through the native select, fullscreen,
+previous and next episode, the subtitle panel tabs, audio, enhancements, queue,
+More, minimize (mini chrome, its pause and +10 s, Restore) and pop-out. It also
+presses every shortcut as a real key. The report holds one fact per inventory id
+under `effectsReport.items`. Chapter navigation needs a QA movie with two or
+more chapters, and the skip pill needs a QA Seasons episode with an intro or
+credits marker. Without them those facts fail with the reason. Xvfb has no
+window manager, so xdotool cannot reach a fullscreen window: the driver leaves
+fullscreen with a DOM click, and "Esc exits fullscreen" goes under
+`notVerified`.
+
 For Settings, search, Downloads and Requests (BAD-666), run
 `PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and
 size variables (driver `screens-driver.js`). Journey `screens-settings-controls`
