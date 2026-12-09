@@ -175,6 +175,10 @@ async function run() {
       await until(() => location.pathname === '/search' || main().querySelector('.poster-card'), 20000, 'search-results').catch(() => go('/search'));
       await until(() => main().querySelector('.poster-card'), 30000, 'search-cards');
       await both('search', () => ({ ...pageFacts(), cards: main().querySelectorAll('.poster-card').length }));
+      // Leave the search active state (it dims the page) before the next screen.
+      await key('Escape');
+      document.activeElement?.blur?.();
+      await sleep(400);
     }
     await emit(stage);
 
