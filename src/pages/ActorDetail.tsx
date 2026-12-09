@@ -21,6 +21,7 @@ import ActorCollaboratorsSection from "../components/actor/ActorCollaboratorsSec
 import type { PlexMediaItem } from "../types/library";
 import { getInitials, formatDate } from "../utils/text-format";
 import { isWatched } from "../utils/media-helpers";
+import { detailStyles } from "../utils/detail-styles";
 
 /** Loading/error gap before the skeleton is allowed to show — a fast,
  *  cache-warm load never flashes it (prexu-0szx.17). */
@@ -235,10 +236,40 @@ function ActorDetailView({
     return { credit: c, title, plexItem };
   }, [tmdb.credits, plex.serverItemMap]);
 
+  // A · Cinema: the actor has no art of their own, so the hero borrows the
+  // backdrop of their first title on this server (sharp, no blur: it scrolls
+  // with the page, BAD-639). No server art → no backdrop and no tall band.
+  const heroArtItem = [...plex.movies, ...plex.shows].find((i) => i.art);
+  const heroArtUrl =
+    heroArtItem && server
+      ? getImageUrl(server.uri, server.accessToken, heroArtItem.art, 1920, 1080)
+      : null;
+
   return (
     <div style={styles.container}>
-      {/* Hero -- photo + name/bio + stats panel */}
-      <div style={{ ...styles.hero, flexDirection: mobile ? "column" : "row" }}>
+      {heroArtUrl && (
+        <>
+          <img
+            src={heroArtUrl}
+            alt=""
+            loading="eager"
+            decoding="async"
+            data-testid="actor-backdrop"
+            style={styles.backdrop}
+          />
+          <div style={detailStyles.cinemaScrim} />
+        </>
+      )}
+      {/* Hero -- photo + name/bio + facts panel */}
+      <div
+        data-testid="actor-hero"
+        style={{
+          ...styles.hero,
+          ...(heroArtUrl && !mobile ? styles.heroOverArt : {}),
+          flexDirection: mobile ? "column" : "row",
+          ...(mobile ? { alignItems: "center", textAlign: "center" } : {}),
+        }}
+      >
         {photoUrl ? (
           <img
             src={photoUrl}
@@ -295,7 +326,7 @@ function ActorDetailView({
 
         {/* Right sidebar -- stats + featured + collaborators (desktop only) */}
         {!mobile && !isLoading && (
-          <div style={styles.sidePanel}>
+          <aside style={styles.sidePanel} aria-label="Facts">
             {/* Quick stats */}
             <div style={styles.statsGrid}>
               {plex.movies.length > 0 && (
@@ -335,10 +366,11 @@ function ActorDetailView({
 
             {/* Frequent Collaborators */}
             <ActorCollaboratorsSection collaborators={collaborators} />
-          </div>
+          </aside>
         )}
       </div>
 
+      <div style={styles.body}>
       {/* Loading — delayed skeleton so a fast/cached load never flashes it */}
       {isLoading && showLoadingSkeleton && (
         <div style={styles.skeletonRow}>
@@ -429,6 +461,7 @@ function ActorDetailView({
             )}
         </>
       )}
+      </div>
     </div>
   );
 }
@@ -533,75 +566,105 @@ function FeaturedRoleCard({
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "2rem 1.5rem",
+    position: "relative",
     width: "100%",
     boxSizing: "border-box",
+    paddingBottom: "var(--space-7)",
+  },
+  backdrop: {
+    ...detailStyles.cinemaBackdrop,
   },
   hero: {
+    position: "relative",
+    zIndex: 1,
     display: "flex",
     alignItems: "flex-start",
-    gap: "2rem",
-    marginBottom: "2rem",
+    gap: "var(--space-7)",
+    padding: "var(--shell-float-clear) var(--space-7) var(--space-6)",
+    boxSizing: "border-box",
+  },
+  /** Over borrowed art: fill the backdrop and sit at its lower edge. */
+  heroOverArt: {
+    minHeight: "72vh",
+    alignItems: "flex-end",
+  },
+  body: {
+    position: "relative",
+    zIndex: 1,
+    padding: "0 var(--space-7)",
   },
   photo: {
     borderRadius: "50%",
     objectFit: "cover",
-    background: "var(--bg-secondary)",
-    boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
+    background: "var(--bg-2)",
+    border: "3px solid var(--bg-3)",
+    boxShadow: "0 0 0 1px var(--border), 0 12px 40px rgb(0 0 0 / 0.5)",
     flexShrink: 0,
   },
   photoFallback: {
     borderRadius: "50%",
-    background: "var(--bg-card)",
-    border: "2px solid var(--border)",
+    background: "linear-gradient(160deg, var(--bg-3), var(--bg-1))",
+    border: "3px solid var(--bg-3)",
+    boxShadow: "0 0 0 1px var(--border), 0 12px 40px rgb(0 0 0 / 0.5)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontWeight: 700,
-    color: "var(--text-secondary)",
+    fontFamily: "var(--font-display)",
+    fontWeight: 800,
+    color: "var(--text-2)",
     flexShrink: 0,
   },
   heroInfo: {
     flex: 1,
     minWidth: 0,
-    paddingTop: "0.5rem",
+    maxWidth: "760px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--space-2)",
   },
+  /** Facts panel: solid card (no blur on scrolling content, BAD-639). */
   sidePanel: {
-    width: "280px",
+    width: "300px",
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
-    gap: "0.75rem",
+    gap: "var(--space-3)",
+    padding: "var(--space-4)",
+    background: "color-mix(in srgb, var(--bg-1) 92%, transparent)",
+    border: "1px solid var(--border)",
+    borderRadius: "var(--r-card)",
+    boxSizing: "border-box",
   },
   statsGrid: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
-    gap: "0.5rem",
+    gap: "var(--space-2)",
   },
   statCard: {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    padding: "0.75rem 0.5rem",
-    background: "var(--bg-card)",
-    borderRadius: "8px",
+    padding: "var(--space-3) var(--space-2)",
+    background: "var(--bg-2)",
+    borderRadius: "var(--r-md)",
     border: "1px solid var(--border)",
   },
   statNumber: {
-    fontSize: "1.5rem",
-    fontWeight: 700,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-section)",
+    fontWeight: 800,
     color: "var(--accent)",
-    lineHeight: 1.2,
+    lineHeight: 1.1,
   },
   statLabel: {
-    fontSize: "0.7rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
     textAlign: "center",
-    marginTop: "0.15rem",
+    marginTop: "var(--space-1)",
   },
   featuredCard: {
-    background: "var(--bg-card)",
-    borderRadius: "8px",
+    background: "var(--bg-2)",
+    borderRadius: "var(--r-md)",
     border: "1px solid var(--border)",
     overflow: "hidden",
     cursor: "pointer",
@@ -654,16 +717,21 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: "0.1rem",
   },
   name: {
-    fontSize: "2.2rem",
-    fontWeight: 700,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: 800,
+    letterSpacing: "-0.01em",
     margin: 0,
-    color: "var(--text-primary)",
-    lineHeight: 1.2,
+    color: "var(--text-1)",
+    lineHeight: 1.1,
   },
   department: {
-    fontSize: "1rem",
-    color: "var(--text-secondary)",
-    margin: "0.25rem 0 0.75rem 0",
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    color: "var(--accent)",
+    margin: "0 0 var(--space-2) 0",
   },
   metaLine: {
     fontSize: "0.9rem",
@@ -698,7 +766,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
   },
   section: {
-    marginBottom: "2rem",
+    marginBottom: "var(--space-7)",
   },
   skeletonRow: {
     display: "flex",

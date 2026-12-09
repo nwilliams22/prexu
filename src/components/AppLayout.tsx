@@ -255,7 +255,11 @@ function AppLayout() {
 
   // Pages whose first element is full-bleed art run under the floating
   // controls; every other page starts below them.
-  const fullBleed = location.pathname === "/" || location.pathname.startsWith("/item/");
+  const fullBleed =
+    location.pathname === "/" ||
+    location.pathname.startsWith("/item/") ||
+    // The actor hero clears the pills itself (BAD-664).
+    location.pathname.startsWith("/actor/");
 
   return (
     <div

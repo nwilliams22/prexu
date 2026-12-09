@@ -178,6 +178,23 @@ describe("ActorDetail without a relay (BAD-645)", () => {
     expect(document.body.textContent).not.toMatch(/relay|https?:\/\//i);
   });
 
+  it("puts the first on-server title's art behind the hero, and none without art (BAD-664)", () => {
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, unavailable: true });
+    mockPlexPerson.mockReturnValue(EMPTY_PLEX_PERSON);
+    mockPlex.mockReturnValue(plexWithServerItems());
+    const { unmount } = renderPage();
+    expect(screen.queryByTestId("actor-backdrop")).toBeNull();
+    unmount();
+
+    const withArt = plexWithServerItems();
+    withArt.shows = [{ ...SHOW, art: "/art/202" }];
+    mockPlex.mockReturnValue(withArt);
+    renderPage();
+    const backdrop = screen.getByTestId("actor-backdrop");
+    expect(backdrop.getAttribute("src")).toContain("/art/202");
+    expect(screen.getByRole("complementary", { name: "Facts" })).toBeInTheDocument();
+  });
+
   it("shows Plex's bio, birth details and filmography with on-server matches by guid", () => {
     mockTmdb.mockReturnValue({ ...EMPTY_TMDB, unavailable: true });
     mockPlex.mockReturnValue(plexWithServerItems());
