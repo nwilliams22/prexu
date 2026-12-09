@@ -6,6 +6,7 @@ import { usePlayerSession } from "../../contexts/PlayerContext";
 import WatchTogetherButton from "../WatchTogetherButton";
 import WatchedToggleButton from "../WatchedToggleButton";
 import DownloadButton from "./DownloadButton";
+import HeroPoster from "./HeroPoster";
 import SubtitleSearchPanel from "../player/SubtitleSearchPanel";
 import { setSelectedSubtitleStream } from "../../services/subtitle-search";
 import { getItemMetadata } from "../../services/plex-library";
@@ -229,6 +230,39 @@ function ItemHeroSection({
       ? subtitleOverride
       : tracks.find((t) => t.selected)?.id ?? null;
 
+  // The art the hero shows for this item type. Without it the hero drops
+  // the 72 % height so no empty band sits above the title (BAD-716 note 1).
+  const heroArt: string | undefined =
+    item.type === "season"
+      ? parentShow?.art
+      : item.type === "episode"
+        ? (item as PlexEpisode).grandparentArt || (item as PlexEpisode).art
+        : (item as PlexMovie | PlexShow).art;
+  const heroStyle = heroArt ? styles.cinemaHero : styles.cinemaHeroNoArt;
+
+  const renderBackdrop = (art: string | undefined, thumb: string | undefined) => {
+    const src = art ? artUrl(art) : thumb ? posterUrl(thumb) : "";
+    return (
+      <>
+        {src && (
+          <img
+            src={src}
+            alt=""
+            loading="eager"
+            decoding="async"
+            data-testid="hero-backdrop"
+            onLoad={handleBackdropLoad}
+            style={art ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
+          />
+        )}
+        <div
+          style={art ? styles.cinemaScrim : styles.cinemaScrimNoArt}
+          data-testid="hero-scrim"
+        />
+      </>
+    );
+  };
+
   const formatDuration = (ms: number): string => {
     const mins = Math.round(ms / 60000);
     if (mins < 60) return `${mins}m`;
@@ -292,28 +326,17 @@ function ItemHeroSection({
     const movieMediaDetails = buildMovieMediaDetails(movie);
     return (
       <>
-        <img
-          src={movie.art ? artUrl(movie.art) : posterUrl(movie.thumb)}
-          alt=""
-          loading="eager"
-          decoding="async"
-          data-testid="hero-backdrop"
-          onLoad={handleBackdropLoad}
-          style={movie.art ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
-        />
-        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
+        {renderBackdrop(movie.art, movie.thumb)}
 
         <div style={{
-          ...(mobile ? heroMobile : styles.cinemaHero),
+          ...(mobile ? heroMobile : heroStyle),
         }}>
           {/* A · Cinema: the backdrop carries the page; the poster only
               stands in when there is no art (and on phones). */}
           {(mobile || !movie.art) && (
-            <img
+            <HeroPoster
               src={posterUrl(movie.thumb)}
-              alt={movie.title}
-              loading="eager"
-              decoding="async"
+              title={movie.title}
               style={{
                 ...styles.heroPoster,
                 width: mobile ? "160px" : bp === "large" ? "280px" : "240px",
@@ -489,28 +512,17 @@ function ItemHeroSection({
     const show = item as PlexShow;
     return (
       <>
-        <img
-          src={show.art ? artUrl(show.art) : posterUrl(show.thumb)}
-          alt=""
-          loading="eager"
-          decoding="async"
-          data-testid="hero-backdrop"
-          onLoad={handleBackdropLoad}
-          style={show.art ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
-        />
-        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
+        {renderBackdrop(show.art, show.thumb)}
 
         <div style={{
-          ...(mobile ? heroMobile : styles.cinemaHero),
+          ...(mobile ? heroMobile : heroStyle),
         }}>
           {/* A · Cinema: the backdrop carries the page; the poster only
               stands in when there is no art (and on phones). */}
           {(mobile || !show.art) && (
-            <img
+            <HeroPoster
               src={posterUrl(show.thumb)}
-              alt={show.title}
-              loading="eager"
-              decoding="async"
+              title={show.title}
               style={{
                 ...styles.heroPoster,
                 width: mobile ? "160px" : bp === "large" ? "280px" : "240px",
@@ -594,27 +606,16 @@ function ItemHeroSection({
     const bgArt = parentShow?.art;
     return (
       <>
-        <img
-          src={bgArt ? artUrl(bgArt) : posterUrl(season.parentThumb || season.thumb)}
-          alt=""
-          loading="eager"
-          decoding="async"
-          data-testid="hero-backdrop"
-          onLoad={handleBackdropLoad}
-          style={bgArt ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
-        />
-        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
+        {renderBackdrop(bgArt, season.parentThumb || season.thumb)}
 
         <div style={{
-          ...(mobile ? heroMobile : styles.cinemaHero),
+          ...(mobile ? heroMobile : heroStyle),
           opacity: seasonFading ? 0 : 1,
           transition: "opacity 0.15s ease",
         }}>
-          <img
+          <HeroPoster
             src={posterUrl(season.thumb)}
-            alt={season.title}
-            loading="eager"
-            decoding="async"
+            title={season.title}
             style={{
               ...styles.heroPoster,
               width: mobile ? "160px" : bp === "large" ? "240px" : "200px",
@@ -724,7 +725,7 @@ function ItemHeroSection({
   if (item.type === "episode") {
     const ep = item as PlexEpisode;
     const mediaInfo = ep.Media?.[0];
-    const epThumbSrc = posterUrl(ep.thumb); // caller can override if needed
+    const epThumbSrc = ep.thumb ? posterUrl(ep.thumb) : ""; // caller can override if needed
 
     const mediaDetails: { label: string; value: string }[] = [];
     if (ep.Director && ep.Director.length > 0) {
@@ -760,25 +761,14 @@ function ItemHeroSection({
 
     return (
       <>
-        <img
-          src={(ep.grandparentArt || ep.art) ? artUrl(ep.grandparentArt || ep.art) : posterUrl(ep.thumb)}
-          alt=""
-          loading="eager"
-          decoding="async"
-          data-testid="hero-backdrop"
-          onLoad={handleBackdropLoad}
-          style={(ep.grandparentArt || ep.art) ? styles.cinemaBackdrop : styles.cinemaBackdropFallback}
-        />
-        <div style={styles.cinemaScrim} data-testid="hero-scrim" />
+        {renderBackdrop(ep.grandparentArt || ep.art, ep.thumb)}
 
         <div style={{
-          ...(mobile ? heroMobile : styles.cinemaHero),
+          ...(mobile ? heroMobile : heroStyle),
         }}>
-          <img
+          <HeroPoster
             src={epThumbSrc}
-            alt={ep.title}
-            loading="eager"
-            decoding="async"
+            title={ep.title}
             style={{
               ...styles.episodeHeroThumb,
               width: mobile ? "100%" : bp === "large" ? "480px" : "420px",

@@ -137,7 +137,12 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     pointerEvents: "none",
   },
 
-  /** Left scrim for the title block, bottom fade into the page colour. */
+  /**
+   * Left scrim for the title block, bottom fade into the page colour. It
+   * stays dark across the whole info column (up to 60 % of the width at
+   * 1280 px) so breadcrumbs and badges keep AA contrast over bright art
+   * (BAD-716 note 3).
+   */
   cinemaScrim: {
     position: "absolute",
     top: 0,
@@ -145,9 +150,21 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     width: "100%",
     height: "72vh",
     background: [
-      "linear-gradient(90deg, color-mix(in srgb, var(--bg-0) 88%, transparent) 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 38%, transparent 72%)",
-      "linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 45%, transparent) 0%, transparent 22%, transparent 55%, var(--bg-primary) 100%)",
+      "linear-gradient(90deg, color-mix(in srgb, var(--bg-0) 92%, transparent) 0%, color-mix(in srgb, var(--bg-0) 78%, transparent) 45%, color-mix(in srgb, var(--bg-0) 30%, transparent) 65%, transparent 82%)",
+      "linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 45%, transparent) 0%, transparent 22%, transparent 50%, var(--bg-primary) 100%)",
     ].join(", "),
+    pointerEvents: "none",
+  },
+
+  /** No art: the darkened poster stand-in only needs the fade at the bottom. */
+  cinemaScrimNoArt: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    background:
+      "linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 30%, transparent) 0%, var(--bg-primary) 100%)",
     pointerEvents: "none",
   },
 
@@ -163,6 +180,22 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     alignItems: "flex-end",
     gap: "var(--space-6)",
     minHeight: "72vh",
+    padding: "var(--shell-float-clear) var(--space-7) var(--space-6)",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+
+  /**
+   * Same title block when the item has no art: no 72 % minimum height, so
+   * the poster and title start just under the floating pills instead of
+   * below an empty band (BAD-716 note 1).
+   */
+  cinemaHeroNoArt: {
+    position: "relative",
+    zIndex: 1,
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "var(--space-6)",
     padding: "var(--shell-float-clear) var(--space-7) var(--space-6)",
     width: "100%",
     boxSizing: "border-box",
