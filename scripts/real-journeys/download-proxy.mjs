@@ -8,6 +8,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // with only the item rating key and requested width, never the URL or token.
 export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoDelayMs = 0, onPhoto, origins = ['http://localhost:1420', 'http://127.0.0.1:1420'] }) {
   const origin = new URL(uri).origin;
+  // `failParts` answers media part requests with 500 so a real download ends in
+  // the error state (BAD-721); metadata and artwork still pass through.
+  let failParts = false;
   const server = createServer(async (req, res) => {
     try {
       // Reachability and metadata use browser fetch. Preserve the run-owned
@@ -29,6 +32,7 @@ export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoD
       }
       const target = new URL(req.url, origin);
       if (target.origin !== origin) { res.writeHead(400).end(); return; }
+      if (failParts && target.pathname.startsWith('/library/parts/')) { res.writeHead(500).end(); return; }
       const photo = target.pathname.startsWith('/photo/');
       let photoInfo;
       if (photo) {
@@ -70,6 +74,7 @@ export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoD
   await once(server, 'listening');
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    setFailParts(value) { failParts = Boolean(value); },
     async close() { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
   };
 }
