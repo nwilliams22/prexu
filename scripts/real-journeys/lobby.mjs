@@ -75,7 +75,11 @@ async function createLobby() {
     const b = [...document.querySelectorAll('[role="checkbox"]')].find(e => e.textContent.includes(target));
     if (!b) return false; b.click(); return true;
   }, accounts[1].user.username));
-  if (!creatorCaptured) { creatorCaptured = true; await screenshot(0, 'host-session-creator'); }
+  if (!creatorCaptured) {
+    // Under software GL the first blurred (Full) frame of the scrim can take
+    // over a second; give it time so the capture shows the dialog.
+    creatorCaptured = true; await sleep(2500); await screenshot(0, 'host-session-creator');
+  }
   await host.getByRole('button', { name: 'Start Session' }).click();
   touched = true;
   await until(async () => { const s = await observe(host); check(!s.error); return s.lobby && s.prepared && s.invited && s.ready === 1 && s.time < .1; });
@@ -321,8 +325,12 @@ try {
     await host.getByRole('button', { name: 'Stop' }).click();
   } else {
   stage = 'session-remove-guest';
-  await clients[0].revealControls();
-  await host.getByRole('button', { name: 'Manage session' }).click();
+  // The controls (and Manage session with them) auto-hide; reveal again
+  // until the button takes the click.
+  await until(async () => {
+    await clients[0].revealControls();
+    try { await host.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === 'Manage session'); if (!b) throw Error('hidden'); b.click(); }); return true; } catch { return false; }
+  }, 20000);
   await host.getByRole('button', { name: `Remove ${accounts[1].user.username}` }).waitFor();
   await screenshot(0, 'host-manage-session');
   await host.getByRole('button', { name: `Remove ${accounts[1].user.username}` }).click();
