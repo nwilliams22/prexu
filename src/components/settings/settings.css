@@ -98,3 +98,8 @@
 .settings-color-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
 .settings-color-dialog :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .settings-container input[type=checkbox] { width: var(--icon-sm); height: var(--icon-sm); accent-color: var(--accent); cursor: pointer; }
+/* Disclosure rows use a Lucide chevron, not the engine's text triangle (A · Cinema). */
+.settings-disclosure > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; color: var(--text-1); cursor: pointer; list-style: none; }
+.settings-disclosure > summary::-webkit-details-marker { display: none; }
+.settings-disclosure-chevron { flex: none; color: var(--text-2); transition: transform var(--motion-fade) ease; }
+.settings-disclosure[open] > summary .settings-disclosure-chevron { transform: rotate(90deg); }
