@@ -6,7 +6,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // LAN-fast QA server answers poster requests at a realistic remote latency
 // (BAD-707). `onPhoto` receives { event: 'start'|'end'|'abort', at, key, width }
 // with only the item rating key and requested width, never the URL or token.
-export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoDelayMs = 0, onPhoto, origins = ['http://localhost:1420', 'http://127.0.0.1:1420'] }) {
+export async function downloadProxy({ uri, token, onResume, onRequest, delayMs = 30, photoDelayMs = 0, onPhoto, origins = ['http://localhost:1420', 'http://127.0.0.1:1420'] }) {
   const origin = new URL(uri).origin;
   // `failParts` answers media part requests with 500 so a real download ends in
   // the error state (BAD-721); metadata and artwork still pass through.
@@ -31,6 +31,8 @@ export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoD
         res.writeHead(400).end(); return;
       }
       const target = new URL(req.url, origin);
+      // Pathname only: never the query string, which can carry a token.
+      onRequest?.(target.pathname);
       if (target.origin !== origin) { res.writeHead(400).end(); return; }
       if (failParts && target.pathname.startsWith('/library/parts/')) { res.writeHead(500).end(); return; }
       const photo = target.pathname.startsWith('/photo/');
@@ -76,5 +78,7 @@ export async function downloadProxy({ uri, token, onResume, delayMs = 30, photoD
     url: `http://127.0.0.1:${server.address().port}`,
     setFailParts(value) { failParts = Boolean(value); },
     async close() { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    // Listen again on the same port after close(), so the app's saved address works (BAD-732).
+    async reopen() { const port = Number(new URL(this.url).port); server.listen(port, '127.0.0.1'); await once(server, 'listening'); },
   };
 }

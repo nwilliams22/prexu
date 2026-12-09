@@ -924,3 +924,28 @@ play/stop, settings and idle without page reloads, writes the app's root pid to
 `PREXU_JOURNEY_STATS`. Use `scripts/perf/mixed-session.sh`; see `scripts/perf/README.md`.
 `PREXU_JOURNEY_MIXED_DETAILS=<n>` (BAD-729, default 0) also opens the first `n`
 library items' detail pages every cycle; the WebKitCache measurement used 20.
+
+For offline watched sync, search failure states and Settings save failures
+(BAD-732), run `PREXU_JOURNEY_OFFLINE_SYNC=1` with `PREXU_JOURNEY_SCREENSHOTS`.
+The fixture is QA Pattern; the runner unscrobbles it first when it is watched
+and puts its watched flag back in cleanup (`service-state-restored`). After sign-in
+the profile's server address becomes the run-owned proxy with a client identifier
+discovery cannot match, so the app cannot switch to the direct route on its own.
+The journey downloads QA Pattern and captures a no-match search. It then cuts the
+route by closing the proxy and plays the download to EOF. It checks the pending
+watched sync is queued and the server still reports unwatched, then captures the
+search error. It reopens the proxy on the same port, presses Retry, and waits 45 s
+to see whether the watched state reaches the server while the session keeps
+running (`syncedWhileRunning` in the report; recorded, not enforced). Settings
+"Not saved", Retry and Revert come from a real WebKit localStorage quota
+exhaustion with run-owned filler keys, which are removed afterwards. The quality
+preference ends where it started. After an app restart the server must report
+QA Pattern watched. A failed preference *read* cannot be produced for real in
+WebKit's localStorage; `e2e/settings-page.spec.ts` remains its only evidence.
+The report's `proxyLog` lists times and digit-masked pathnames (never queries)
+of the app's timeline, status and metadata requests through the proxy, with the
+cut, restore, play and EOF marks, for diagnosing a session the server sees.
+
+With `PREXU_JOURNEY_DOWNLOAD_SCREENS=1`, the queue journey also downloads QA
+Pattern after Retry and captures the Movies section (`dl-<size>-movie-*`) before
+deleting it.

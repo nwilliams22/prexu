@@ -271,6 +271,20 @@ async function run() {
       await until(async () => (await getDownloadItems()).length === 0);
       await until(async () => !await getLocalFilePath(first.key));
       await emit(stage);
+      // BAD-732: the Movies section, with a real QA movie download (QA Pattern).
+      stage = 'download-screens-movie';
+      go('/item/2');
+      await until(() => location.pathname === '/item/2' && button('Download for offline'));
+      await click('Download for offline');
+      await until(async () => await itemStatus('2') === 'complete', 120000);
+      if (!await getLocalFilePath('2')) throw new Error('file');
+      await nav('/downloads');
+      await until(() => [...document.querySelectorAll('h3')].some(h => /^Movies \(1\)$/.test(h.textContent.trim())) && button('Play: Prexu QA Pattern'));
+      await dlShot('movie');
+      await click('Delete download: Prexu QA Pattern');
+      await until(async () => (await getDownloadItems()).length === 0);
+      await until(async () => !await getLocalFilePath('2'));
+      await emit(stage);
     }
     stage = 'download-queue-settings';
     await nav('/settings');
