@@ -97,12 +97,19 @@ function FixMatchDialog({
   return (
     <div style={styles.backdrop} onClick={onClose}>
       <div ref={panelRef} style={styles.panel} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Fix match">
-        <h2 style={styles.title}>Fix Match</h2>
+        <div style={styles.header}>
+          <h2 style={styles.title}>Fix Match</h2>
+          <p style={styles.subtitle}>
+            Currently matched as {currentTitle}
+            {currentYear ? ` (${currentYear})` : ""}
+          </p>
+        </div>
 
         {/* Toggle between title search and IMDb ID */}
-        <div style={styles.toggleRow}>
+        <div style={styles.toggleRow} role="group" aria-label="Search mode">
           <button
             onClick={() => { setUseImdb(false); fixMatch.reset(); }}
+            aria-pressed={!useImdb}
             style={{
               ...styles.toggle,
               ...(!useImdb ? styles.toggleActive : {}),
@@ -112,6 +119,7 @@ function FixMatchDialog({
           </button>
           <button
             onClick={() => { setUseImdb(true); fixMatch.reset(); }}
+            aria-pressed={useImdb}
             style={{
               ...styles.toggle,
               ...(useImdb ? styles.toggleActive : {}),
@@ -127,6 +135,7 @@ function FixMatchDialog({
             <input
               type="text"
               placeholder="tt1234567"
+              aria-label="IMDb ID"
               value={imdbInput}
               onChange={(e) => setImdbInput(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -150,6 +159,7 @@ function FixMatchDialog({
               <input
                 type="text"
                 placeholder="Title"
+                aria-label="Title"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -159,10 +169,11 @@ function FixMatchDialog({
               <input
                 type="text"
                 placeholder="Year"
+                aria-label="Year"
                 value={yearInput}
                 onChange={(e) => setYearInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                style={{ ...styles.input, width: "70px" }}
+                style={{ ...styles.input, width: "84px", flex: "0 0 84px" }}
               />
               <button
                 onClick={handleSearch}
@@ -198,8 +209,7 @@ function FixMatchDialog({
                   <span style={styles.resultTitle}>{result.name}</span>
                   <span style={styles.resultMeta}>
                     {result.year || "Unknown year"}
-                    {" · "}
-                    Match: {Math.round(result.score * 100)}%
+                    {result.score !== null && ` · Match: ${result.score}%`}
                   </span>
                   {result.summary && (
                     <span style={styles.resultSummary}>
@@ -232,95 +242,124 @@ function FixMatchDialog({
             </p>
           )}
 
-        <button onClick={onClose} style={styles.cancelButton}>
-          Cancel
-        </button>
+        <div style={styles.footer}>
+          <button onClick={onClose} style={styles.cancelButton}>
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
 const styles: Record<string, React.CSSProperties> = {
+  // A · Cinema modal: a fixed overlay, so the glass blur is allowed here
+  // (BAD-639). Reduced effects swap --overlay-blur to none and
+  // --overlay-bg to a solid panel colour.
   backdrop: {
     position: "fixed",
     inset: 0,
-    background: "rgba(0,0,0,0.6)",
+    background: "var(--overlay-bg)",
+    backdropFilter: "var(--overlay-blur)",
+    WebkitBackdropFilter: "var(--overlay-blur)",
     zIndex: 100,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    padding: "1rem",
+    padding: "var(--space-4)",
   },
   panel: {
-    background: "var(--bg-card)",
+    background: "var(--bg-2)",
     border: "1px solid var(--border)",
-    borderRadius: "12px",
-    padding: "1.5rem",
+    borderRadius: "var(--r-xl)",
+    padding: "var(--space-5)",
     width: "100%",
-    maxWidth: "520px",
+    maxWidth: "560px",
     maxHeight: "80vh",
     display: "flex",
     flexDirection: "column",
-    gap: "0.75rem",
-    boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+    gap: "var(--space-4)",
+    boxShadow: "0 24px 64px rgba(0,0,0,0.55)",
+    fontFamily: "var(--font-sans)",
+  },
+  header: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--space-1)",
   },
   title: {
-    fontSize: "1.1rem",
-    fontWeight: 600,
-    color: "var(--text-primary)",
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-subsection)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.01em",
+    color: "var(--text-1)",
     margin: 0,
+  },
+  subtitle: {
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-3)",
+    margin: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
   toggleRow: {
     display: "flex",
-    gap: "0.5rem",
+    gap: "var(--space-1)",
+    padding: "var(--space-1)",
+    borderRadius: "var(--r-btn)",
+    background: "var(--bg-1)",
+    border: "1px solid var(--border)",
   },
   toggle: {
     flex: 1,
-    padding: "0.4rem",
-    fontSize: "0.8rem",
-    fontWeight: 500,
-    borderRadius: "6px",
-    border: "1px solid var(--border)",
+    padding: "var(--space-2) var(--space-3)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
+    borderRadius: "var(--r-sm)",
+    border: "none",
     background: "transparent",
-    color: "var(--text-secondary)",
+    color: "var(--text-2)",
     cursor: "pointer",
   },
   toggleActive: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    borderColor: "var(--accent)",
-    fontWeight: 600,
+    background: "var(--bg-3)",
+    color: "var(--text-1)",
   },
   inputGroup: {
     display: "flex",
     flexDirection: "column",
-    gap: "0.5rem",
+    gap: "var(--space-2)",
   },
   inputRow: {
     display: "flex",
-    gap: "0.5rem",
+    gap: "var(--space-2)",
     alignItems: "center",
   },
   input: {
-    padding: "0.5rem 0.75rem",
-    fontSize: "0.85rem",
-    borderRadius: "6px",
+    padding: "var(--space-2) var(--space-3)",
+    minHeight: "40px",
+    fontSize: "var(--fs-body)",
+    fontFamily: "var(--font-sans)",
+    borderRadius: "var(--r-sm)",
     border: "1px solid var(--border)",
-    background: "var(--bg-primary)",
-    color: "var(--text-primary)",
-    outline: "none",
+    background: "var(--bg-1)",
+    color: "var(--text-1)",
     boxSizing: "border-box",
+    minWidth: 0,
   },
   searchButton: {
-    padding: "0.5rem 0.75rem",
-    fontSize: "0.8rem",
-    fontWeight: 600,
-    borderRadius: "6px",
+    padding: "0 var(--space-4)",
+    minHeight: "40px",
+    fontSize: "var(--fs-body)",
+    fontWeight: 700,
+    borderRadius: "var(--r-btn)",
     background: "var(--accent)",
     color: "var(--on-accent)",
     border: "none",
     cursor: "pointer",
     whiteSpace: "nowrap",
+    flexShrink: 0,
   },
   buttonDisabled: {
     opacity: 0.5,
@@ -329,53 +368,53 @@ const styles: Record<string, React.CSSProperties> = {
   resultsList: {
     flex: 1,
     overflowY: "auto",
-    maxHeight: "300px",
+    maxHeight: "320px",
     display: "flex",
     flexDirection: "column",
-    gap: "0.5rem",
+    gap: "var(--space-2)",
   },
   resultItem: {
     display: "flex",
-    gap: "0.75rem",
-    padding: "0.6rem",
-    borderRadius: "6px",
+    gap: "var(--space-3)",
+    padding: "var(--space-3)",
+    borderRadius: "var(--r-md)",
     border: "1px solid var(--border)",
-    background: "rgba(255,255,255,0.02)",
+    background: "var(--bg-1)",
     alignItems: "center",
   },
   resultInfo: {
     display: "flex",
     flexDirection: "column",
-    gap: "0.1rem",
+    gap: "var(--space-1)",
     overflow: "hidden",
     flex: 1,
   },
   resultTitle: {
-    fontSize: "0.85rem",
-    fontWeight: 600,
-    color: "var(--text-primary)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 700,
+    color: "var(--text-1)",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
   resultMeta: {
-    fontSize: "0.7rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
   },
   resultSummary: {
-    fontSize: "0.7rem",
-    color: "var(--text-secondary)",
-    lineHeight: 1.3,
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-3)",
+    lineHeight: 1.4,
     display: "-webkit-box",
     WebkitLineClamp: 2,
     WebkitBoxOrient: "vertical",
     overflow: "hidden",
   },
   applyButton: {
-    padding: "0.4rem 0.75rem",
-    fontSize: "0.75rem",
-    fontWeight: 600,
-    borderRadius: "4px",
+    padding: "var(--space-2) var(--space-4)",
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
+    borderRadius: "var(--r-btn)",
     background: "var(--accent)",
     color: "var(--on-accent)",
     border: "none",
@@ -383,44 +422,49 @@ const styles: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   statusText: {
-    fontSize: "0.8rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
     textAlign: "center",
     margin: 0,
   },
   errorText: {
-    fontSize: "0.8rem",
+    fontSize: "var(--fs-caption)",
     color: "var(--error)",
     margin: 0,
   },
   hintText: {
-    fontSize: "0.8rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-3)",
     textAlign: "center",
-    padding: "1rem 0",
+    padding: "var(--space-4) 0",
     margin: 0,
-    opacity: 0.7,
+  },
+  footer: {
+    display: "flex",
+    justifyContent: "flex-end",
   },
   cancelButton: {
-    background: "transparent",
-    color: "var(--text-secondary)",
-    fontSize: "0.75rem",
-    padding: "0.25rem",
-    alignSelf: "center",
+    padding: "var(--space-2) var(--space-4)",
+    minHeight: "40px",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
+    borderRadius: "var(--r-btn)",
+    background: "var(--bg-3)",
+    color: "var(--text-1)",
+    border: "1px solid var(--border)",
     cursor: "pointer",
-    border: "none",
   },
   successMessage: {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "0.75rem",
-    padding: "2rem 1rem",
+    gap: "var(--space-3)",
+    padding: "var(--space-6) var(--space-4)",
   },
   successText: {
-    fontSize: "0.95rem",
-    fontWeight: 500,
-    color: "var(--text-primary)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
+    color: "var(--text-1)",
     margin: 0,
   },
 };
