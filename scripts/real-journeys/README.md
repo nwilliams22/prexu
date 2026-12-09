@@ -732,6 +732,23 @@ text and placeholder need 4.5:1, enabled icons and pill edges 3:1 (disabled
 Back/Forward are listed separately). Add `PREXU_JOURNEY_SHELL_SEARCH_BASELINE=1`
 to record an older build without failing its checks.
 
+For the rail Activity ring (BAD-722), add `PREXU_JOURNEY_SHELL_ACTIVITY=1` to
+`PREXU_JOURNEY_SHELL=1` (driver `activity-ring-driver.js`). After the real PIN
+sign-in the driver clears leftover butler tasks on the QA server and keeps the
+`DeepMediaAnalysis` butler task running (a "Butler tasks" activity), then
+checks the ring with the panel closed, opened by a real click, closed by a
+second real click, opened again and closed with a real Escape, after an X
+unmap/map of the window (what the pop-out tile-break does), and with Reduced
+effects. Each check is 40 readings 50 ms apart (one ring element and one
+animation the whole time, a rising clock, the computed angle within 15° of
+the clock; Reduced: `fx-pulse` with changing opacity) plus four ring crops
+taken straight from the X screen with no paint nudge, which must differ. The
+QA library is small, so the task really ends and restarts about every 10 s;
+each check retries up to four windows, which the old fault (a remount every
+~150 ms) fails every time. The butler task is stopped at the end and the ring
+must disappear. Minimise/restore needs a window manager, so it is not covered
+under Xvfb.
+
 `PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
 binary must load the same port, so build it with
 `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}' cargo build`.

@@ -76,26 +76,33 @@ const shellMode = process.env.PREXU_JOURNEY_SHELL === '1';
 // PIN, real right-click section menu, downloads badge on a real throttled QA
 // download, offline banner after the run-owned server route is cut, and the
 // update badge when PREXU_JOURNEY_EXPECT_UPDATE=1 (BAD-699).
-const shellExtra = shellMode && process.env.PREXU_JOURNEY_SHELL_EXTRA === '1';
+// PREXU_JOURNEY_SHELL_ACTIVITY=1 (with SHELL): the rail activity ring keeps
+// turning while a real server task runs, with the panel opened and closed by
+// real clicks and Escape, after an X unmap/map (pop-out tile-break), and pulsing
+// with animations off; ring crops straight from the X screen (BAD-722,
+// activity-ring-driver.js).
+const shellActivity = shellMode && process.env.PREXU_JOURNEY_SHELL_ACTIVITY === '1';
+const ACTIVITY_JOURNEYS = ['activity-ring-closed', 'activity-ring-open', 'activity-ring-reclosed', 'activity-ring-escape', 'activity-ring-hide-show', 'activity-ring-reduced', 'activity-ring-ends'];
+const shellExtra = shellMode && !shellActivity && process.env.PREXU_JOURNEY_SHELL_EXTRA === '1';
 const expectUpdate = shellExtra && process.env.PREXU_JOURNEY_EXPECT_UPDATE === '1';
 // PREXU_JOURNEY_SHELL_SEARCH=1 (with SHELL): floating pill readability over a
 // near-white and a near-black hero image and the search activation path, with
 // real clicks and keys (BAD-706, driver shell-search-driver.js).
 // PREXU_JOURNEY_SHELL_SEARCH_BASELINE=1 records without failing (older builds).
-const shellSearch = shellMode && !shellExtra && process.env.PREXU_JOURNEY_SHELL_SEARCH === '1';
+const shellSearch = shellMode && !shellActivity && !shellExtra && process.env.PREXU_JOURNEY_SHELL_SEARCH === '1';
 const shellSearchBaseline = shellSearch && process.env.PREXU_JOURNEY_SHELL_SEARCH_BASELINE === '1';
 // PREXU_JOURNEY_HOME=1 (with SHELL): Cinema Home and Library (BAD-663): hero,
 // landscape Continue row, poster rows, library grid, collections, playlists
 // and history, each in Full and Reduced, with layout facts. Read-only.
-const homeMode = shellMode && !shellExtra && !shellSearch && process.env.PREXU_JOURNEY_HOME === '1';
+const homeMode = shellMode && !shellActivity && !shellExtra && !shellSearch && process.env.PREXU_JOURNEY_HOME === '1';
 // PREXU_JOURNEY_SCREENS=1 (with SHELL): Settings (every category and Visual
 // effects), search results, Downloads and Requests in Full and Reduced (BAD-666).
-const screensMode = shellMode && !shellExtra && !shellSearch && !homeMode && process.env.PREXU_JOURNEY_SCREENS === '1';
+const screensMode = shellMode && !shellActivity && !shellExtra && !shellSearch && !homeMode && process.env.PREXU_JOURNEY_SCREENS === '1';
 // PREXU_JOURNEY_DETAILS=1 (with SHELL): A · Cinema movie, show, season,
 // episode and actor pages (BAD-664) in Full and Reduced, top and scrolled, with
 // layout facts (floating pills clear, no horizontal overflow, facts panel).
 // Also allows the 2560x1080 ultrawide size. Read-only on the server.
-const detailsMode = shellMode && !shellExtra && !shellSearch && !homeMode && !screensMode && process.env.PREXU_JOURNEY_DETAILS === '1';
+const detailsMode = shellMode && !shellActivity && !shellExtra && !shellSearch && !homeMode && !screensMode && process.env.PREXU_JOURNEY_DETAILS === '1';
 const DETAILS_PAGES = ['movie', 'movie-chapters', 'show-multi', 'season', 'show-single', 'episode', 'actor'];
 // Dialogs and states after the pages (CD-10, DT-04, DT-05, DT-12, AC-03). "rated"
 // runs only when a QA item carries ratings and "discover" only with a TMDb relay,
@@ -112,8 +119,8 @@ const sized = effectsLike || dlScreens;
 const DL_SHOTS = DL_STATES.flatMap(n => [`dl-${effectsSize}-${n}-full`, `dl-${effectsSize}-${n}-reduced`]);
 if (sized && !['1920x1080', '1280x800', ...(shellMode ? ['800x600'] : []), ...(detailsMode ? ['2560x1080'] : [])].includes(effectsSize)) throw new Error('PREXU_JOURNEY_EFFECTS_SIZE');
 const SHELL_SEARCH_SHOTS = [...['white', 'dark'].flatMap(h => ['full', 'reduced'].flatMap(l => [`${h}-${l}-idle`, `${h}-${l}-active`])), 'typed'].map(name => `search-${effectsSize}-${name}`);
-const SHELL_SHOTS = shellSearch ? SHELL_SEARCH_SHOTS : (detailsMode ? DETAILS_SHOTS : screensMode ? SCREENS_SHOTS : homeMode ? [...HOME_SCREENS.flatMap(n => [`${n}-full`, `${n}-reduced`]), 'home-continue-hover', 'home-continue-menu', 'library-small', 'library-large'] : shellExtra ? ['signin-copied', 'signin-cancelled', 'section-menu', 'update-badge', 'downloads-badge', 'offline-recovered'] : ['signin-system', 'signin-full', 'signin-reduced', 'home-full', 'watch-together-open', 'home-reduced', 'rail-expanded', 'account-menu', 'activity-panel', 'empty-full', 'empty-reduced', 'error-full', 'error-reduced', 'keyboard-focus', 'library-full', 'rail-scrolled']).map(name => `shell-${effectsSize}-${name}`);
-const SHELL_JOURNEYS = shellSearch ? ['shell-search-readability', 'shell-search-activation'] : detailsMode ? [...DETAILS_PAGES, ...DETAILS_STEPS].map(n => `details-${n}`) : screensMode ? ['screens-settings-effects', 'screens-settings', 'screens-search', 'screens-downloads', 'screens-requests'] : homeMode ? ['home-top', 'home-continue-menu', 'home-rows', 'home-library', 'home-poster-size', 'home-collections', 'home-playlists', 'home-history'] : shellExtra ? ['shell-signin-copy', 'shell-signin-cancel', 'shell-section-menu', ...(expectUpdate ? ['shell-update-badge'] : []), 'shell-downloads-badge', 'shell-offline-banner', 'shell-offline-recovered'] : ['shell-signin', 'shell-home', 'shell-rail-expanded', 'shell-account-menu', 'shell-activity-panel', 'shell-empty-state', 'shell-error-state', 'shell-keyboard', 'shell-library', 'shell-signout'];
+const SHELL_SHOTS = shellActivity ? ['activity-ring-closed', 'activity-ring-open'].map(name => `shell-${effectsSize}-${name}`) : shellSearch ? SHELL_SEARCH_SHOTS : (detailsMode ? DETAILS_SHOTS : screensMode ? SCREENS_SHOTS : homeMode ? [...HOME_SCREENS.flatMap(n => [`${n}-full`, `${n}-reduced`]), 'home-continue-hover', 'home-continue-menu', 'library-small', 'library-large'] : shellExtra ? ['signin-copied', 'signin-cancelled', 'section-menu', 'update-badge', 'downloads-badge', 'offline-recovered'] : ['signin-system', 'signin-full', 'signin-reduced', 'home-full', 'watch-together-open', 'home-reduced', 'rail-expanded', 'account-menu', 'activity-panel', 'empty-full', 'empty-reduced', 'error-full', 'error-reduced', 'keyboard-focus', 'library-full', 'rail-scrolled']).map(name => `shell-${effectsSize}-${name}`);
+const SHELL_JOURNEYS = shellActivity ? ACTIVITY_JOURNEYS : shellSearch ? ['shell-search-readability', 'shell-search-activation'] : detailsMode ? [...DETAILS_PAGES, ...DETAILS_STEPS].map(n => `details-${n}`) : screensMode ? ['screens-settings-effects', 'screens-settings', 'screens-search', 'screens-downloads', 'screens-requests'] : homeMode ? ['home-top', 'home-continue-menu', 'home-rows', 'home-library', 'home-poster-size', 'home-collections', 'home-playlists', 'home-history'] : shellExtra ? ['shell-signin-copy', 'shell-signin-cancel', 'shell-section-menu', ...(expectUpdate ? ['shell-update-badge'] : []), 'shell-downloads-badge', 'shell-offline-banner', 'shell-offline-recovered'] : ['shell-signin', 'shell-home', 'shell-rail-expanded', 'shell-account-menu', 'shell-activity-panel', 'shell-empty-state', 'shell-error-state', 'shell-keyboard', 'shell-library', 'shell-signout'];
 let heldPinUrl, proxyCut = false;
 const SHELL_KEYS = ['Tab', 'shift+Tab', 'Return', 'Escape', ...(shellSearch ? ['ctrl+k', 'q', 'a'] : [])];
 const EFFECTS_SHOTS = ['auto-switched-message', 'full-home', 'full-library', 'full-detail', 'reduced-home', 'reduced-library', 'reduced-detail'].map(name => `effects-${effectsSize}-${name}`);
@@ -324,11 +331,11 @@ try {
         try {
           if (req.url === `${endpoint}/driver.js` && req.method === 'GET') {
             res.setHeader('Content-Type', 'text/javascript');
-            res.end((await readFile(new URL(popoutResizeMode ? './popout-resize-driver.js' : upNextMode ? './up-next-driver.js' : mixedMode ? './mixed-session-driver.js' : shellSearch ? './shell-search-driver.js' : shellExtra ? './shell-extra-driver.js' : detailsMode ? './details-driver.js' : screensMode ? './screens-driver.js' : homeMode ? './home-driver.js' : shellMode ? './shell-driver.js' : effectsMode ? './effects-driver.js' : controlsMode ? './controls-autohide-driver.js' : actorMode ? (timingMode ? './detail-timing-driver.js' : seasonCastMode ? './season-cast-driver.js' : './actor-driver.js') : scrollMode ? (homeRecentMode ? (homeBurstMode ? './home-burst-driver.js' : './home-recent-driver.js') : gridMode ? (posterMode ? './poster-priority-driver.js' : './grid-memory-driver.js') : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : starvationMode ? './starvation-driver.js' : perfMode ? './perf-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__POPOUT_FIXTURE__', JSON.stringify(/^\d+$/.test(process.env.PREXU_JOURNEY_POPOUT_FIXTURE || '') ? process.env.PREXU_JOURNEY_POPOUT_FIXTURE : '3')).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__TIMING_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_TIMING_RELAY || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__GRID_EXPERIMENT__', JSON.stringify(process.env.PREXU_JOURNEY_GRID_EXPERIMENT || '')).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')).replace('__EFFECTS_SIZE__', JSON.stringify(effectsSize)).replace('__DL_SCREENS__', JSON.stringify(dlScreens)).replace('__SEARCH_BASELINE__', JSON.stringify(shellSearchBaseline)).replace('__EXPECT_UPDATE__', JSON.stringify(expectUpdate)).replace('__MIXED_SECONDS__', JSON.stringify(mixedSeconds)));
+            res.end((await readFile(new URL(shellActivity ? './activity-ring-driver.js' : popoutResizeMode ? './popout-resize-driver.js' : upNextMode ? './up-next-driver.js' : mixedMode ? './mixed-session-driver.js' : shellSearch ? './shell-search-driver.js' : shellExtra ? './shell-extra-driver.js' : detailsMode ? './details-driver.js' : screensMode ? './screens-driver.js' : homeMode ? './home-driver.js' : shellMode ? './shell-driver.js' : effectsMode ? './effects-driver.js' : controlsMode ? './controls-autohide-driver.js' : actorMode ? (timingMode ? './detail-timing-driver.js' : seasonCastMode ? './season-cast-driver.js' : './actor-driver.js') : scrollMode ? (homeRecentMode ? (homeBurstMode ? './home-burst-driver.js' : './home-recent-driver.js') : gridMode ? (posterMode ? './poster-priority-driver.js' : './grid-memory-driver.js') : './scroll-restore-driver.js') : cleanupMode ? './download-cleanup-driver.js' : searchMode ? './search-selection-driver.js' : moveMode ? './download-move-driver.js' : storageMode ? './download-storage-driver.js' : starvationMode ? './starvation-driver.js' : perfMode ? './perf-driver.js' : pausedMode ? './paused-load-driver.js' : queueMode ? './download-queue-driver.js' : './native-driver.js', import.meta.url), 'utf8')).replace('__QUEUE_PROXY__', JSON.stringify(queueProxyUrl)).replace('__MOVE_DIRECTORY__', JSON.stringify(`${root}/moved`)).replace('__JOURNEY_ENDPOINT__', JSON.stringify(endpoint)).replace('__POPOUT_FIXTURE__', JSON.stringify(/^\d+$/.test(process.env.PREXU_JOURNEY_POPOUT_FIXTURE || '') ? process.env.PREXU_JOURNEY_POPOUT_FIXTURE : '3')).replace('__ACTOR_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_ACTOR_RELAY_URL || '')).replace('__TIMING_RELAY__', JSON.stringify(process.env.PREXU_JOURNEY_TIMING_RELAY || '')).replace('__QUEUE_FIXTURES__', JSON.stringify(queueFixtures)).replace('__JOURNEY_BASELINE__', JSON.stringify(baseline)).replace('__JOURNEY_OFFLINE_ONLY__', JSON.stringify(offlineOnly)).replace('__JOURNEY_QUEUE_ONLY__', JSON.stringify(queueOnly)).replace('__JOURNEY_RESTARTED__', JSON.stringify(restarted)).replace('__GRID_SCROLL_MS__', JSON.stringify(gridScrollMs)).replace('__GRID_EXPERIMENT__', JSON.stringify(process.env.PREXU_JOURNEY_GRID_EXPERIMENT || '')).replace('__SCROLL_SECTION__', JSON.stringify(process.env.PREXU_JOURNEY_SCROLL_SECTION || 'movie')).replace('__EFFECTS_SIZE__', JSON.stringify(effectsSize)).replace('__DL_SCREENS__', JSON.stringify(dlScreens)).replace('__SEARCH_BASELINE__', JSON.stringify(shellSearchBaseline)).replace('__EXPECT_UPDATE__', JSON.stringify(expectUpdate)).replace('__MIXED_SECONDS__', JSON.stringify(mixedSeconds)));
             return;
           }
           if (req.method !== 'POST') throw new Error('method');
-          let body = '';
+          let body = '', reply = 'ok';
           for await (const chunk of req) { body += chunk; if (body.length > (perfMode || starvationMode || popoutResizeMode || effectsLike || posterMode ? 65536 : 4096)) throw new Error('size'); }
           if (req.url === `${endpoint}/open`) {
             if (moveMode && body === `${root}/moved/Prexu`) {
@@ -443,6 +450,18 @@ try {
             if (process.env.PREXU_JOURNEY_SCREENSHOTS) child('ffmpeg', ['-loglevel', 'error', '-f', 'x11grab', '-framerate', '20', '-video_size', effectsSize, '-i', `:${displayNumber}`, '-t', '15', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, `shell-${effectsSize}-offline-cut.mkv`)], { PATH: process.env.PATH });
             await sleep(500);
             await queueProxy.close();
+          } else if (shellActivity && req.url === `${endpoint}/ring`) {
+            // One crop of the ring straight from the X screen; no paint nudge,
+            // so a ring the compositor stopped repainting shows as identical crops.
+            const input = JSON.parse(body);
+            if (!/^[a-z0-9-]{1,40}$/.test(input.name || '') || ![input.x, input.y, input.w, input.h].every(n => Number.isInteger(n) && n >= 0 && n <= 4000) || !displayNumber || !process.env.PREXU_JOURNEY_SCREENSHOTS) throw new Error('event');
+            await mkdir(resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, 'ring'), { recursive: true });
+            const file = resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, 'ring', `${input.name}.png`);
+            const grab = spawnSync('import', ['-display', `:${displayNumber}`, '-window', 'root', '-crop', `${input.w}x${input.h}+${input.x}+${input.y}`, '+repage', file], { stdio: 'ignore', timeout: 10000 });
+            if (grab.status !== 0) throw new Error('event');
+            const pixels = spawnSync('convert', [file, 'rgba:-'], { timeout: 10000, maxBuffer: 1 << 24 });
+            if (pixels.status !== 0) throw new Error('event');
+            reply = createHash('sha256').update(pixels.stdout).digest('hex').slice(0, 16);
           } else if (effectsLike && req.url === `${endpoint}/effects`) {
             const input = JSON.parse(body);
             if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('event');
@@ -457,7 +476,7 @@ try {
             const [effectsW, effectsH] = effectsSize.split('x');
             const resized = spawnSync('xdotool', ['windowsize', windowId, sized ? effectsW : searchMode ? '1200' : actorMode ? '1280' : '1900', sized ? effectsH : searchMode ? '760' : actorMode ? '800' : '1000', 'windowmove', windowId, '0', '0'], { env, stdio: 'ignore', timeout: 1000 });
             if (resized.status !== 0) throw new Error('event');
-          } else if (perfMode && (req.url === `${endpoint}/unmap` || req.url === `${endpoint}/map`)) {
+          } else if ((perfMode || shellActivity) && (req.url === `${endpoint}/unmap` || req.url === `${endpoint}/map`)) {
             // No WM under Xvfb to minimise with; unmapping the window makes
             // GTK report it WITHDRAWN, the same hidden state the app gates on.
             const xenv = { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` };
@@ -531,7 +550,7 @@ try {
             add(event.journey, event.status);
             if (event.journey === 'native-driver') finish(event.status);
           } else throw new Error('route');
-          res.end('ok');
+          res.end(reply);
         } catch (error) { res.statusCode = 400; res.end('failed'); finish('bridge-' + (/^(service-[0-9]{3}|service-busy|method|size|duplicate|origin|pin|event|unlinked|route)$/.test(error.message) ? error.message : 'failed')); }
       });
     },
