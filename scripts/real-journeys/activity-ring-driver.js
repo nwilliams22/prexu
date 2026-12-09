@@ -8,9 +8,9 @@
  * and mapped again, and with animations off. Minimise/restore needs a window
  * manager, so it is checked on the GPU desktop session instead. Each sample is four crops of the
  * ring taken 230 ms apart straight from the X screen (no paint nudge), plus
- * the computed transform and the Web Animation's play state and time.
+ * the computed rotation and the Web Animation's play state and time.
  * Pixels are the verdict: a ring the compositor stopped painting still has a
- * moving computed transform.
+ * moving computed rotation.
  */
 import { getAuth, getServer } from '/src/services/storage/index.ts';
 import { setEffectsLevel } from '/src/hooks/useVisualEffects.ts';
@@ -72,8 +72,12 @@ async function busyLoop(server) {
   await butler(server, 'DELETE', '/butler');
 }
 
-function angle(transform) {
-  const m = /matrix\(([^)]+)\)/.exec(transform || '');
+/** Ring angle from computed style: the `rotate` property the spin animates
+ *  (BAD-727), or a transform matrix for an older build. */
+function angle(cs) {
+  const r = /^(-?[\d.]+)deg$/.exec(cs.rotate || '');
+  if (r) return Math.round(((Number(r[1]) % 360) + 360) % 360);
+  const m = /matrix\(([^)]+)\)/.exec(cs.transform || '');
   if (!m) return null;
   const [a, b] = m[1].split(',').map(Number);
   return Math.round(((Math.atan2(b, a) * 180) / Math.PI + 360) % 360);
@@ -92,7 +96,7 @@ async function sample(name, { pulse = false } = {}) {
     const crop = await post('ring', JSON.stringify({ name: `${name}-${i}`, x: Math.round(r.left) - 2, y: Math.round(r.top) - 2, w: Math.round(r.width) + 4, h: Math.round(r.height) + 4 }));
     frames.push({
       present: true,
-      angle: angle(cs.transform),
+      angle: angle(cs),
       opacity: Number(cs.opacity).toFixed(2),
       animationName: cs.animationName,
       playState: anim?.playState ?? 'none',
@@ -118,7 +122,7 @@ async function probe(name, { pulse = false } = {}) {
   const rows = [];
   for (let i = 0; i < 40; i++) {
     const el = ring(); const anim = el?.getAnimations()[0];
-    rows.push({ t: Math.round(performance.now()), el: idOf(el), anim: idOf(anim), time: anim ? Math.round(Number(anim.currentTime)) : null, angle: el ? angle(getComputedStyle(el).transform) : null, opacity: el ? Number(getComputedStyle(el).opacity).toFixed(2) : null, name: el ? getComputedStyle(el).animationName : null });
+    rows.push({ t: Math.round(performance.now()), el: idOf(el), anim: idOf(anim), time: anim ? Math.round(Number(anim.currentTime)) : null, angle: el ? angle(getComputedStyle(el)) : null, opacity: el ? Number(getComputedStyle(el).opacity).toFixed(2) : null, name: el ? getComputedStyle(el).animationName : null });
     await sleep(50);
   }
   const off = r => { const d = Math.abs(r.angle - ((r.time % 1000) * 0.36)) % 360; return Math.min(d, 360 - d); };
