@@ -187,6 +187,17 @@ async function run() {
       go(path);
       await sleep(1500);
       await both(name, pageFacts);
+      if (name === 'requests') {
+        // RQ-02: the request form opens from the page (nothing is submitted).
+        const open = [...main().querySelectorAll('button')].find(b => /Request Something/i.test(b.textContent));
+        if (open) {
+          await click(open);
+          await sleep(800);
+          report.requestForm = { fields: [...document.querySelectorAll('[role="dialog"] label, form label')].map(l => l.textContent.trim()).filter(Boolean).slice(0, 20) };
+          await shot('requests-form');
+          await key('Escape');
+        } else note('request-form-button', false);
+      }
       await emit(stage);
     }
 

@@ -81,7 +81,7 @@ const homeMode = shellMode && !shellExtra && !shellSearch && process.env.PREXU_J
 // effects), search results, Downloads and Requests in Full and Reduced (BAD-666).
 const screensMode = shellMode && !shellExtra && !shellSearch && !homeMode && process.env.PREXU_JOURNEY_SCREENS === '1';
 const SCREENS_SETTINGS = ['playback', 'audio', 'subtitles', 'appearance', 'connections', 'parental-controls', 'about'];
-const SCREENS_SHOTS = ['settings-effects-auto', 'settings-effects-reduced', 'settings-effects-switch', ...[...SCREENS_SETTINGS.map(c => `settings-${c}`), 'search', 'downloads', 'requests'].flatMap(n => [`${n}-full`, `${n}-reduced`]), ...SCREENS_SETTINGS.map(c => `settings-${c}-end`)];
+const SCREENS_SHOTS = ['settings-effects-auto', 'settings-effects-reduced', 'settings-effects-switch', ...[...SCREENS_SETTINGS.map(c => `settings-${c}`), 'search', 'downloads', 'requests'].flatMap(n => [`${n}-full`, `${n}-reduced`]), ...SCREENS_SETTINGS.map(c => `settings-${c}-end`), 'requests-form'];
 const HOME_SCREENS = ['home', 'home-rows', 'library', 'library-hover', 'collections', 'playlists', 'history'];
 const effectsLike = effectsMode || shellMode;
 const effectsSize = process.env.PREXU_JOURNEY_EFFECTS_SIZE || '1920x1080';
