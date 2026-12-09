@@ -461,7 +461,8 @@ export default function PostPlayScreen({
       </section>
 
       {(hasSeason || comingUp.length > 0 || showSummary || hasRelated) && (
-        <div className="postplay-side">
+        <div className="postplay-side" data-testid="postplay-side">
+          {(hasSeason || comingUp.length > 0 || showSummary) && (
           <div className="postplay-panel" data-testid="postplay-panel">
             {hasSeason && (
               <section className="postplay-section" aria-label={seasonHeading}>
@@ -572,34 +573,34 @@ export default function PostPlayScreen({
                 <p className="postplay-about">{showSummary}</p>
               </section>
             )}
-
-            {hasRelated && (
-              <div className="postplay-panel postplay-panel--related">
-                <section className="postplay-section" aria-label="Related titles">
-                  <h3 className="postplay-section-title">
-                    {relatedFor ? `Because you watched ${relatedFor}` : "More like this"}
-                  </h3>
-                  <ul className="postplay-related-grid">
-                    {related!.map((r) => (
-                      <li
-                        key={r.ratingKey}
-                        className="postplay-related"
-                        data-testid="postplay-related"
-                      >
-                        {r.thumb && (
-                          <img src={posterUrl(r.thumb, 300, 450)} alt="" loading="lazy" />
-                        )}
-                        <span className="postplay-related-title">
-                          {r.title}
-                          {r.year ? ` (${r.year})` : ""}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-            )}
           </div>
+          )}
+          {hasRelated && (
+            <div className="postplay-panel postplay-panel--related">
+              <section className="postplay-section" aria-label="Related titles">
+                <h3 className="postplay-section-title">
+                  {relatedFor ? `Because you watched ${relatedFor}` : "More like this"}
+                </h3>
+                <ul className="postplay-related-grid">
+                  {related!.map((r) => (
+                    <li
+                      key={r.ratingKey}
+                      className="postplay-related"
+                      data-testid="postplay-related"
+                    >
+                      {r.thumb && (
+                        <img src={posterUrl(r.thumb, 300, 450)} alt="" loading="lazy" />
+                      )}
+                      <span className="postplay-related-title">
+                        {r.title}
+                        {r.year ? ` (${r.year})` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          )}
         </div>
       )}
     </div>

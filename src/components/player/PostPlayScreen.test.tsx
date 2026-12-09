@@ -568,7 +568,7 @@ describe("PostPlayScreen", () => {
 
     it("omits the side panel when there is nothing to show", () => {
       render(<PostPlayScreen {...baseProps} nextItem={movieItem} />);
-      expect(screen.queryByTestId("postplay-panel")).toBeNull();
+      expect(screen.queryByTestId("postplay-side")).toBeNull();
     });
   });
 });

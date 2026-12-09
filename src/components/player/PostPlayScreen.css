@@ -278,15 +278,12 @@
 
 /* ── Side panel (right) ─────────────────────────────────────────────────── */
 
+/* Normal layout: the side area is one solid, scrolling panel and the
+   related titles continue inside it. Ultrawide (below) splits it into two
+   panels side by side. */
 .postplay-side {
   position: relative;
   min-width: 0;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.postplay-panel {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -299,9 +296,12 @@
   flex-direction: column;
   gap: clamp(var(--space-5), 1.4vw, var(--space-7));
 }
-/* Related sits inside the single panel until the ultrawide split. */
-.postplay-panel--related {
-  display: contents;
+
+.postplay-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(var(--space-5), 1.4vw, var(--space-7));
 }
 
 .postplay-section {
@@ -455,14 +455,29 @@
     grid-template-columns: minmax(0, 1fr) clamp(720px, 44vw, 1500px);
   }
   .postplay-side {
+    display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
     gap: clamp(var(--space-4), 1.4vw, var(--space-6));
+    padding: 0;
+    overflow: hidden;
+    background: none;
+    border: 0;
+    border-radius: 0;
   }
-  .postplay-panel--related {
-    display: flex;
+  .postplay-side > .postplay-panel {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    padding: clamp(var(--space-4), 1.2vw, var(--space-6));
+    border-radius: var(--r-xl);
+    background: var(--bg-1);
+    border: 1px solid var(--border);
   }
-  .postplay-related-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Only related titles: let them take the whole side. */
+  .postplay-side > .postplay-panel--related:only-child {
+    grid-column: 1 / -1;
   }
 }
 
@@ -476,7 +491,7 @@
   .postplay-hero {
     min-height: 62vh;
   }
-  .postplay-panel {
+  .postplay-side {
     overflow: visible;
   }
 }
