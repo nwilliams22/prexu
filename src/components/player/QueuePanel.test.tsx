@@ -91,7 +91,7 @@ describe("QueuePanel — stable ratingKey-based list keys", () => {
     ];
     queueState = { items, currentIndex: 0 };
 
-    render(<QueuePanel onClose={noop} posterUrl={posterUrl} />);
+    render(<QueuePanel playingRatingKey={items[0]!.ratingKey} onClose={noop} posterUrl={posterUrl} />);
 
     // Each item's subtitle should appear in the DOM
     expect(screen.getByText("Alpha")).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe("QueuePanel — stable ratingKey-based list keys", () => {
     ];
     queueState = { items, currentIndex: 0 };
 
-    render(<QueuePanel onClose={noop} posterUrl={posterUrl} />);
+    render(<QueuePanel playingRatingKey={items[0]!.ratingKey} onClose={noop} posterUrl={posterUrl} />);
 
     const listItems = screen.getAllByRole("listitem");
     // currentIndex=0 so "First" is at the top
@@ -125,14 +125,14 @@ describe("QueuePanel — stable ratingKey-based list keys", () => {
     queueState = { items, currentIndex: 0 };
 
     const { rerender } = render(
-      <QueuePanel onClose={noop} posterUrl={posterUrl} />,
+      <QueuePanel playingRatingKey="301" onClose={noop} posterUrl={posterUrl} />,
     );
 
     // Simulate reorder: move "Movie A" (index 0) to the end
     const reorderedItems = [items[1], items[2], items[0]];
     queueState = { items: reorderedItems, currentIndex: 0 };
 
-    rerender(<QueuePanel onClose={noop} posterUrl={posterUrl} />);
+    rerender(<QueuePanel playingRatingKey={items[0]!.ratingKey} onClose={noop} posterUrl={posterUrl} />);
 
     const listItems = screen.getAllByRole("listitem");
     expect(listItems[0]).toHaveTextContent("Movie B");
@@ -143,8 +143,38 @@ describe("QueuePanel — stable ratingKey-based list keys", () => {
   it("renders empty state when queue has no items", () => {
     queueState = { items: [], currentIndex: -1 };
 
-    render(<QueuePanel onClose={noop} posterUrl={posterUrl} />);
+    render(<QueuePanel playingRatingKey="any" onClose={noop} posterUrl={posterUrl} />);
 
     expect(screen.getByText("No items in queue")).toBeInTheDocument();
+  });
+});
+
+describe("QueuePanel — queue that does not belong to the playing item (BAD-718)", () => {
+  const episode = (rk: string, subtitle: string): QueueItem => ({
+    ratingKey: rk, title: "Bag of Bones", subtitle, thumb: "/t", duration: 60000, type: "episode",
+  });
+
+  it("shows no count and no Now Playing row for an old episode queue while a movie plays", () => {
+    queueState = {
+      items: [episode("e1", "S01E01 - Part 1"), episode("e2", "S01E02 - Part 2")],
+      currentIndex: 0,
+      source: "auto-episodes",
+    };
+    render(<QueuePanel playingRatingKey="movie-1" onClose={noop} posterUrl={posterUrl} />);
+    expect(screen.queryByText("Now Playing")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading")).toHaveTextContent(/^Up Next$/);
+    expect(screen.getByText(/Not playing from this queue/)).toBeInTheDocument();
+  });
+
+  it("marks Now Playing and counts the rest when the playing item is current", () => {
+    queueState = {
+      items: [episode("e1", "S01E01 - Part 1"), episode("e2", "S01E02 - Part 2")],
+      currentIndex: 0,
+      source: "auto-episodes",
+    };
+    render(<QueuePanel playingRatingKey="e1" onClose={noop} posterUrl={posterUrl} />);
+    expect(screen.getByText("Now Playing")).toBeInTheDocument();
+    expect(screen.getByRole("heading")).toHaveTextContent("Up Next1");
+    expect(screen.queryByText(/Not playing from this queue/)).not.toBeInTheDocument();
   });
 });

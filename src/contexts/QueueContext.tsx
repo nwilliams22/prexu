@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { QueueItem, PlaybackQueue, QueueSource } from "../types/queue";
+import { remainingIn } from "../utils/queue-relation";
 
 interface QueueContextValue {
   queue: PlaybackQueue;
@@ -73,6 +74,9 @@ function loadQueue(): PlaybackQueue {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed: unknown = JSON.parse(stored);
+      // An automatic or source-less queue restored here is cleared by
+      // useQueueAutoPopulate when a non-episode starts, and is ignored by
+      // the player until then (utils/queue-relation.ts, BAD-718).
       if (isValidQueue(parsed)) return parsed;
     }
   } catch {
@@ -117,7 +121,13 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   const addToQueue = useCallback(
     (item: QueueItem) => {
       setQueueState((prev) => {
-        const next = { ...prev, items: [...prev.items, item] };
+        // Anything the user adds makes the queue theirs: it must never be
+        // treated as an automatic episode queue and cleared (BAD-718).
+        const next: PlaybackQueue = {
+          ...prev,
+          items: [...prev.items, item],
+          source: "user-built",
+        };
         persistQueue(next);
         return next;
       });
@@ -132,7 +142,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         let currentIndex = prev.currentIndex;
         if (index < currentIndex) currentIndex--;
         else if (index === currentIndex) currentIndex = Math.min(currentIndex, items.length - 1);
-        const next = { items, currentIndex };
+        const next: PlaybackQueue = { ...prev, items, currentIndex };
         persistQueue(next);
         return next;
       });
@@ -152,7 +162,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         if (fromIndex === ci) ci = toIndex;
         else if (fromIndex < ci && toIndex >= ci) ci--;
         else if (fromIndex > ci && toIndex <= ci) ci++;
-        const next = { items, currentIndex: ci };
+        const next: PlaybackQueue = { ...prev, items, currentIndex: ci };
         persistQueue(next);
         return next;
       });
@@ -182,13 +192,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     setQueueAndPersist(emptyQueue);
   }, [setQueueAndPersist]);
 
-  const remainingCount = useMemo(
-    () =>
-      queue.currentIndex >= 0
-        ? Math.max(0, queue.items.length - queue.currentIndex - 1)
-        : queue.items.length,
-    [queue],
-  );
+  const remainingCount = useMemo(() => remainingIn(queue), [queue]);
 
   const value = useMemo<QueueContextValue>(
     () => ({

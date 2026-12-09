@@ -53,6 +53,7 @@ import MinimizedPlayer from "../components/player/MinimizedPlayer";
 import type { NormalizationPreset } from "../types/preferences";
 import { logger } from "../services/logger";
 import { hasNextItem as computeHasNextItem } from "./player-postplay-gate";
+import { activeQueueFor, queueRelation, remainingIn } from "../utils/queue-relation";
 import {
   derivePostPlayDetailProps,
   deriveUpNextSlice,
@@ -413,7 +414,16 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
   );
 
   // Playback queue
-  const { queue, remainingCount, playNext, playPrev } = useQueue();
+  const { queue: savedQueue, playNext: queuePlayNext, playPrev: queuePlayPrev } = useQueue();
+  // Only the part of the saved queue that belongs to the playing item drives
+  // Up Next, Next/Previous and PostPlay. A leftover episode queue or an old
+  // Play All that does not contain this item is "detached" and ignored here
+  // (BAD-718).
+  const queueIsActive = queueRelation(savedQueue, ratingKey) !== "detached";
+  const queue = useMemo(() => activeQueueFor(savedQueue, ratingKey), [savedQueue, ratingKey]);
+  const remainingCount = remainingIn(queue);
+  const playNext = useCallback(() => (queueIsActive ? queuePlayNext() : null), [queueIsActive, queuePlayNext]);
+  const playPrev = useCallback(() => (queueIsActive ? queuePlayPrev() : null), [queueIsActive, queuePlayPrev]);
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
   const toggleQueuePanel = useCallback(() => setQueuePanelOpen((v) => !v), []);
 
@@ -975,6 +985,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
       {/* Queue panel */}
       {queuePanelOpen && server && !wt.isInSession && (
         <QueuePanel
+          playingRatingKey={ratingKey}
           onClose={() => setQueuePanelOpen(false)}
           posterUrl={queuePanelPosterUrl}
         />

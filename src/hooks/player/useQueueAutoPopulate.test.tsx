@@ -307,3 +307,100 @@ describe("useQueueAutoPopulate", () => {
     });
   });
 });
+
+// BAD-718: a movie must not inherit an episode queue, in the same session or
+// after a restart (the queue is restored from localStorage).
+describe("useQueueAutoPopulate — movie after an episode (BAD-718)", () => {
+  const SERVER = { serverUri: "https://plex", serverToken: "tok" };
+  const qItem = (ratingKey: string, type: "movie" | "episode") => ({
+    ratingKey, title: ratingKey, subtitle: "", thumb: "/t", duration: 1, type,
+  });
+  const seed = (q: object) =>
+    localStorage.setItem("prexu_playback_queue", JSON.stringify(q));
+  const saved = () => JSON.parse(localStorage.getItem("prexu_playback_queue") ?? "null");
+
+  it("clears the episode queue when a movie starts in the same session", async () => {
+    const e1 = makeEp({ ratingKey: "ep-1", index: 1 });
+    const e2 = makeEp({ ratingKey: "ep-2", index: 2 });
+    mockGetItemMetadata.mockResolvedValueOnce(e1);
+    mockGetItemChildren.mockResolvedValueOnce([e1, e2]);
+
+    const { result, rerender } = renderHook(
+      (p: { ratingKey: string; itemType: string | undefined }) => useSubject({ ...SERVER, ...p }),
+      { wrapper, initialProps: { ratingKey: "ep-1", itemType: "episode" } },
+    );
+    await waitFor(() => expect(result.current.queue.items).toHaveLength(2));
+
+    // Player mounts the movie: itemType is unknown until metadata loads.
+    rerender({ ratingKey: "movie-1", itemType: undefined });
+    expect(result.current.queue.items).toHaveLength(2);
+    rerender({ ratingKey: "movie-1", itemType: "movie" });
+    await waitFor(() => expect(result.current.queue.items).toHaveLength(0));
+    expect(result.current.remainingCount).toBe(0);
+    expect(saved().items).toHaveLength(0);
+  });
+
+  it.each([
+    ["auto-episodes", { source: "auto-episodes" }],
+    ["no source (older build)", {}],
+  ])("clears an episode queue restored after a restart (%s)", async (_label, extra) => {
+    seed({ items: [qItem("ep-1", "episode"), qItem("ep-2", "episode")], currentIndex: 0, ...extra });
+
+    const { result } = renderHook(
+      () => useSubject({ ...SERVER, ratingKey: "movie-1", itemType: "movie" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.queue.items).toHaveLength(0));
+    expect(saved().items).toHaveLength(0);
+    expect(mockGetItemMetadata).not.toHaveBeenCalled();
+  });
+
+  it("keeps a user-built queue the movie is in, and moves its position to the movie", async () => {
+    seed({ items: [qItem("m-1", "movie"), qItem("m-2", "movie")], currentIndex: 0, source: "user-built" });
+
+    const { result } = renderHook(
+      () => useSubject({ ...SERVER, ratingKey: "m-2", itemType: "movie" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.queue.currentIndex).toBe(1));
+    expect(result.current.queue.items).toHaveLength(2);
+    expect(result.current.queue.source).toBe("user-built");
+  });
+
+  it("keeps a user-built queue that does not contain the movie untouched", async () => {
+    seed({ items: [qItem("m-1", "movie"), qItem("m-2", "movie")], currentIndex: 1, source: "user-built" });
+
+    const { result } = renderHook(
+      () => useSubject({ ...SERVER, ratingKey: "other", itemType: "movie" }),
+      { wrapper },
+    );
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.queue.items.map((i) => i.ratingKey)).toEqual(["m-1", "m-2"]);
+    expect(result.current.queue.currentIndex).toBe(1);
+    expect(result.current.queue.source).toBe("user-built");
+  });
+
+  it("keeps an item the user adds while the movie plays", async () => {
+    seed({ items: [qItem("ep-1", "episode"), qItem("ep-2", "episode")], currentIndex: 0, source: "auto-episodes" });
+
+    const { result, rerender } = renderHook(
+      () => useSubject({ ...SERVER, ratingKey: "movie-1", itemType: "movie" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.queue.items).toHaveLength(0));
+
+    act(() => result.current.addToQueue(qItem("m-9", "movie")));
+    rerender();
+    await act(async () => { await Promise.resolve(); });
+
+    expect(result.current.queue.items.map((i) => i.ratingKey)).toEqual(["m-9"]);
+    expect(result.current.queue.source).toBe("user-built");
+    expect(result.current.queue.currentIndex).toBe(-1);
+    expect(result.current.remainingCount).toBe(1);
+
+    // Next starts the queued item.
+    let next: ReturnType<typeof result.current.playNext> = null;
+    act(() => { next = result.current.playNext(); });
+    expect(next).toMatchObject({ ratingKey: "m-9" });
+  });
+});

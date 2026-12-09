@@ -11,6 +11,9 @@ import { logger } from "../../services/logger";
  * Fetches remaining episodes in the current season and queues them.
  * When the current episode is the last in its season, the first episode
  * of the next season is appended so cross-season autoplay works.
+ *
+ * For anything that is not an episode, an automatic episode queue left
+ * over from earlier playback is cleared; a user-built queue is kept.
  */
 export function useQueueAutoPopulate(
   serverUri: string | undefined,
@@ -18,11 +21,35 @@ export function useQueueAutoPopulate(
   ratingKey: string | undefined,
   itemType: string | undefined,
 ) {
-  const { setQueue, queue } = useQueue();
+  const { setQueue, clearQueue, queue } = useQueue();
   const populatedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!serverUri || !serverToken || !ratingKey || itemType !== "episode") return;
+    if (!serverUri || !serverToken || !ratingKey || !itemType) return;
+
+    if (itemType !== "episode") {
+      // A movie (or anything that is not an episode). Keep a user-built
+      // queue's position in step when the item is in it; otherwise drop a
+      // leftover automatic episode queue so Up Next and Next/Previous do
+      // not offer the old show's episodes (BAD-718). A user-built queue
+      // that does not contain this item is kept as it is — the player
+      // treats it as detached (see utils/queue-relation.ts).
+      populatedRef.current = null;
+      const idx = queue.items.findIndex((item) => item.ratingKey === ratingKey);
+      if (idx !== -1) {
+        if (idx !== queue.currentIndex) {
+          setQueue(queue.items, idx, queue.shuffled, queue.source);
+        }
+      } else if (queue.source !== "user-built" && queue.items.length > 0) {
+        logger.debug("queue", "cleared automatic episode queue for non-episode playback", {
+          ratingKey,
+          itemType,
+          clearedLength: queue.items.length,
+        });
+        clearQueue();
+      }
+      return;
+    }
 
     // Don't re-populate if we already populated for this ratingKey
     if (populatedRef.current === ratingKey) return;

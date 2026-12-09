@@ -107,6 +107,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now offers to switch to a lower-resolution server transcode from the same
   position. A new Playback setting switches automatically instead (off by
   default). Thresholds: `docs/performance.md`, "Dropped-frame fallback".
+- Starting a movie no longer shows the episodes of the last show you watched
+  in Up Next, including after a restart or an upgrade. The automatic episode
+  queue is cleared when a movie starts, Up Next is empty with no count, and
+  Next/Previous (buttons and keyboard) no longer jump from the movie to an old
+  episode. A queue you built yourself (Play All, Shuffle, a playlist or
+  collection) is kept: if the movie is in it, it carries on from the movie; if
+  it is not, Up Next lists it as a saved queue with no "Now Playing" row and
+  the player does not advance into it until you pick an item.
 
 ### Actor pages
 
