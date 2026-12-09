@@ -747,6 +747,16 @@ directory, and rejects missing, duplicate, or non-PASS required rows.
   byte counts (at least one partial file must be nonempty), completion, TV
   show/season grouping and collapse/expand, delete-confirmation cancellation,
   file deletion, and concurrency Settings values 2, 3 and 1.
+  Add `PREXU_JOURNEY_DOWNLOAD_SCREENS=1` with `PREXU_JOURNEY_EFFECTS_SIZE`
+  (`1920x1080` or `1280x800`) to run the same journey at that size and capture
+  `dl-<size>-<state>-{full,reduced}.png` for the empty page, paused queue, live
+  download, completed grouped list, delete dialog, a real failed download (the
+  run-owned proxy answers media parts with HTTP 500) and its Retry; this adds the
+  `download-screens-*`, `download-failed` and `download-retry` rows. The proxy
+  throttles to 60 ms per 64 KiB so progress is visible. The debug binary's dev
+  URL must match `PREXU_JOURNEY_PORT` (`dev-url-port` row); build with
+  `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}'` to use a port
+  other than 1420.
 - `PREXU_JOURNEY_DOWNLOAD_STORAGE=1`: storage summary and bulk-season warning
   cancellation. Uses the existing debug-only 1-byte free-space override; this
   exercises the warning path, not a physically full disk.
