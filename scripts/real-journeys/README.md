@@ -708,6 +708,21 @@ NOT_RUN when there is none. `details-skeleton` holds the item request of one
 not-yet-visited QA movie until the loading skeleton has been captured in
 Full and Reduced (at most 30 s), then checks the page still loads.
 
+For the split post-play screen (BAD-665), run `PREXU_JOURNEY_SHELL=1
+PREXU_JOURNEY_POSTPLAY=1` with `PREXU_JOURNEY_SCREENSHOTS` and
+`PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080`, `1280x800`, `2560x1080` or
+`3440x1440`). The driver (`postplay-driver.js`) signs in, picks Dark, plays
+"Prexu QA Seasons" S01E01 from its detail page (building the automatic episode
+queue), seeks to 94 % and waits for "Playing next". It unticks AUTO PLAY ON
+with a real click so nothing starts during the captures, waits for the season
+rows and related posters, and captures post-play in Full, Reduced, and Full
+with `data-theme="light"` set on `<html>` (post-play must stay dark). The
+report records the grid columns, the side panel's `backdrop-filter` (must be
+`none`, BAD-639), season rows and the highlighted next episode, related tiles,
+and the pill's `backdrop-filter` in Full and Reduced. AUTO PLAY ON is ticked
+again and post-play is left with Stop. Playback updates the QA account's watch
+state for S01E01, as any play does.
+
 For Settings, search, Downloads and Requests (BAD-666), run
 `PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and
 size variables (driver `screens-driver.js`). Journey `screens-settings-controls`
