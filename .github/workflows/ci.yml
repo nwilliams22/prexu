@@ -352,9 +352,11 @@ jobs:
           components: clippy
 
       - name: Install Linux dependencies
-        # A dead apt mirror once held these jobs 60+ min with no limit
-        # (prexu-r2fa). Bound with the same cap the fixture step uses.
-        timeout-minutes: 10
+        # A dead or slow apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). The Acquire retries/timeouts below fail a dead mirror in
+        # a few minutes; the step cap is the backstop and is sized 2x+ over the
+        # slow healthy-mirror run observed installing this heavy dependency tree.
+        timeout-minutes: 30
         run: |
           APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
           sudo apt-get $APT_OPTS update
@@ -430,9 +432,11 @@ jobs:
           components: clippy
 
       - name: Install Linux dependencies
-        # A dead apt mirror once held these jobs 60+ min with no limit
-        # (prexu-r2fa). Bound with the same cap the fixture step uses.
-        timeout-minutes: 10
+        # A dead or slow apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). The Acquire retries/timeouts below fail a dead mirror in
+        # a few minutes; the step cap is the backstop and is sized 2x+ over the
+        # slow healthy-mirror run observed installing this heavy dependency tree.
+        timeout-minutes: 30
         run: |
           APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
           sudo apt-get $APT_OPTS update
@@ -504,9 +508,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Linux + Xvfb dependencies
-        # A dead apt mirror once held these jobs 60+ min with no limit
-        # (prexu-r2fa). Bound with the same cap the fixture step uses.
-        timeout-minutes: 10
+        # A dead or slow apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). The Acquire retries/timeouts below fail a dead mirror in
+        # a few minutes; the step cap is the backstop and is sized 2x+ over the
+        # slow healthy-mirror run observed installing this heavy dependency tree.
+        timeout-minutes: 30
         run: |
           APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
           sudo apt-get $APT_OPTS update
