@@ -243,6 +243,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated libmpv restores ANGLE device queries and D3D11 hardware decoding on
   the tested Radeon VM. Composition, playback transitions and alt-tab have
   acceptance evidence; restored windows fit the monitor work area.
+- Closing Prexu while the pop-out player is open no longer makes the next
+  launch open as a tiny frameless window in the pop-out's corner. Prexu
+  saves the last normal window size and position, with the title bar, also
+  when the window was never resized before the pop-out.
 - Japanese IME candidate windows follow the caret while the window moves,
   including titlebar dragging, without cancelling composition.
 - Native multichannel downmix is normalized. Video clicks toggle playback

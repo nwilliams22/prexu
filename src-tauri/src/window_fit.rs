@@ -127,29 +127,62 @@ pub(crate) fn position_in_work_area(
 
 // ── Saved-size tracking ─────────────────────────────────────────────────────
 
-/// What the window was doing the last time we looked, and the last size it
-/// had while it was a normal window. Fed from `WindowEvent::Resized`.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+/// What the window was doing the last time we looked, and the last size and
+/// position it had while it was a normal window. Fed from
+/// `WindowEvent::Resized` / `Moved`, and seeded once at registration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NormalSizeTracker {
     last_normal: Option<(u32, u32)>,
-    abnormal: bool,
+    last_normal_pos: Option<(i32, i32)>,
+    mode: WindowMode,
+}
+
+impl Default for NormalSizeTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What the exit plugin rewrites in the `main` window-state entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StatePatch {
+    pub(crate) size: Option<(u32, u32)>,
+    pub(crate) position: Option<(i32, i32)>,
 }
 
 impl NormalSizeTracker {
-    pub(crate) fn observe(&mut self, mode: WindowMode, inner: (u32, u32)) {
-        if mode.is_normal() {
-            if inner.0 > 0 && inner.1 > 0 {
-                self.last_normal = Some(inner);
-            }
-            self.abnormal = false;
-        } else {
-            self.abnormal = true;
+    pub(crate) const fn new() -> Self {
+        Self {
+            last_normal: None,
+            last_normal_pos: None,
+            mode: WindowMode::Normal,
         }
+    }
+
+    fn abnormal(&self) -> bool {
+        !self.mode.is_normal()
+    }
+
+    pub(crate) fn observe(&mut self, mode: WindowMode, inner: (u32, u32)) {
+        if mode.is_normal() && inner.0 > 0 && inner.1 > 0 {
+            self.last_normal = Some(inner);
+        }
+        self.mode = mode;
+    }
+
+    /// Outer position while the window is in `mode`. Only a normal window's
+    /// position is kept: the pop-out sits in a screen corner, and a tile or
+    /// fullscreen window sits at the monitor origin.
+    pub(crate) fn observe_position(&mut self, mode: WindowMode, pos: (i32, i32)) {
+        if mode.is_normal() {
+            self.last_normal_pos = Some(pos);
+        }
+        self.mode = mode;
     }
 
     /// Mode change without a resize (e.g. the window is closed while tiled).
     pub(crate) fn observe_mode(&mut self, mode: WindowMode) {
-        self.abnormal = !mode.is_normal();
+        self.mode = mode;
     }
 
     /// The size the window-state file must hold instead of what the plugin
@@ -157,7 +190,7 @@ impl NormalSizeTracker {
     /// Maximized is handled by the plugin itself (it never saves a maximized
     /// size), but correcting it too is harmless: both are the last normal size.
     pub(crate) fn correction(&self) -> Option<(u32, u32)> {
-        if self.abnormal {
+        if self.abnormal() {
             self.last_normal
         } else {
             None
@@ -170,20 +203,42 @@ impl NormalSizeTracker {
     pub(crate) fn correction_always(&self) -> Option<(u32, u32)> {
         self.last_normal
     }
+
+    /// Everything the exit plugin rewrites. The position is only replaced
+    /// when the window closed outside its normal mode: the plugin saved the
+    /// pop-out corner (or the tile / monitor origin), and the next launch
+    /// would open the normal-size window there (BAD-735).
+    pub(crate) fn exit_patch(&self, always_size: bool) -> StatePatch {
+        StatePatch {
+            size: if always_size {
+                self.correction_always()
+            } else {
+                self.correction()
+            },
+            position: if self.abnormal() {
+                self.last_normal_pos
+            } else {
+                None
+            },
+        }
+    }
 }
 
-static TRACKER: Mutex<NormalSizeTracker> = Mutex::new(NormalSizeTracker {
-    last_normal: None,
-    abnormal: false,
-});
+static TRACKER: Mutex<NormalSizeTracker> = Mutex::new(NormalSizeTracker::new());
 
 pub(crate) fn record_resize(mode: WindowMode, inner: (u32, u32)) {
     if let Ok(mut t) = TRACKER.lock() {
         let was = *t;
         t.observe(mode, inner);
-        if was.abnormal != t.abnormal {
+        if was.mode != t.mode {
             log::debug!("[window] fit: mode {mode:?} at {}x{}", inner.0, inner.1);
         }
+    }
+}
+
+pub(crate) fn record_position(mode: WindowMode, pos: (i32, i32)) {
+    if let Ok(mut t) = TRACKER.lock() {
+        t.observe_position(mode, pos);
     }
 }
 
@@ -193,13 +248,25 @@ pub(crate) fn record_mode(mode: WindowMode) {
     }
 }
 
-/// Rewrite the `main` entry's size in the window-state file JSON. Returns the
-/// new JSON, or `None` if the document has no usable `main` entry.
-pub(crate) fn patch_state_json(json: &str, size: (u32, u32)) -> Option<String> {
+/// Rewrite the `main` entry of the window-state file JSON. Returns the new
+/// JSON, or `None` if the document has no usable `main` entry.
+///
+/// `decorated` is always written back as `true`: Prexu never leaves its main
+/// window undecorated on purpose, only the pop-out drops the title bar, and
+/// the plugin saves `DECORATIONS` from whatever the window is at close. A
+/// saved `false` opens the next launch as a frameless window (BAD-735).
+pub(crate) fn patch_state_json(json: &str, patch: &StatePatch) -> Option<String> {
     let mut v: serde_json::Value = serde_json::from_str(json).ok()?;
     let main = v.get_mut("main")?.as_object_mut()?;
-    main.insert("width".into(), size.0.into());
-    main.insert("height".into(), size.1.into());
+    if let Some((w, h)) = patch.size {
+        main.insert("width".into(), w.into());
+        main.insert("height".into(), h.into());
+    }
+    if let Some((x, y)) = patch.position {
+        main.insert("x".into(), x.into());
+        main.insert("y".into(), y.into());
+    }
+    main.insert("decorated".into(), true.into());
     serde_json::to_string(&v).ok()
 }
 
@@ -216,31 +283,27 @@ pub(crate) fn exit_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> 
                 return;
             }
             let always = cfg!(target_os = "linux");
-            let Some(size) = TRACKER.lock().ok().and_then(|t| {
-                if always {
-                    t.correction_always()
-                } else {
-                    t.correction()
-                }
-            }) else {
+            let Some(patch) = TRACKER.lock().ok().map(|t| t.exit_patch(always)) else {
                 return;
             };
             let Ok(dir) = app.path().app_config_dir() else {
                 return;
             };
             let path = dir.join(tauri_plugin_window_state::DEFAULT_FILENAME);
-            let patched = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|s| patch_state_json(&s, size));
-            match patched {
-                Some(json) => match std::fs::write(&path, json) {
+            let Ok(original) = std::fs::read_to_string(&path) else {
+                log::debug!("[window] fit: no window-state file to correct");
+                return;
+            };
+            match patch_state_json(&original, &patch) {
+                Some(json) if json != original => match std::fs::write(&path, json) {
                     Ok(()) => log::info!(
-                        "[window] fit: saved normal content size {}x{} (over the plugin's tiled/pop-out/fullscreen or decoration-inclusive size)",
-                        size.0,
-                        size.1
+                        "[window] fit: corrected saved window state (size {:?}, position {:?}, decorated true)",
+                        patch.size,
+                        patch.position
                     ),
                     Err(e) => log::warn!("[window] fit: could not rewrite window state: {e}"),
                 },
+                Some(_) => {}
                 None => log::debug!("[window] fit: no window-state entry to correct"),
             }
         })
@@ -311,11 +374,33 @@ fn restorable_size(win: &tauri::WebviewWindow) -> Option<(u32, u32)> {
 
 /// Feed the saved-size tracker from the main window's events. Register once.
 pub(crate) fn track_main_window(window: &tauri::WebviewWindow) {
+    // Seed with the geometry the window has now. On Windows and macOS the
+    // restore and the boot fit run before this listener exists, and a window
+    // the user never resizes emits no further normal `Resized`: closing it
+    // from the pop-out then had no normal size to put back, and the plugin's
+    // pop-out size stayed in the file (BAD-735). Not on Linux: there the GTK
+    // size before the boot size guard is the reparent's natural size, and
+    // the always-on correction would save it; Linux gets its normal
+    // `Resized` events when the window maps.
+    #[cfg(not(target_os = "linux"))]
+    {
+        let mode = current_mode(window);
+        if let Some(inner) = restorable_size(window) {
+            record_resize(mode, inner);
+        }
+        if let Ok(pos) = window.outer_position() {
+            record_position(mode, (pos.x, pos.y));
+        }
+    }
     let win = window.clone();
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::Resized(size) => {
             let inner = restorable_size(&win).unwrap_or((size.width, size.height));
             record_resize(current_mode(&win), inner);
+        }
+        // A minimized window is parked off-screen (-32000,-32000 on Windows).
+        tauri::WindowEvent::Moved(pos) if !win.is_minimized().unwrap_or(false) => {
+            record_position(current_mode(&win), (pos.x, pos.y));
         }
         tauri::WindowEvent::CloseRequested { .. } => {
             let mode = current_mode(&win);
@@ -684,10 +769,17 @@ mod tests {
         assert_eq!(t.correction(), Some((1400, 900)));
     }
 
+    fn size_only(size: (u32, u32)) -> StatePatch {
+        StatePatch {
+            size: Some(size),
+            position: None,
+        }
+    }
+
     #[test]
     fn patch_state_json_rewrites_main_size_only() {
         let json = r#"{"main":{"width":1920,"height":2132,"x":0,"y":0,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#;
-        let out = patch_state_json(json, (1600, 1000)).unwrap();
+        let out = patch_state_json(json, &size_only((1600, 1000))).unwrap();
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["main"]["width"], 1600);
         assert_eq!(v["main"]["height"], 1000);
@@ -697,7 +789,82 @@ mod tests {
 
     #[test]
     fn patch_state_json_without_main_is_none() {
-        assert_eq!(patch_state_json("{}", (1, 1)), None);
-        assert_eq!(patch_state_json("not json", (1, 1)), None);
+        assert_eq!(patch_state_json("{}", &size_only((1, 1))), None);
+        assert_eq!(patch_state_json("not json", &size_only((1, 1))), None);
+    }
+
+    /// BAD-735, as measured on win11-test: the boot fit sized the window
+    /// before any listener existed, the user never resized it, played, popped
+    /// out, and closed from the pop-out. The plugin saved the pop-out's
+    /// client size, corner position and `decorated: false`.
+    #[test]
+    fn close_from_popout_restores_seeded_normal_size_position_and_frame() {
+        let mut t = NormalSizeTracker::new();
+        // Seed at registration (after the Win32 boot fit).
+        t.observe(WindowMode::Normal, (1264, 713));
+        t.observe_position(WindowMode::Normal, (0, 0));
+        // Pop-out: the stash is set before SetWindowPos, so the resize and
+        // move it causes already read as PopOut.
+        t.observe(WindowMode::PopOut, (464, 261));
+        t.observe_position(WindowMode::PopOut, (800, 482));
+        // CloseRequested while still popped out (the player teardown does
+        // not clear the pop-out stash).
+        t.observe_mode(WindowMode::PopOut);
+
+        let patch = t.exit_patch(false);
+        assert_eq!(patch.size, Some((1264, 713)));
+        assert_eq!(patch.position, Some((0, 0)));
+
+        let saved = r#"{"main":{"width":464,"height":261,"x":800,"y":482,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":false,"fullscreen":false}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json(saved, &patch).unwrap()).unwrap();
+        assert_eq!(v["main"]["width"], 1264);
+        assert_eq!(v["main"]["height"], 713);
+        assert_eq!(v["main"]["x"], 0);
+        assert_eq!(v["main"]["y"], 0);
+        assert_eq!(v["main"]["decorated"], true);
+        assert_eq!(v["main"]["fullscreen"], false);
+    }
+
+    #[test]
+    fn close_from_fullscreen_restores_normal_size_and_position() {
+        let mut t = NormalSizeTracker::new();
+        t.observe(WindowMode::Normal, (1264, 713));
+        t.observe_position(WindowMode::Normal, (40, 30));
+        t.observe(WindowMode::Fullscreen, (1280, 800));
+        t.observe_position(WindowMode::Fullscreen, (0, 0));
+        t.observe_mode(WindowMode::Fullscreen);
+        let patch = t.exit_patch(false);
+        assert_eq!(patch.size, Some((1264, 713)));
+        assert_eq!(patch.position, Some((40, 30)));
+    }
+
+    #[test]
+    fn close_from_normal_keeps_the_plugins_geometry_but_forces_the_frame() {
+        let mut t = NormalSizeTracker::new();
+        t.observe(WindowMode::Normal, (1264, 713));
+        t.observe_position(WindowMode::Normal, (40, 30));
+        let patch = t.exit_patch(false);
+        assert_eq!(
+            patch,
+            StatePatch {
+                size: None,
+                position: None
+            }
+        );
+        let saved = r#"{"main":{"width":1264,"height":713,"x":41,"y":30,"decorated":false}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json(saved, &patch).unwrap()).unwrap();
+        assert_eq!(v["main"]["width"], 1264);
+        assert_eq!(v["main"]["x"], 41);
+        assert_eq!(v["main"]["decorated"], true);
+    }
+
+    #[test]
+    fn popout_and_tile_positions_are_never_kept_as_normal() {
+        let mut t = NormalSizeTracker::new();
+        t.observe_position(WindowMode::PopOut, (800, 482));
+        t.observe_position(WindowMode::Tiled, (1920, 0));
+        assert_eq!(t.exit_patch(false).position, None);
     }
 }
