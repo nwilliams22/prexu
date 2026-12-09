@@ -207,7 +207,9 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     flexDirection: "column",
     gap: "var(--space-3)",
     minWidth: 0,
-    maxWidth: "min(760px, 60%)",
+    // Wide enough for the whole button row on one line at 1920 px
+    // (BAD-664 board note 1); the summary keeps its own reading width.
+    maxWidth: "min(1000px, 64%)",
   },
 
   cinemaTitle: {
@@ -216,6 +218,7 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
     lineHeight: 1.1,
     letterSpacing: "-0.01em",
+    maxWidth: "760px",
   },
 
   /* ---------- Responsive (mobile) ---------- */

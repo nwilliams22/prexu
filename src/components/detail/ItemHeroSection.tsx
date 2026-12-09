@@ -1035,6 +1035,8 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "center",
   },
   playButton: {
+    whiteSpace: "nowrap",
+    flexShrink: 0,
     background: "var(--accent)",
     color: "var(--on-accent)",
     fontSize: "1rem",
@@ -1044,6 +1046,8 @@ const styles: Record<string, React.CSSProperties> = {
     width: "fit-content",
   },
   secondaryButton: {
+    whiteSpace: "nowrap",
+    flexShrink: 0,
     background: "rgba(255,255,255,0.12)",
     color: "var(--text-primary)",
     fontSize: "0.9rem",
@@ -1055,6 +1059,8 @@ const styles: Record<string, React.CSSProperties> = {
     width: "fit-content",
   },
   fixMatchButton: {
+    whiteSpace: "nowrap",
+    flexShrink: 0,
     display: "inline-flex",
     alignItems: "center",
     gap: "0.35rem",

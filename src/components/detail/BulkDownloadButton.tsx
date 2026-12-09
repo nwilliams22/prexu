@@ -123,6 +123,7 @@ export default function BulkDownloadButton({
 const styles: Record<string, React.CSSProperties> = {
   button: {
     display: "flex",
+    flexShrink: 0,
     alignItems: "center",
     gap: "0.45rem",
     padding: "0.45rem 0.9rem",
