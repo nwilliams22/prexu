@@ -50,8 +50,7 @@ describe("ParticipantOverlay", () => {
       createWatchParticipant({ plexUsername: "host-user", isHost: true }),
     ];
     renderOverlay(participants);
-    // The star badge character
-    expect(screen.getByText("\u2605")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Host" })).toBeInTheDocument();
   });
 
   it("does not show host badge for non-host participants", () => {
@@ -59,7 +58,7 @@ describe("ParticipantOverlay", () => {
       createWatchParticipant({ plexUsername: "guest-user", isHost: false }),
     ];
     renderOverlay(participants);
-    expect(screen.queryByText("\u2605")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Host" })).not.toBeInTheDocument();
   });
 
   it("has accessible role and label", () => {

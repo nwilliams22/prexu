@@ -4,6 +4,8 @@ import { useInvites } from "../hooks/useInvites";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { playNotificationSound } from "../utils/notificationSound";
 import type { WatchInvite } from "../types/watch-together";
+import { ChevronLeft, ChevronRight, Clock, Play, Users } from "lucide-react";
+import "./WatchTogether.css";
 
 import { INVITE_TTL_MS, inviteTimeLeft } from "../services/watch-invites";
 
@@ -58,13 +60,13 @@ function InviteNotification() {
   if (!invite) return null;
 
   return (
-    <div style={styles.overlay}>
+    <div className="wt-scrim wt-scrim-invite">
       <div
         ref={cardRef}
         role="alertdialog"
         aria-modal="true"
         aria-label={`Watch invite from ${invite.senderUsername}`}
-        style={styles.card}
+        className="wt-panel wt-invite"
       >
         <InviteCard
           key={invite.sessionId}
@@ -75,35 +77,29 @@ function InviteNotification() {
 
         {/* Multi-invite navigation */}
         {invites.length > 1 && (
-          <div style={styles.nav}>
+          <div className="wt-invite-nav">
             <button
+              type="button"
+              className="wt-icon-btn"
+              aria-label="Previous invite"
               onClick={() => setCurrentIndex((i) => Math.max(i - 1, 0))}
               disabled={safeIndex === 0}
-              style={{
-                ...styles.navButton,
-                opacity: safeIndex === 0 ? 0.3 : 1,
-              }}
             >
-              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
+              <ChevronLeft size={18} aria-hidden="true" />
             </button>
-            <span style={styles.navText}>
+            <span className="wt-muted">
               {safeIndex + 1} of {invites.length} invites
             </span>
             <button
+              type="button"
+              className="wt-icon-btn"
+              aria-label="Next invite"
               onClick={() =>
                 setCurrentIndex((i) => Math.min(i + 1, invites.length - 1))
               }
               disabled={safeIndex === invites.length - 1}
-              style={{
-                ...styles.navButton,
-                opacity: safeIndex === invites.length - 1 ? 0.3 : 1,
-              }}
             >
-              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
+              <ChevronRight size={18} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -152,165 +148,46 @@ function InviteCard({
 
   return (
     <>
+      <p className="wt-eyebrow"><Users size={14} aria-hidden="true" />Watch Together</p>
       {/* Avatar + sender info */}
-      <div style={styles.senderRow}>
+      <span className="wt-avatar wt-avatar-ring">
         {invite.senderThumb ? (
-          <img src={invite.senderThumb} alt="" style={styles.avatar} />
+          <img src={invite.senderThumb} alt="" />
         ) : (
-          <div style={styles.avatarPlaceholder}>
+          <span className="wt-avatar-initial">
             {invite.senderUsername[0]?.toUpperCase()}
-          </div>
+          </span>
         )}
-        <div style={styles.senderInfo}>
-          <span style={styles.senderName}>{invite.senderUsername}</span>
-          <span style={styles.inviteLabel}>invited you to watch</span>
-        </div>
+      </span>
+      <div className="wt-invite-from">
+        <span>{invite.senderUsername}</span>
+        <span className="wt-muted">invited you to watch</span>
       </div>
 
       {/* Media title */}
-      <div style={styles.mediaTitle}>{invite.mediaTitle}</div>
+      <p className="wt-invite-title">{invite.mediaTitle}</p>
 
       {/* Countdown */}
-      <div style={styles.countdown}>
+      <p className="wt-muted wt-countdown">
+        <Clock size={14} aria-hidden="true" />
         Invite expires in {timeStr}
-      </div>
-
-      <button onClick={onLater} style={styles.declineButton}>Later</button>
+      </p>
 
       {/* Actions */}
-      <div style={styles.actions}>
-        <button onClick={handleJoin} style={styles.joinButton}>
+      <div className="wt-invite-actions">
+        <button type="button" onClick={handleJoin} className="wt-btn wt-btn-primary">
+          <Play size={16} fill="currentColor" aria-hidden="true" />
           Join Session
         </button>
-        <button onClick={onDismiss} style={styles.declineButton}>
+        <button type="button" onClick={onLater} className="wt-btn">
+          Later
+        </button>
+        <button type="button" onClick={onDismiss} className="wt-btn wt-btn-ghost">
           Decline
         </button>
       </div>
     </>
   );
 }
-
-const styles: Record<string, React.CSSProperties> = {
-  overlay: {
-    position: "fixed",
-    inset: 0,
-    background: "rgba(0, 0, 0, 0.6)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 1100,
-    animation: "overlayFadeIn 0.2s ease-out",
-  },
-  card: {
-    background: "var(--bg-secondary)",
-    border: "2px solid var(--accent)",
-    borderRadius: "16px",
-    padding: "2rem",
-    width: "400px",
-    maxWidth: "90vw",
-    display: "flex",
-    flexDirection: "column",
-    gap: "1.25rem",
-    boxShadow: "0 12px 40px rgba(0, 0, 0, 0.6)",
-    animation: "modalSlideUp 0.3s ease-out",
-  },
-  senderRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "1rem",
-  },
-  avatar: {
-    width: "56px",
-    height: "56px",
-    borderRadius: "50%",
-    objectFit: "cover" as const,
-    flexShrink: 0,
-    border: "2px solid var(--accent)",
-  },
-  avatarPlaceholder: {
-    width: "56px",
-    height: "56px",
-    borderRadius: "50%",
-    background: "var(--bg-card)",
-    border: "2px solid var(--accent)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "1.25rem",
-    fontWeight: 700,
-    color: "var(--accent)",
-    flexShrink: 0,
-  },
-  senderInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.15rem",
-  },
-  senderName: {
-    fontSize: "1.1rem",
-    fontWeight: 700,
-    color: "var(--accent)",
-  },
-  inviteLabel: {
-    fontSize: "0.85rem",
-    color: "var(--text-secondary)",
-  },
-  mediaTitle: {
-    fontSize: "1.25rem",
-    fontWeight: 600,
-    color: "var(--text-primary)",
-    textAlign: "center",
-    padding: "0.5rem 0",
-  },
-  countdown: {
-    fontSize: "0.85rem",
-    color: "var(--text-secondary)",
-    textAlign: "center",
-  },
-  actions: {
-    display: "flex",
-    gap: "0.75rem",
-    justifyContent: "center",
-  },
-  joinButton: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    border: "none",
-    borderRadius: "8px",
-    padding: "0.5rem 1.25rem",
-    fontSize: "0.9rem",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  declineButton: {
-    background: "transparent",
-    color: "var(--text-secondary)",
-    border: "1px solid var(--border)",
-    borderRadius: "8px",
-    padding: "0.5rem 1.25rem",
-    fontSize: "0.9rem",
-    cursor: "pointer",
-  },
-  nav: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "0.75rem",
-    borderTop: "1px solid var(--border)",
-    paddingTop: "1rem",
-  },
-  navButton: {
-    background: "transparent",
-    color: "var(--text-secondary)",
-    border: "none",
-    cursor: "pointer",
-    padding: "0.25rem",
-    display: "flex",
-  },
-  navText: {
-    fontSize: "0.8rem",
-    color: "var(--text-secondary)",
-  },
-};
 
 export default InviteNotification;

@@ -37,6 +37,7 @@ import { usePlayerLifecycle } from "../hooks/player/usePlayerLifecycle";
 import { usePostPlay } from "../hooks/player/usePostPlay";
 import PlayerControls from "../components/PlayerControls";
 import WatchTogetherMediaDetails from "../components/WatchTogetherMediaDetails";
+import { ArrowLeft, Users } from "lucide-react";
 import WatchTogetherLobby from "../components/WatchTogetherLobby";
 import ParticipantOverlay from "../components/ParticipantOverlay";
 import SyncIndicator from "../components/SyncIndicator";
@@ -992,12 +993,13 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
       )}
       </div>
       {wt.isInSession && !inLobby && !showSessionRoster && chromeVisible && (
-        <button type="button" style={{ position: "absolute", top: "4rem", right: "1rem", zIndex: 100 }}
-          onClick={() => setShowSessionRoster(true)}>Manage session</button>
+        <button type="button" className="wt-glass wt-pill-btn"
+          onClick={() => setShowSessionRoster(true)}><Users size={16} aria-hidden="true" />Manage session</button>
       )}
       {(inLobby || showSessionRoster) && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 1000, overflowY: "auto", background: "var(--bg-primary)" }}>
-          {!inLobby && <button type="button" onClick={() => setShowSessionRoster(false)}>Back to playback</button>}
+        <div className="watch-lobby-layer">
+          {!inLobby && <button type="button" className="wt-btn wt-btn-ghost watch-lobby-back"
+            onClick={() => setShowSessionRoster(false)}><ArrowLeft size={16} aria-hidden="true" />Back to playback</button>}
           <WatchTogetherLobby
             snapshot={wt.lobby ?? {
               sessionId: wt.sessionId ?? "", phase: "lobby", hostAway: false,
