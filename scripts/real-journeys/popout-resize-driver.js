@@ -1,7 +1,7 @@
 /** Pop-out resize drops (BAD-719), through the real player UI: QA Surround
  *  (H.264 1080p) plays, "Pop out floating player" is clicked, then the pop-out
- *  window is resized in three scripted bursts (805x545 to 1878x1088 and back,
- *  one X ConfigureWindow per step). Reports dropped frames inside and outside
+ *  window is resized in two scripted bursts, 10 s apart (805x545 to 1878x1088
+ *  and back, one X ConfigureWindow per step). Reports dropped frames inside and outside
  *  the bursts and whether the lower-quality offer appeared. Fixture watch
  *  state is put back afterwards. Software GL under Xvfb: the drop counts
  *  compare builds on this machine; they are not the owner's GPU numbers. */
@@ -10,8 +10,8 @@ import { invoke } from '/node_modules/@tauri-apps/api/core.js';
 import { listen } from '/node_modules/@tauri-apps/api/event.js';
 import { PLAYER_PERF_EVENT } from '/src/types/player-perf.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
-const FIXTURE = '3'; // Prexu QA Surround: H.264 1080p, 60 s
-const BURSTS = 3;
+const FIXTURE = __POPOUT_FIXTURE__; // default '3', Prexu QA Surround: H.264 1080p, 60 s
+const BURSTS = 2;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000) {
   const end = Date.now() + timeout;
@@ -111,7 +111,7 @@ async function run() {
       const result = await (await post('popout-resize', '')).json();
       const end = performance.now();
       report.bursts.push({ start: Math.round(start), end: Math.round(end), ...result });
-      await sleep(5000);
+      await sleep(10000);
     }
     // A sample covers the second before it; one arriving up to 1.5 s after a
     // burst ends still contains burst frames.

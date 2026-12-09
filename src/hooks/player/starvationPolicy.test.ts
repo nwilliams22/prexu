@@ -142,7 +142,7 @@ describe("createStarvationDetector", () => {
       startGraceMs: 5_000,
       settleGraceMs: 3_000,
       disturbanceGraceMs: 1_500,
-      disturbanceBudgetMs: 6_000,
+      disturbanceBudgetMs: 10_000,
       disturbanceBudgetWindowMs: 30_000,
     });
   });

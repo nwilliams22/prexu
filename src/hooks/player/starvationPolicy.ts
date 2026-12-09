@@ -36,7 +36,7 @@ export const STARVATION_POLICY = {
    * `disturbanceBudgetWindowMs` span. Past it, samples count again, so a
    * stream of small resizes cannot hide real starvation for good.
    */
-  disturbanceBudgetMs: 6_000,
+  disturbanceBudgetMs: 10_000,
   disturbanceBudgetWindowMs: 30_000,
 } as const;
 

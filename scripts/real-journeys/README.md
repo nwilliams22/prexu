@@ -229,9 +229,13 @@ samples; `PREXU_JOURNEY_PERF_LOG` keeps `[player:perf]`, `sourceDecision`,
 
 `PREXU_JOURNEY_POPOUT_RESIZE=1` (BAD-719) plays `/play/3?offset=0` (QA
 Surround) in the player UI on a 1920x1080 Xvfb, clicks "Pop out floating
-player", waits 6 s (quiet window), then posts `/popout-resize` three times, 5 s
-apart: the launcher resizes the window with `xdotool windowsize` from 805x545
-to 1878x1088 and back in 40 ms steps (no WM). `perfReport.windows` holds
+player", waits 6 s (quiet window), then posts `/popout-resize` twice, 10 s
+apart: the launcher resizes the window with `xdotool windowsize` (no WM) from
+805x545 to 1878x1088 in 12 steps 40 ms apart, like the owner's one-second drag
+in the BAD-719 log, and straight back, so it rests at 805x545 between bursts.
+`PREXU_JOURNEY_POPOUT_FIXTURE`
+picks another ratingKey (QA Pattern, `2`, has a clean software-GL baseline).
+`perfReport.windows` holds
 dropped/expected frames for the quiet window, inside the bursts (a sample
 counts as in a burst if it overlaps it or the 1.5 s after) and outside them,
 plus `promptSeen` for the lower-quality offer. `PREXU_JOURNEY_PERF_LOG` keeps

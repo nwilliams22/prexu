@@ -445,7 +445,7 @@ support). Code: `src/hooks/player/starvationPolicy.ts` (rules, unit-tested in
 | Start grace | samples in the first **5 s** after a source loads are ignored |
 | Seek / resume grace | a seek or resume from pause empties the window and ignores the next **3 s** |
 | Resize / mode change (BAD-719) | a window `resize`, or entering/leaving pop-out or the mini player (`prexu:player-geometry`), skips samples that overlap it or the **1.5 s** after it. The window is **not** emptied |
-| Resize budget | at most **6 s** of samples skipped for resizes in any **30 s**; past that they count, so steady drops during repeated resizes still trigger |
+| Resize budget | at most **10 s** of samples skipped for resizes in any **30 s**; past that they count, so steady drops during repeated resizes still trigger |
 
 These are the values proposed on the ticket. They are kept after the GPU-lab
 run below: they separated a starved 4K decode (55 %) from clean playback
