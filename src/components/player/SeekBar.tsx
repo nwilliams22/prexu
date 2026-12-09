@@ -1,22 +1,97 @@
 /**
- * Seek bar UI — progress track, buffered range, draggable thumb,
- * hover tooltip, and flanking time labels.
+ * Seek bar UI (A · Cinema, BAD-665): a full-width timeline with chapter
+ * ticks, the elapsed time and current chapter on the left, the remaining
+ * time and "Ends HH:MM" on the right, a draggable thumb, the buffered range,
+ * and a scrub preview on hover that shows the hovered chapter's still (when
+ * Plex generated one) with the time and chapter name.
  */
 
 import type { UseSeekBarResult } from "../../hooks/useSeekBar";
+import type { PlexChapter } from "../../types/library";
 import { formatTime, getEndsAt } from "../../utils/time-format";
+import "./PlayerChrome.css";
 
 interface SeekBarProps {
   seekBar: UseSeekBarResult;
   currentTime: number;
   duration: number;
   mobile: boolean;
+  chapters?: PlexChapter[];
+  /** Builds a chapter still URL; width/height are a size hint. */
+  stillUrl?: (path: string, width?: number, height?: number) => string;
 }
 
-function SeekBar({ seekBar, currentTime, duration, mobile }: SeekBarProps) {
+/** Chapter containing `seconds`, or null when there are no chapters. */
+export function chapterAt(
+  chapters: PlexChapter[] | undefined,
+  seconds: number,
+): PlexChapter | null {
+  if (!chapters || chapters.length === 0) return null;
+  const ms = seconds * 1000;
+  let found: PlexChapter | null = null;
+  for (const ch of chapters) {
+    if (ch.startTimeOffset <= ms) found = ch;
+    else break;
+  }
+  return found;
+}
+
+/** "Chapter 3 · The Oude Kerk", or "Chapter 3" when Plex has no name. */
+export function chapterLabel(ch: PlexChapter): string {
+  const name = ch.tag?.trim();
+  return name && !/^chapter\s*\d+$/i.test(name)
+    ? `Chapter ${ch.index} · ${name}`
+    : `Chapter ${ch.index}`;
+}
+
+/** Preview card width in px; used to keep the card inside the bar. */
+const PREVIEW_W = 176;
+
+function SeekBar({
+  seekBar,
+  currentTime,
+  duration,
+  mobile,
+  chapters,
+  stillUrl,
+}: SeekBarProps) {
+  const current = chapterAt(chapters, currentTime);
+  const hovered =
+    seekBar.hoverTime !== null ? chapterAt(chapters, seekBar.hoverTime) : null;
+  const ticks =
+    duration > 0 && chapters && chapters.length > 1
+      ? chapters
+          .slice(1)
+          .map((ch) => (ch.startTimeOffset / 1000 / duration) * 100)
+          .filter((pct) => pct > 0 && pct < 100)
+      : [];
+  const barWidth = seekBar.seekBarRef.current?.clientWidth ?? 0;
+  const previewLeft =
+    barWidth > PREVIEW_W
+      ? Math.min(Math.max(seekBar.hoverX, PREVIEW_W / 2), barWidth - PREVIEW_W / 2)
+      : seekBar.hoverX;
+  const previewStill =
+    hovered?.thumb && stillUrl ? stillUrl(hovered.thumb, 320, 180) : null;
+
   return (
-    <div style={styles.seekRow}>
-      <span style={styles.seekTimeLabel}>{formatTime(currentTime)}</span>
+    <div className="pc-seek" data-mobile={mobile || undefined}>
+      <div className="pc-seek-labels">
+        <span className="pc-seek-time">
+          {formatTime(currentTime)}
+          {current && (
+            <span className="pc-seek-chapter" data-testid="seek-chapter">
+              {" · "}
+              {chapterLabel(current)}
+            </span>
+          )}
+        </span>
+        <span className="pc-seek-right">
+          {duration > 0 && (
+            <span className="pc-seek-ends">Ends {getEndsAt(currentTime, duration)}</span>
+          )}
+          <span className="pc-seek-time">-{formatTime(duration - currentTime)}</span>
+        </span>
+      </div>
       <div
         ref={seekBar.seekBarRef}
         role="slider"
@@ -24,12 +99,13 @@ function SeekBar({ seekBar, currentTime, duration, mobile }: SeekBarProps) {
         aria-valuemin={0}
         aria-valuemax={Math.floor(duration)}
         aria-valuenow={Math.floor(currentTime)}
-        aria-valuetext={formatTime(currentTime)}
+        aria-valuetext={
+          current
+            ? `${formatTime(currentTime)}, ${chapterLabel(current)}`
+            : formatTime(currentTime)
+        }
         tabIndex={0}
-        style={{
-          ...styles.seekBarContainer,
-          ...(mobile ? { height: "32px" } : {}),
-        }}
+        className="pc-seek-bar"
         onMouseDown={seekBar.handleSeekMouseDown}
         onMouseMove={seekBar.handleSeekHover}
         onMouseLeave={seekBar.clearHover}
@@ -40,148 +116,48 @@ function SeekBar({ seekBar, currentTime, duration, mobile }: SeekBarProps) {
         {/* Full-length track (BAD-624): without it only the buffered and
             played ranges are painted, so the bar looked like it spanned
             just the readahead window instead of the whole row. */}
-        <div data-testid="seek-track" style={styles.seekBarTrack} />
-        {/* Buffered range */}
+        <div data-testid="seek-track" className="pc-seek-track" />
         <div
-          style={{
-            ...styles.seekBarBuffered,
-            width: `${seekBar.bufferedPercent}%`,
-          }}
+          className="pc-seek-buffered"
+          style={{ width: `${seekBar.bufferedPercent}%` }}
         />
-        {/* Progress */}
         <div
-          style={{
-            ...styles.seekBarProgress,
-            width: `${seekBar.progressPercent}%`,
-          }}
+          className="pc-seek-progress"
+          style={{ width: `${seekBar.progressPercent}%` }}
         />
-        {/* Thumb */}
+        {ticks.map((pct) => (
+          <span
+            key={pct}
+            className="pc-seek-tick"
+            data-testid="seek-chapter-tick"
+            style={{ left: `${pct}%` }}
+            aria-hidden="true"
+          />
+        ))}
         <div
-          style={{
-            ...styles.seekBarThumb,
-            left: `${seekBar.progressPercent}%`,
-            ...(mobile
-              ? { width: "20px", height: "20px", marginTop: "-10px", marginLeft: "-10px" }
-              : {}),
-          }}
+          className="pc-seek-thumb"
+          style={{ left: `${seekBar.progressPercent}%` }}
         />
-        {/* Hover tooltip */}
         {seekBar.hoverTime !== null && (
           <div
-            style={{
-              ...styles.seekTooltip,
-              left: `${seekBar.hoverX}px`,
-            }}
+            className="pc-seek-preview"
+            data-testid="seek-preview"
+            style={{ left: `${previewLeft}px` }}
           >
-            {formatTime(seekBar.hoverTime)}
+            {previewStill && (
+              <img className="pc-seek-preview-still" src={previewStill} alt="" />
+            )}
+            <span className="pc-seek-preview-label">
+              {formatTime(seekBar.hoverTime)}
+              {hovered && (
+                <span className="pc-seek-preview-chapter">{chapterLabel(hovered)}</span>
+              )}
+            </span>
           </div>
-        )}
-      </div>
-      <div style={styles.seekTimeRight}>
-        <span style={styles.seekTimeLabel}>
-          -{formatTime(duration - currentTime)}
-        </span>
-        {duration > 0 && (
-          <span style={styles.endsAt}>
-            Ends {getEndsAt(currentTime, duration)}
-          </span>
         )}
       </div>
     </div>
   );
 }
-
-const styles: Record<string, React.CSSProperties> = {
-  seekRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.75rem",
-    marginBottom: "0.5rem",
-  },
-  seekTimeLabel: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: "0.8rem",
-    fontVariantNumeric: "tabular-nums",
-    whiteSpace: "nowrap",
-    minWidth: "3.5rem",
-    textAlign: "center",
-  },
-  seekBarContainer: {
-    position: "relative",
-    height: "20px",
-    display: "flex",
-    alignItems: "center",
-    cursor: "pointer",
-    flex: 1,
-  },
-  seekBarTrack: {
-    position: "absolute",
-    top: "50%",
-    left: 0,
-    right: 0,
-    height: "4px",
-    marginTop: "-2px",
-    background: "rgba(255,255,255,0.12)",
-    borderRadius: "2px",
-    pointerEvents: "none",
-  },
-  seekBarBuffered: {
-    position: "absolute",
-    top: "50%",
-    left: 0,
-    height: "4px",
-    marginTop: "-2px",
-    background: "rgba(255,255,255,0.25)",
-    borderRadius: "2px",
-    pointerEvents: "none",
-  },
-  seekBarProgress: {
-    position: "absolute",
-    top: "50%",
-    left: 0,
-    height: "4px",
-    marginTop: "-2px",
-    background: "var(--accent)",
-    borderRadius: "2px",
-    pointerEvents: "none",
-  },
-  seekBarThumb: {
-    position: "absolute",
-    top: "50%",
-    width: "14px",
-    height: "14px",
-    marginTop: "-7px",
-    marginLeft: "-7px",
-    background: "var(--accent)",
-    borderRadius: "50%",
-    pointerEvents: "none",
-    boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
-  },
-  seekTooltip: {
-    position: "absolute",
-    bottom: "22px",
-    transform: "translateX(-50%)",
-    background: "rgba(0,0,0,0.85)",
-    color: "var(--text-primary)",
-    fontSize: "0.75rem",
-    padding: "2px 6px",
-    borderRadius: "3px",
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-  },
-  seekTimeRight: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: "0.1rem",
-    minWidth: "3.5rem",
-  },
-  endsAt: {
-    color: "rgba(255,255,255,0.5)",
-    fontSize: "0.75rem",
-    fontVariantNumeric: "tabular-nums",
-    whiteSpace: "nowrap",
-  },
-};
 
 export default SeekBar;

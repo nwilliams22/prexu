@@ -934,6 +934,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
       {!player.isLoading && !player.playbackError && (
         <PlayerControls
           player={player}
+          stillUrl={postPlayPosterUrl}
           onTogglePlay={togglePlay}
           onExit={lifecycle.exit}
           onPrevious={hasPrevious ? handlePreviousFromTopBar : undefined}

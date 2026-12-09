@@ -19,6 +19,7 @@
  * component is memoized to avoid.
  */
 
+import { AudioLines, Captions, Ellipsis, ListVideo, Maximize, Minimize, Minimize2, PictureInPicture, PictureInPicture2, SlidersHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
 import { memo, useState, useEffect, useRef, useCallback } from "react";
 import type { PlayerChrome } from "../../hooks/usePlayer";
 import type { AudioEnhancementsResult } from "../../hooks/useAudioEnhancements";
@@ -282,12 +283,7 @@ function ControlsBottomBar({
       key: "subtitles",
       label: "Subtitles",
       icon: (
-        <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-          <rect x={2} y={4} width={20} height={16} rx={2} />
-          <line x1={6} y1={12} x2={10} y2={12} />
-          <line x1={14} y1={12} x2={18} y2={12} />
-          <line x1={6} y1={16} x2={18} y2={16} />
-        </svg>
+        <Captions size={16} aria-hidden="true" />
       ),
       onClick: openSubtitles,
       active: player.selectedSubtitleId !== null,
@@ -308,11 +304,7 @@ function ControlsBottomBar({
       key: "audio",
       label: "Audio",
       icon: (
-        <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-          <path d="M9 18V5l12-2v13" />
-          <circle cx={6} cy={18} r={3} />
-          <circle cx={18} cy={16} r={3} />
-        </svg>
+        <AudioLines size={16} aria-hidden="true" />
       ),
       onClick: openAudio,
     });
@@ -322,14 +314,7 @@ function ControlsBottomBar({
         key: "enhancements",
         label: "Audio enhancements",
         icon: (
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-            <line x1={5} y1={3} x2={5} y2={21} />
-            <circle cx={5} cy={14} r={2.5} fill="currentColor" />
-            <line x1={12} y1={3} x2={12} y2={21} />
-            <circle cx={12} cy={8} r={2.5} fill="currentColor" />
-            <line x1={19} y1={3} x2={19} y2={21} />
-            <circle cx={19} cy={16} r={2.5} fill="currentColor" />
-          </svg>
+          <SlidersHorizontal size={16} aria-hidden="true" />
         ),
         onClick: openEnhancements,
         active:
@@ -343,13 +328,7 @@ function ControlsBottomBar({
         key: "queue",
         label: "Playback queue",
         icon: (
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-            <line x1={4} y1={6} x2={16} y2={6} />
-            <line x1={4} y1={10} x2={16} y2={10} />
-            <line x1={4} y1={14} x2={12} y2={14} />
-            <line x1={4} y1={18} x2={10} y2={18} />
-            <polygon points="16,14 22,17 16,20" fill="currentColor" stroke="none" />
-          </svg>
+          <ListVideo size={16} aria-hidden="true" />
         ),
         onClick: activateQueue,
         badge: queueCount,
@@ -361,10 +340,7 @@ function ControlsBottomBar({
         key: "minimize",
         label: isMinimizeActive ? "Restore from minimize" : "Minimize player to corner",
         icon: (
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <rect x={3} y={3} width={14} height={14} rx={2} />
-            <rect x={11} y={11} width={10} height={10} rx={2} fill="currentColor" opacity={0.35} />
-          </svg>
+          <Minimize2 size={16} aria-hidden="true" />
         ),
         onClick: onMinimize,
         active: isMinimizeActive,
@@ -420,22 +396,9 @@ function ControlsBottomBar({
                   aria-label={player.isMuted ? "Unmute" : "Mute"}
                 >
                   {player.isMuted || player.volume === 0 ? (
-                    <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="currentColor" />
-                      <line x1={23} y1={9} x2={17} y2={15} />
-                      <line x1={17} y1={9} x2={23} y2={15} />
-                    </svg>
+                    <VolumeX size={iconSmall} aria-hidden="true" />
                   ) : (
-                    <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="currentColor" />
-                      <path d="M15.54 8.46a5 5 0 010 7.07" />
-                      {player.volume > 0.5 && (
-                        <path d="M19.07 4.93a10 10 0 010 14.14" />
-                      )}
-                      {player.volume > 1 && (
-                        <path d="M21.07 2.93a14 14 0 010 18.14" stroke="var(--accent)" strokeWidth={1.5} />
-                      )}
-                    </svg>
+                    player.volume > 0.5 ? <Volume2 size={iconSmall} aria-hidden="true" color={player.volume > 1 ? "var(--accent)" : undefined} /> : <Volume1 size={iconSmall} aria-hidden="true" />
                   )}
                 </button>
                 {volumeOpen && (
@@ -516,12 +479,7 @@ function ControlsBottomBar({
                 }}
                 aria-label="Subtitles"
               >
-                <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <rect x={2} y={4} width={20} height={16} rx={2} />
-                  <line x1={6} y1={12} x2={10} y2={12} />
-                  <line x1={14} y1={12} x2={18} y2={12} />
-                  <line x1={6} y1={16} x2={18} y2={16} />
-                </svg>
+                <Captions size={iconSmall} aria-hidden="true" />
               </button>
             )}
 
@@ -538,11 +496,7 @@ function ControlsBottomBar({
                   }}
                   aria-label="Audio"
                 >
-                  <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M9 18V5l12-2v13" />
-                    <circle cx={6} cy={18} r={3} />
-                    <circle cx={18} cy={16} r={3} />
-                  </svg>
+                  <AudioLines size={iconSmall} aria-hidden="true" />
                 </button>
 
                 {audioEnhancements && !mobile && (
@@ -557,14 +511,7 @@ function ControlsBottomBar({
                     }}
                     aria-label="Audio enhancements"
                   >
-                    <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
-                      <line x1={5} y1={3} x2={5} y2={21} />
-                      <circle cx={5} cy={14} r={2.5} fill="currentColor" />
-                      <line x1={12} y1={3} x2={12} y2={21} />
-                      <circle cx={12} cy={8} r={2.5} fill="currentColor" />
-                      <line x1={19} y1={3} x2={19} y2={21} />
-                      <circle cx={19} cy={16} r={2.5} fill="currentColor" />
-                    </svg>
+                    <SlidersHorizontal size={iconSmall} aria-hidden="true" />
                   </button>
                 )}
 
@@ -577,13 +524,7 @@ function ControlsBottomBar({
                     }}
                     aria-label="Playback queue"
                   >
-                    <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-                      <line x1={4} y1={6} x2={16} y2={6} />
-                      <line x1={4} y1={10} x2={16} y2={10} />
-                      <line x1={4} y1={14} x2={12} y2={14} />
-                      <line x1={4} y1={18} x2={10} y2={18} />
-                      <polygon points="16,14 22,17 16,20" fill="currentColor" stroke="none" />
-                    </svg>
+                    <ListVideo size={iconSmall} aria-hidden="true" />
                     {queueCount !== undefined && queueCount > 0 && (
                       <span style={styles.queueBadge}>{queueCount}</span>
                     )}
@@ -610,27 +551,7 @@ function ControlsBottomBar({
                     }
                   >
                     {/* "Window-restore-down" style: small box inside large box */}
-                    <svg
-                      width={iconSmall}
-                      height={iconSmall}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <rect x={3} y={3} width={14} height={14} rx={2} />
-                      <rect
-                        x={11}
-                        y={11}
-                        width={10}
-                        height={10}
-                        rx={2}
-                        fill="currentColor"
-                        opacity={0.35}
-                      />
-                    </svg>
+                    <Minimize2 size={iconSmall} aria-hidden="true" />
                   </button>
                 )}
               </>
@@ -651,11 +572,7 @@ function ControlsBottomBar({
                 aria-haspopup="menu"
                 aria-expanded={moreMenuOpen}
               >
-                <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="currentColor">
-                  <circle cx={5} cy={12} r={2} />
-                  <circle cx={12} cy={12} r={2} />
-                  <circle cx={19} cy={12} r={2} />
-                </svg>
+                <Ellipsis size={iconSmall} aria-hidden="true" />
               </button>
             )}
 
@@ -692,17 +609,9 @@ function ControlsBottomBar({
                 }
               >
                 {isPiPActive ? (
-                  <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <rect x={2} y={3} width={20} height={14} rx={2} />
-                    <rect x={10} y={9} width={8} height={6} rx={1} fill="currentColor" opacity={0.3} />
-                    <path d="M18 21H6" />
-                  </svg>
+                  <PictureInPicture2 size={iconSmall} aria-hidden="true" />
                 ) : (
-                  <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <rect x={2} y={3} width={20} height={14} rx={2} />
-                    <rect x={10} y={9} width={8} height={6} rx={1} />
-                    <path d="M18 21H6" />
-                  </svg>
+                  <PictureInPicture size={iconSmall} aria-hidden="true" />
                 )}
               </button>
             )}
@@ -718,19 +627,9 @@ function ControlsBottomBar({
               aria-label={player.isFullscreen ? "Exit fullscreen" : "Fullscreen"}
             >
               {player.isFullscreen ? (
-                <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <polyline points="4 14 8 14 8 18" />
-                  <polyline points="20 10 16 10 16 6" />
-                  <polyline points="14 4 14 8 18 8" />
-                  <polyline points="10 20 10 16 6 16" />
-                </svg>
+                <Minimize size={iconSmall} aria-hidden="true" />
               ) : (
-                <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <polyline points="15 3 21 3 21 9" />
-                  <polyline points="9 21 3 21 3 15" />
-                  <polyline points="21 3 14 10" />
-                  <polyline points="3 21 10 14" />
-                </svg>
+                <Maximize size={iconSmall} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -800,25 +699,44 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: "0.75rem",
   },
+  // Glass pills (A · Cinema): the controls are a fixed overlay, the one
+  // place blur is allowed (BAD-639). Two grouped pills keep the number of
+  // blurred layers over video small; Reduced makes them solid.
   controlsLeft: {
     display: "flex",
     alignItems: "center",
-    gap: "0.5rem",
+    gap: "0.25rem",
+    padding: "4px",
+    borderRadius: "999px",
+    background: "var(--player-overlay-bg)",
+    backdropFilter: "var(--overlay-blur)",
+    WebkitBackdropFilter: "var(--overlay-blur)",
+    border: "1px solid var(--player-overlay-border)",
   },
   controlsRight: {
     display: "flex",
     alignItems: "center",
     gap: "0.25rem",
+    padding: "4px",
+    borderRadius: "999px",
+    background: "var(--player-overlay-bg)",
+    backdropFilter: "var(--overlay-blur)",
+    WebkitBackdropFilter: "var(--overlay-blur)",
+    border: "1px solid var(--player-overlay-border)",
   },
+  // A · Cinema: round, transparent button inside a glass pill (BAD-665).
   controlButton: {
     background: "transparent",
-    color: "var(--text-primary)",
-    padding: "0.35rem",
+    color: "var(--player-overlay-text)",
+    minWidth: "40px",
+    height: "40px",
+    padding: "0 0.5rem",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: "4px",
+    borderRadius: "999px",
   },
   volumeContainer: {
     position: "relative",

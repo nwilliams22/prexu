@@ -1,0 +1,151 @@
+/* Player chrome, A · Cinema (BAD-665).
+
+   The player is dark in every theme, so colours come from the
+   --player-overlay-* tokens and the .cinema-dark scope. Glass pills use
+   --player-overlay-bg + --overlay-blur: the controls are a fixed overlay, the
+   one place blur is allowed (BAD-639). Reduced effects swap the blur for a
+   solid panel through the global data-fx-blur rules in styles.css. */
+
+/* ── Timeline ───────────────────────────────────────────────────────────── */
+
+.pc-seek {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.pc-seek-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  font-size: clamp(13px, 0.75vw, 20px);
+  color: rgb(var(--player-overlay-text-rgb) / 0.85);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pc-seek-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-seek-chapter {
+  color: var(--player-overlay-text);
+  font-weight: 700;
+}
+.pc-seek-right {
+  display: inline-flex;
+  gap: var(--space-3);
+}
+.pc-seek-ends {
+  color: rgb(var(--player-overlay-text-rgb) / 0.6);
+}
+
+.pc-seek-bar {
+  position: relative;
+  height: 20px;
+  cursor: pointer;
+}
+.pc-seek[data-mobile] .pc-seek-bar {
+  height: 32px;
+}
+.pc-seek-bar:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+
+.pc-seek-track,
+.pc-seek-buffered,
+.pc-seek-progress {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  pointer-events: none;
+  transition: height 0.12s ease, margin-top 0.12s ease;
+}
+.pc-seek-track {
+  right: 0;
+  background: rgb(var(--player-overlay-text-rgb) / 0.16);
+}
+.pc-seek-buffered {
+  background: rgb(var(--player-overlay-text-rgb) / 0.3);
+}
+.pc-seek-progress {
+  background: var(--accent-grad);
+}
+.pc-seek-bar:hover .pc-seek-track,
+.pc-seek-bar:hover .pc-seek-buffered,
+.pc-seek-bar:hover .pc-seek-progress {
+  height: 6px;
+  margin-top: -3px;
+}
+
+.pc-seek-tick {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 8px;
+  margin: -4px 0 0 -1.5px;
+  border-radius: 1px;
+  background: rgb(var(--scrim-rgb) / 0.85);
+  pointer-events: none;
+}
+
+.pc-seek-thumb {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--player-overlay-text);
+  box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / 0.35), 0 1px 4px rgb(var(--scrim-rgb) / 0.6);
+  pointer-events: none;
+}
+.pc-seek[data-mobile] .pc-seek-thumb {
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+}
+
+/* Scrub preview: sits above the bar, clear of the chapter label row. */
+.pc-seek-preview {
+  position: absolute;
+  bottom: calc(100% + var(--space-6));
+  width: 176px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 2px solid var(--player-overlay-text);
+  background: var(--player-overlay-solid);
+  box-shadow: 0 8px 24px rgb(var(--scrim-rgb) / 0.6);
+  pointer-events: none;
+}
+.pc-seek-preview-still {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.pc-seek-preview-label {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--player-overlay-text);
+  font-weight: 700;
+}
+.pc-seek-preview-chapter {
+  font-weight: 500;
+  color: rgb(var(--player-overlay-text-rgb) / 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
