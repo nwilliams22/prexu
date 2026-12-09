@@ -43,6 +43,11 @@
 //! app_id is `Prexu` (it must match `Prexu.desktop`), so a rule for `prexu`
 //! never applies.
 
+// Windows uses `window_work_area::fit` for the boot fit, so there only the
+// saved-size tracker is live; the fit helpers are exercised by the tests.
+// macOS never reports a compositor tile (`WindowMode::Tiled`).
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+
 use std::sync::Mutex;
 
 /// Share of the work area used when the saved size does not fit.
