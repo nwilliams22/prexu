@@ -19,6 +19,7 @@ import {
 } from "../services/tmdb";
 import HorizontalRow from "../components/HorizontalRow";
 import ErrorState from "../components/ErrorState";
+import { detailStyles } from "../utils/detail-styles";
 
 /** Loading/error gap before the skeleton is allowed to show — a fast,
  *  cache-warm load never flashes it (prexu-0szx.17). */
@@ -132,108 +133,114 @@ function DiscoverDetail() {
     );
   };
 
-  const heroHeight = mobile ? 400 : tablet ? 550 : 650;
+  const posterWidth = mobile ? 180 : tablet ? 220 : 260;
+  const artUrl = backdropUrl ?? posterUrl;
+  const metaParts = [
+    year,
+    runtime || null,
+    seasons !== null ? `${seasons} season${seasons !== 1 ? "s" : ""}` : null,
+    episodes !== null ? `${episodes} episode${episodes !== 1 ? "s" : ""}` : null,
+    status || null,
+  ].filter(Boolean) as string[];
 
   return (
     <div style={styles.container}>
-      {/* Hero backdrop */}
+      {/* A · Cinema: sharp art behind the title block. It scrolls with the
+          page, so no blur (BAD-639). The poster stands in, darkened, when
+          TMDb has no backdrop. No art at all → no tall empty band. */}
+      {artUrl && (
+        <>
+          <img
+            src={artUrl}
+            alt=""
+            loading="eager"
+            decoding="async"
+            data-testid="discover-backdrop"
+            style={
+              backdropUrl
+                ? detailStyles.cinemaBackdrop
+                : detailStyles.cinemaBackdropFallback
+            }
+          />
+          <div style={detailStyles.cinemaScrim} />
+        </>
+      )}
+
       <div
+        data-testid="discover-hero"
         style={{
-          ...styles.heroBackdrop,
-          backgroundImage: backdropUrl
-            ? `linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.5) 60%, var(--bg-primary) 100%), url(${backdropUrl})`
-            : posterUrl
-              ? `linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.5) 60%, var(--bg-primary) 100%), url(${posterUrl})`
-              : undefined,
-          height: heroHeight,
-          backgroundSize: "cover",
-          backgroundPosition: "center top",
+          ...styles.hero,
+          ...(artUrl && !mobile ? styles.heroOverArt : {}),
+          flexDirection: mobile ? "column" : "row",
+          alignItems: mobile ? "center" : "flex-end",
+          ...(mobile ? { textAlign: "center" as const } : {}),
         }}
       >
-        <div
-          style={{
-            ...styles.heroContent,
-            flexDirection: mobile ? "column" : "row",
-            alignItems: mobile ? "center" : "flex-end",
-            padding: mobile ? "1.5rem" : "2.5rem 3rem",
-          }}
-        >
-          {/* Poster */}
-          {posterUrl && (
-            <img
-              src={posterUrl}
-              alt={title}
+        {posterUrl && (
+          <img
+            src={posterUrl}
+            alt={title}
+            style={{
+              ...styles.poster,
+              width: posterWidth,
+              height: Math.round(posterWidth * 1.5),
+            }}
+          />
+        )}
+
+        <div style={styles.heroInfo}>
+          <p style={styles.eyebrow}>
+            {isMovie ? "Movie" : "TV show"} · not on your server
+          </p>
+          <h1 style={styles.title}>{title}</h1>
+
+          {tagline && <p style={styles.tagline}>{tagline}</p>}
+
+          {(metaParts.length > 0 || voteAverage > 0) && (
+            <div
               style={{
-                ...styles.poster,
-                width: mobile ? 180 : tablet ? 240 : 300,
-                height: mobile ? 270 : tablet ? 360 : 450,
+                ...styles.metaRow,
+                ...(mobile ? { justifyContent: "center" } : {}),
               }}
-            />
+            >
+              {metaParts.map((part, i) => (
+                <span key={part}>
+                  {i > 0 && <span aria-hidden="true" style={styles.metaDot}>·</span>}
+                  {part}
+                </span>
+              ))}
+              {voteAverage > 0 && (
+                <span style={styles.ratingBadge} aria-label={`TMDB rating ${voteAverage.toFixed(1)}`}>
+                  ★ {voteAverage.toFixed(1)} <span style={styles.ratingLabel}>TMDB</span>
+                </span>
+              )}
+            </div>
           )}
 
-          {/* Info */}
-          <div style={styles.heroInfo}>
-            <h1 style={{ ...styles.title, fontSize: mobile ? "2rem" : tablet ? "2.5rem" : "3rem" }}>
-              {title}
-              {year && (
-                <span style={styles.year}> ({year})</span>
-              )}
-            </h1>
+          {genres && <p style={styles.genres}>{genres}</p>}
 
-            {tagline && <p style={styles.tagline}>{tagline}</p>}
+          {directors.length > 0 && (
+            <p style={styles.directorsHero}>
+              Directed by {directors.map((d) => d.name).join(", ")}
+            </p>
+          )}
 
-            <div style={styles.metaRow}>
-              {genres && <span>{genres}</span>}
-              {runtime && <span> · {runtime}</span>}
-              {seasons !== null && (
-                <span>
-                  {" "}
-                  · {seasons} season{seasons !== 1 ? "s" : ""}
-                </span>
-              )}
-              {episodes !== null && (
-                <span>
-                  {" "}
-                  · {episodes} episode{episodes !== 1 ? "s" : ""}
-                </span>
-              )}
-              {status && <span> · {status}</span>}
-            </div>
-
-            {voteAverage > 0 && (
-              <div style={styles.ratingRow}>
-                <span style={styles.ratingBadge}>
-                  ★ {voteAverage.toFixed(1)}
-                </span>
-                <span style={styles.ratingLabel}>TMDB</span>
-              </div>
-            )}
-
-            {/* Directors inline */}
-            {directors.length > 0 && (
-              <p style={styles.directorsHero}>
-                Directed by {directors.map((d) => d.name).join(", ")}
-              </p>
-            )}
-
-            {/* Request button */}
-            <button style={styles.requestButton} onClick={handleRequest}>
-              <svg
-                width={22}
-                height={22}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ marginRight: "0.5rem", verticalAlign: "middle" }}
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Request This Content
-            </button>
-          </div>
+          <button style={styles.requestButton} onClick={handleRequest}>
+            <svg
+              width={20}
+              height={20}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Request This Content
+          </button>
         </div>
       </div>
 
@@ -354,114 +361,133 @@ export default DiscoverDetail;
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    width: "100%",
-  },
-  heroBackdrop: {
     position: "relative",
-    display: "flex",
-    alignItems: "flex-end",
-    backgroundRepeat: "no-repeat",
-  },
-  heroContent: {
-    display: "flex",
-    gap: "2rem",
     width: "100%",
+  },
+  hero: {
+    position: "relative",
+    zIndex: 1,
+    display: "flex",
+    gap: "var(--space-6)",
+    padding: "var(--shell-float-clear) var(--page-gutter) var(--space-6)",
+    boxSizing: "border-box",
+  },
+  /** Over art: fill the backdrop and sit at its lower edge. */
+  heroOverArt: {
+    minHeight: "72vh",
   },
   poster: {
-    borderRadius: "10px",
+    borderRadius: "var(--r-card)",
     objectFit: "cover",
-    boxShadow: "0 6px 30px rgba(0,0,0,0.6)",
+    boxShadow: "0 12px 40px rgb(0 0 0 / 0.5)",
+    border: "1px solid var(--border)",
     flexShrink: 0,
   },
   heroInfo: {
     flex: 1,
     minWidth: 0,
+    maxWidth: "760px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--space-3)",
+  },
+  eyebrow: {
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    color: "var(--accent)",
+    margin: 0,
   },
   title: {
-    fontWeight: 700,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.01em",
+    lineHeight: 1.1,
     margin: 0,
-    color: "#fff",
-    lineHeight: 1.2,
-    textShadow: "0 2px 10px rgba(0,0,0,0.7)",
-  },
-  year: {
-    fontWeight: 400,
-    opacity: 0.8,
+    color: "var(--text-1)",
   },
   tagline: {
-    fontSize: "1.15rem",
-    color: "rgba(255,255,255,0.7)",
+    fontSize: "var(--fs-body)",
     fontStyle: "italic",
-    margin: "0.5rem 0 0",
-    textShadow: "0 1px 4px rgba(0,0,0,0.5)",
+    color: "var(--text-2)",
+    margin: 0,
   },
   metaRow: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "0.25rem",
-    fontSize: "1.05rem",
-    color: "rgba(255,255,255,0.8)",
-    margin: "0.75rem 0",
-    textShadow: "0 1px 4px rgba(0,0,0,0.5)",
-  },
-  ratingRow: {
-    display: "flex",
     alignItems: "center",
-    gap: "0.5rem",
-    margin: "0.5rem 0",
+    gap: "var(--space-2)",
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
+  },
+  metaDot: {
+    marginRight: "var(--space-2)",
+    color: "var(--text-3)",
   },
   ratingBadge: {
-    background: "rgba(255,255,255,0.15)",
-    color: "#fff",
-    padding: "0.3rem 0.75rem",
-    borderRadius: "6px",
-    fontSize: "1rem",
-    fontWeight: 600,
-    backdropFilter: "blur(8px)",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "var(--space-1)",
+    padding: "var(--space-1) var(--space-2)",
+    borderRadius: "var(--r-sm)",
+    background: "var(--bg-3)",
+    border: "1px solid var(--border)",
+    color: "var(--text-1)",
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
   },
   ratingLabel: {
-    fontSize: "0.85rem",
-    color: "rgba(255,255,255,0.6)",
-    fontWeight: 500,
+    color: "var(--text-2)",
+    fontWeight: 600,
+  },
+  genres: {
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
+    margin: 0,
   },
   directorsHero: {
-    fontSize: "1rem",
-    color: "rgba(255,255,255,0.7)",
-    margin: "0.5rem 0 0",
-    textShadow: "0 1px 4px rgba(0,0,0,0.5)",
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
+    margin: 0,
   },
   requestButton: {
     display: "inline-flex",
     alignItems: "center",
-    marginTop: "1.25rem",
-    padding: "0.85rem 2rem",
-    fontSize: "1.15rem",
-    fontWeight: 600,
-    borderRadius: "10px",
+    alignSelf: "flex-start",
+    gap: "var(--space-2)",
+    marginTop: "var(--space-2)",
+    padding: "var(--space-3) var(--space-5)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+    borderRadius: "var(--r-btn)",
     border: "none",
     background: "var(--accent)",
     color: "var(--on-accent)",
     cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
   },
   body: {
-    padding: "2rem 3rem",
+    position: "relative",
+    zIndex: 1,
+    padding: "var(--space-5) var(--page-gutter) var(--space-7)",
   },
   section: {
-    marginBottom: "2.5rem",
+    marginBottom: "var(--space-7)",
   },
   sectionTitle: {
-    fontSize: "1.5rem",
-    fontWeight: 600,
-    color: "var(--text-primary)",
-    margin: "0 0 1rem 0",
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-section)",
+    fontWeight: "var(--fw-display)",
+    color: "var(--text-1)",
+    margin: "0 0 var(--space-4) 0",
   },
   overview: {
-    fontSize: "1.1rem",
-    color: "var(--text-primary)",
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
     lineHeight: 1.7,
-    maxWidth: "800px",
-    opacity: 0.9,
+    maxWidth: "760px",
     margin: 0,
   },
   // Cast — matching ItemDetail sizes
@@ -472,7 +498,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: "200px",
     cursor: "pointer",
     flexShrink: 0,
-    gap: "0.5rem",
+    gap: "var(--space-2)",
   },
   castPhoto: {
     width: "180px",
@@ -491,13 +517,14 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
   },
   castInitials: {
-    fontSize: "2.2rem",
+    fontSize: "var(--fs-section)",
     fontWeight: 600,
     color: "var(--text-secondary)",
   },
   castName: {
-    fontSize: "1rem",
-    fontWeight: 500,
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
+    color: "var(--text-1)",
     textAlign: "center",
     lineHeight: 1.3,
     overflow: "hidden",
@@ -507,7 +534,7 @@ const styles: Record<string, React.CSSProperties> = {
     maxWidth: "100%",
   },
   castRole: {
-    fontSize: "0.9rem",
+    fontSize: "var(--fs-caption)",
     color: "var(--text-secondary)",
     textAlign: "center",
     lineHeight: 1.3,
@@ -520,45 +547,45 @@ const styles: Record<string, React.CSSProperties> = {
   noticeBox: {
     display: "flex",
     alignItems: "flex-start",
-    gap: "0.75rem",
-    padding: "1.25rem",
+    gap: "var(--space-3)",
+    padding: "var(--space-4) var(--space-5)",
     background: "var(--bg-card)",
-    borderRadius: "10px",
+    borderRadius: "var(--r-card)",
     border: "1px solid var(--border)",
-    marginTop: "1rem",
+    marginTop: "var(--space-4)",
   },
   noticeText: {
-    fontSize: "1rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
     margin: 0,
     lineHeight: 1.5,
   },
   skeletonHero: {
     display: "flex",
-    gap: "2rem",
-    padding: "2.5rem 3rem",
+    gap: "var(--space-6)",
+    padding: "var(--shell-float-clear) var(--page-gutter) var(--space-6)",
   },
   skeletonPoster: {
-    width: 300,
-    height: 450,
-    borderRadius: "10px",
+    width: 260,
+    height: 390,
+    borderRadius: "var(--r-card)",
     flexShrink: 0,
   },
   skeletonHeroText: {
     flex: 1,
     display: "flex",
     flexDirection: "column",
-    gap: "1rem",
-    paddingTop: "1rem",
+    gap: "var(--space-4)",
+    justifyContent: "flex-end",
   },
   skeletonTitleLine: {
-    height: "2.5rem",
+    height: "var(--fs-title)",
     width: "60%",
-    borderRadius: "6px",
+    borderRadius: "var(--r-sm)",
   },
   skeletonMetaLine: {
-    height: "1.25rem",
+    height: "var(--fs-subsection)",
     width: "40%",
-    borderRadius: "6px",
+    borderRadius: "var(--r-sm)",
   },
 };
