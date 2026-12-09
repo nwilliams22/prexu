@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { useSearchSuggestions } from "../hooks/useSearchSuggestions";
 import type { SearchSuggestion } from "../hooks/useSearchSuggestions";
@@ -27,9 +27,16 @@ function SearchBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [dropdownWanted, setDropdownWanted] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
+
+  // The results page is itself the live result of the query, so the quick
+  // suggestions dropdown never opens there and its request never runs
+  // (BAD-726). Everywhere else typing shows suggestions; Enter or
+  // "Search all" opens the results page.
+  const onResultsPage = useLocation().pathname === "/search";
+  const isDropdownOpen = dropdownWanted && !onResultsPage;
 
   const { suggestions, isLoading } = useSearchSuggestions(value, isDropdownOpen);
 
@@ -78,7 +85,7 @@ function SearchBar() {
   }, []);
 
   const closeDropdown = useCallback(() => {
-    setIsDropdownOpen(false);
+    setDropdownWanted(false);
     setActiveIndex(-1);
   }, []);
 
@@ -112,7 +119,7 @@ function SearchBar() {
     if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
     rememberSearchOrigin(e.relatedTarget, true);
     setShellSearchOpen(true);
-    setIsDropdownOpen(true);
+    setDropdownWanted(true);
     loadRecents();
   };
 
@@ -140,10 +147,14 @@ function SearchBar() {
     const q = e.target.value;
     setValue(q);
     setActiveIndex(-1);
-    setIsDropdownOpen(true);
+    setDropdownWanted(true);
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
+    // Only the results page follows the typed text live. Elsewhere the
+    // dropdown is the preview, and navigating would put the results page
+    // underneath it showing the same items twice.
+    if (!onResultsPage) return;
     debounceRef.current = setTimeout(() => {
       if (q.trim()) {
         navigate(`/search?q=${encodeURIComponent(q.trim())}`, { replace: true });
@@ -168,10 +179,14 @@ function SearchBar() {
       return;
     }
 
+    // With no dropdown on the results page, arrows keep their normal
+    // caret behaviour and Enter just commits the query immediately.
+    if (onResultsPage && (e.key === "ArrowDown" || e.key === "ArrowUp")) return;
+
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (!isDropdownOpen) {
-        setIsDropdownOpen(true);
+        setDropdownWanted(true);
         loadRecents();
       }
       setActiveIndex((prev) => (prev + 1) % itemCount);
@@ -181,7 +196,7 @@ function SearchBar() {
     if (e.key === "ArrowUp") {
       e.preventDefault();
       if (!isDropdownOpen) {
-        setIsDropdownOpen(true);
+        setDropdownWanted(true);
         loadRecents();
       }
       setActiveIndex((prev) => (prev <= 0 ? itemCount - 1 : prev - 1));

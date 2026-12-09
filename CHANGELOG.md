@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clicking the field or tabbing to it all do this, and you can type at once.
   Escape leaves search and puts focus back where it was; whatever you typed
   is still there next time.
+- Search no longer shows the suggestions list on top of the results page,
+  which listed the same items twice. On the results page, typing just updates
+  the results. Anywhere else, typing shows the quick suggestions and you stay
+  where you are; press Enter or choose "Search all" to open the results page.
 - The sign-in and server screens, and every empty and error message, use the
   new look: an icon tile, a clear title, and gradient or outlined buttons.
 - Home's Continue Watching shows the show's poster for an episode and the

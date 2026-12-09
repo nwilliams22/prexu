@@ -242,6 +242,54 @@ async function run() {
     check('escape-after-typing', document.activeElement === railSearch() && field().value === 'qa', styleFacts());
     await emit(stage);
 
+    stage = 'shell-search-results';
+    // BAD-726: the suggestions dropdown and the results page never show
+    // together. Home: typing shows suggestions and stays on Home; Return
+    // opens the results page and closes the dropdown; typing and arrows
+    // there update the page and never bring the dropdown back.
+    const listbox = () => document.getElementById('search-dropdown-listbox');
+    const searchFacts = () => ({
+      path: location.pathname,
+      q: new URLSearchParams(location.search).get('q'),
+      value: field().value,
+      expanded: field().getAttribute('aria-expanded'),
+      dropdown: Boolean(listbox()),
+      options: [...document.querySelectorAll('#search-dropdown-listbox [role="option"]')].map(o => o.textContent.trim().slice(0, 60)),
+      heading: document.querySelector('main h1, main h2')?.textContent.trim() ?? null,
+      focused: document.activeElement === field(),
+    });
+    go('/');
+    await until(() => document.querySelector('img[data-testid="hero-backdrop"]'), 60000, 'hero-again');
+    await click(railSearch());
+    await key('ctrl+a');
+    await key('q');
+    await key('a');
+    await until(() => listbox()?.querySelector('[role="option"]'), 10000, 'suggestions').catch(() => {});
+    await sleep(1200);
+    report.results = { home: searchFacts() };
+    check('home-typing-shows-dropdown', report.results.home.dropdown && report.results.home.expanded === 'true', report.results.home);
+    check('home-typing-stays-home', report.results.home.path === '/', report.results.home);
+    await shot('home-suggestions');
+    await key('Return');
+    await until(() => location.pathname === '/search', 5000, 'results-page').catch(() => {});
+    await until(() => /Results for/.test(document.querySelector('main')?.textContent ?? ''), 15000, 'results-render').catch(() => {});
+    await sleep(1200);
+    report.results.afterEnter = searchFacts();
+    check('enter-opens-results', report.results.afterEnter.path === '/search' && report.results.afterEnter.q === 'qa', report.results.afterEnter);
+    check('enter-closes-dropdown', !report.results.afterEnter.dropdown && report.results.afterEnter.expanded === 'false', report.results.afterEnter);
+    await shot('results');
+    for (const k of ['space', 's', 'e', 'a', 'Down']) await key(k);
+    await sleep(1500);
+    report.results.typedOnResults = searchFacts();
+    const t = report.results.typedOnResults;
+    check('results-follow-typing', t.path === '/search' && t.q === 'qa sea' && t.focused, t);
+    check('results-no-dropdown', !t.dropdown && t.expanded === 'false', t);
+    await shot('results-typed');
+    await key('Escape');
+    report.results.afterEscape = { ...searchFacts(), active: pill().getAttribute('data-active') };
+    check('results-escape-leaves', !report.results.afterEscape.focused && report.results.afterEscape.active === 'false', report.results.afterEscape);
+    await emit(stage);
+
     await post('effects', JSON.stringify(report));
     await emit('native-driver');
   } catch (error) {

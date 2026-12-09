@@ -759,7 +759,12 @@ with
 `node scripts/real-journeys/measure-shell-contrast.mjs REPORT.json SHOTS_DIR`:
 text and placeholder need 4.5:1, enabled icons and pill edges 3:1 (disabled
 Back/Forward are listed separately). Add `PREXU_JOURNEY_SHELL_SEARCH_BASELINE=1`
-to record an older build without failing its checks.
+to record an older build without failing its checks. The last stage
+(`shell-search-results`, BAD-726) types `qa` on Home with real keys (the
+suggestions list must open and the page must stay on Home), presses Return
+(the results page must open with the list closed), then types ` sea` and
+Down there (the page must follow the query, the list must stay closed) and
+presses Escape; it captures `home-suggestions`, `results` and `results-typed`.
 
 For the rail Activity ring (BAD-722), add `PREXU_JOURNEY_SHELL_ACTIVITY=1` to
 `PREXU_JOURNEY_SHELL=1` (driver `activity-ring-driver.js`). After the real PIN

@@ -6,11 +6,18 @@ vi.mock("../hooks/useAuth", () => ({
   useAuth: () => ({ server: null, authToken: null, activeUser: null }),
 }));
 
+// Records the `isOpen` argument, which is what gates the suggestions request.
+const suggestionCalls = vi.hoisted(() => [] as Array<{ query: string; isOpen: boolean }>);
 vi.mock("../hooks/useSearchSuggestions", () => ({
-  useSearchSuggestions: () => ({
-    suggestions: [{ ratingKey: "17", title: "Prexu QA Seasons", type: "show", thumb: "" }],
-    isLoading: false,
-  }),
+  useSearchSuggestions: (query: string, isOpen: boolean) => {
+    suggestionCalls.push({ query, isOpen });
+    return {
+      suggestions: isOpen
+        ? [{ ratingKey: "17", title: "Prexu QA Seasons", type: "show", thumb: "" }]
+        : [],
+      isLoading: false,
+    };
+  },
 }));
 
 vi.mock("../services/storage", () => ({
@@ -134,12 +141,84 @@ describe("SearchBar pending navigation", () => {
     expect(new URLSearchParams(window.location.search).get("q")).toBe("Prexu QA Pattern");
   });
 
-  it("still navigates automatically when no result is selected", async () => {
+  it("the results page still follows the typed query automatically", async () => {
+    window.history.replaceState(null, "", "/search?q=Prexu");
     renderSearchBar();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Seasons" } });
     await act(() => vi.advanceTimersByTimeAsync(299));
-    expect(window.location.pathname).toBe("/");
+    expect(window.location.search).toBe("?q=Prexu");
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(window.location.pathname + window.location.search).toBe("/search?q=Seasons");
+  });
+});
+
+// BAD-726: the suggestions dropdown and the results page never show together.
+describe("SearchBar on the results page vs elsewhere", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    suggestionCalls.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("results page: typing shows no dropdown and never enables the suggestions request", async () => {
+    window.history.replaceState(null, "", "/search?q=Prexu");
+    renderSearchBar();
+    const input = screen.getByRole("combobox");
+    await act(async () => { fireEvent.focus(input); });
+    fireEvent.change(input, { target: { value: "Prexu QA" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Search all for/)).not.toBeInTheDocument();
+    expect(suggestionCalls.length).toBeGreaterThan(0);
+    expect(suggestionCalls.every((c) => !c.isOpen)).toBe(true);
+    // The page itself updated to the new query.
+    expect(new URLSearchParams(window.location.search).get("q")).toBe("Prexu QA");
+  });
+
+  it("other page: typing shows the dropdown without leaving; Enter opens results and closes it for good", async () => {
+    window.history.replaceState(null, "", "/");
+    renderSearchBar();
+    const input = screen.getByRole("combobox");
+    await act(async () => { fireEvent.focus(input); });
+    fireEvent.change(input, { target: { value: "Seasons" } });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(screen.getByText(/Search all for/)).toBeInTheDocument();
+    expect(suggestionCalls.some((c) => c.isOpen && c.query === "Seasons")).toBe(true);
+    // Typing alone does not put the results page under the dropdown.
+    expect(window.location.pathname).toBe("/");
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(window.location.pathname + window.location.search).toBe("/search?q=Seasons");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    suggestionCalls.length = 0;
+    fireEvent.change(input, { target: { value: "Seasons 2" } });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(suggestionCalls.every((c) => !c.isOpen)).toBe(true);
+    expect(new URLSearchParams(window.location.search).get("q")).toBe("Seasons 2");
+  });
+
+  it("other page: \"Search all\" opens results and closes the dropdown", async () => {
+    window.history.replaceState(null, "", "/");
+    renderSearchBar();
+    const input = screen.getByRole("combobox");
+    await act(async () => { fireEvent.focus(input); });
+    fireEvent.change(input, { target: { value: "Seasons" } });
+    fireEvent.click(screen.getByText(/Search all for/));
+    expect(window.location.pathname + window.location.search).toBe("/search?q=Seasons");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
