@@ -101,7 +101,7 @@ function Login() {
 
         {state === "waiting" && (
           <div style={styles.waitingContainer}>
-            <div style={styles.spinner} />
+            <div className="spin-forever" style={styles.spinner} />
             <p style={styles.waitingText}>
               Waiting for you to sign in...
             </p>
@@ -157,7 +157,6 @@ const styles: Record<string, React.CSSProperties> = {
     border: "3px solid var(--border)",
     borderTopColor: "var(--accent)",
     borderRadius: "50%",
-    animation: "spin 1s linear infinite",
   },
   waitingText: {
     fontSize: "var(--fs-body)",

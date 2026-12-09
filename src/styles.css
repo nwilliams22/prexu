@@ -195,6 +195,13 @@ a:hover {
 }
 
 /* Loading spinner animation */
+/* Endless spinners take the class, not an inline `animation`: WebKitGTK
+   writes an inline `animation: spin 1s ...` back as `animation: 1s linear
+   infinite spin`, so an attribute selector cannot find them to swap in the
+   animations-off pulse (BAD-722). */
+.spin-forever {
+  animation: spin 1s linear infinite;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -623,7 +630,7 @@ select option {
   animation: none !important;
 }
 :root[data-fx-animations="off"] .loading-spinner,
-:root[data-fx-animations="off"] [style*="animation: spin"] {
+:root[data-fx-animations="off"] .spin-forever {
   animation: fx-pulse 1.4s ease-in-out infinite !important;
 }
 @keyframes fx-pulse {

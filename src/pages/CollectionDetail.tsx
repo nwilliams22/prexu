@@ -539,7 +539,7 @@ function CollectionDetail() {
     return (
       <div style={styles.container}>
         <div style={styles.loadingContainer}>
-          <div style={styles.spinner} />
+          <div className="spin-forever" style={styles.spinner} />
         </div>
       </div>
     );
@@ -763,7 +763,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: "3px solid var(--border)",
     borderTopColor: "var(--accent)",
     borderRadius: "50%",
-    animation: "spin 0.8s linear infinite",
+    animationDuration: "0.8s",
   },
   subtypeBadge: {
     background: "rgba(255,255,255,0.1)",

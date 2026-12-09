@@ -58,7 +58,7 @@ function ActivityButton({ expanded = false }: ActivityButtonProps) {
               width={32}
               height={32}
               viewBox="0 0 32 32"
-              style={styles.spinner}
+              className="activity-ring spin-forever"
               aria-hidden="true"
               data-testid="activity-spinner"
             >
@@ -87,6 +87,7 @@ function ActivityButton({ expanded = false }: ActivityButtonProps) {
       {open && (
         <ActivityPanel
           onClose={() => setOpen(false)}
+          anchorRef={buttonRef}
           style={{ position: "fixed", top: "auto", right: "auto", marginTop: 0, zIndex: 1200, ...pos }}
         />
       )}
@@ -97,13 +98,6 @@ function ActivityButton({ expanded = false }: ActivityButtonProps) {
 const styles: Record<string, React.CSSProperties> = {
   wrapper: {
     position: "relative",
-  },
-  spinner: {
-    position: "absolute",
-    left: -5,
-    top: -5,
-    animation: "spin 1s linear infinite",
-    pointerEvents: "none",
   },
 };
 

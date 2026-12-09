@@ -243,6 +243,15 @@ export function useIsScanning(ratingKey: string | undefined): boolean {
 const POLL_FALLBACK_INTERVAL = 30_000; // 30 s — only used when WebSocket is down
 const WS_RECONNECT_DELAY = 5_000;
 const TIMELINE_DEBOUNCE_MS = 1_000; // debounce rapid timeline notifications
+/**
+ * How long an activity that reported 100% stays listed before it is treated as
+ * finished. A running Plex task (butler tasks, loudness analysis) sends each
+ * tick as a pair of updates, one at 100% for the step just done and one below
+ * 100%. Dropping it at the first 100% flipped `isActive` several times a
+ * second, which remounted the rail ring and restarted its spin every time, so
+ * it looked stuck (BAD-722). A real end arrives as "ended" and is immediate.
+ */
+export const ACTIVITY_COMPLETE_GRACE_MS = 2_000;
 
 /** Full provider state: context value plus the scanning/counter stores to provide. */
 export interface ServerActivityState extends ServerActivityValue {
@@ -271,6 +280,10 @@ export function useServerActivityState(): ServerActivityState {
     completionCounterStoreRef.current = createCompletionCounterStore();
   }
   const completionCounterStore = completionCounterStoreRef.current;
+
+  // Timers that drop an activity whose last update said 100% (see
+  // ACTIVITY_COMPLETE_GRACE_MS), keyed by activity uuid.
+  const completeTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // Timers for auto-removing scanning IDs after a short TTL
   const scanTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -327,6 +340,31 @@ export function useServerActivityState(): ServerActivityState {
       };
     }
 
+    const completeTimers = completeTimersRef.current;
+    function cancelComplete(uuid: string) {
+      const timer = completeTimers.get(uuid);
+      if (timer) {
+        clearTimeout(timer);
+        completeTimers.delete(uuid);
+      }
+    }
+    function scheduleComplete(uuid: string) {
+      if (completeTimers.has(uuid)) return;
+      completeTimers.set(
+        uuid,
+        setTimeout(() => {
+          completeTimers.delete(uuid);
+          if (!mountedRef.current) return;
+          logger.debug("activity", "activity finished at 100% with no further update", { uuid });
+          setActivities((prev) => {
+            const next = prev.filter((a) => a.uuid !== uuid);
+            return next.length === prev.length ? prev : next;
+          });
+          completionCounterStore.increment();
+        }, ACTIVITY_COMPLETE_GRACE_MS),
+      );
+    }
+
     function handleNotification(container: PlexNotificationContainer) {
       if (!mountedRef.current) return;
 
@@ -338,21 +376,22 @@ export function useServerActivityState(): ServerActivityState {
           for (const notif of notifications) {
             if (notif.event === "ended") {
               // Remove finished activity and trigger dashboard refresh
+              cancelComplete(notif.uuid);
               setActivities((prev) =>
                 prev.filter((a) => a.uuid !== notif.uuid),
               );
               completionCounterStore.increment();
             } else {
-              // started or updated — upsert the activity
+              // started or updated
               const activity = notif.Activity;
 
-              // Treat 100% as completed — Plex sometimes never sends "ended"
               if (activity.progress >= 100) {
-                setActivities((prev) =>
-                  prev.filter((a) => a.uuid !== activity.uuid),
-                );
-                completionCounterStore.increment();
+                // Maybe finished: Plex sometimes never sends "ended", but a
+                // running task also reports 100% between steps. Keep the last
+                // in-progress state and drop it only if nothing follows.
+                scheduleComplete(activity.uuid);
               } else {
+                cancelComplete(activity.uuid);
                 setActivities((prev) => {
                   const idx = prev.findIndex(
                     (a) => a.uuid === activity.uuid,
@@ -455,6 +494,8 @@ export function useServerActivityState(): ServerActivityState {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (timelineDebounce) clearTimeout(timelineDebounce);
       if (sessionDebounce) clearTimeout(sessionDebounce);
+      for (const timer of completeTimers.values()) clearTimeout(timer);
+      completeTimers.clear();
       // Clean up scanning timers
       for (const timer of scanTimersRef.current.values()) clearTimeout(timer);
       scanTimersRef.current.clear();

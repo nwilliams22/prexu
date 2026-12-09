@@ -50,6 +50,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens to all of its seasons. A row saved by an older version is discarded
   instead of shown.
 
+- The Activity ring at the foot of the rail keeps turning for as long as a
+  server task runs. During a long task, such as loudness analysis or a
+  scheduled maintenance task, it used to restart several times a second and
+  looked stuck in one spot, and Home kept reloading its rows back to back
+  while the task ran. A second click on the Activity button now closes its
+  panel instead of reopening it.
+- With animations off, the Activity ring and the loading spinners on the
+  sign-in, server and collection pages pulse gently instead of spinning, as
+  the other loading spinners already did.
+
 ### Season pages
 
 - Season pages show the full cast with photos and character names. They used

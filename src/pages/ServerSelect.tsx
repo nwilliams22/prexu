@@ -58,7 +58,7 @@ function ServerSelect() {
       <div className="signin-card signin-card--wide">
         {loading ? (
           <div style={styles.loadingContainer}>
-            <div style={styles.spinner} />
+            <div className="spin-forever" style={styles.spinner} />
             <p style={styles.loadingText}>Connecting...</p>
           </div>
         ) : (
@@ -154,7 +154,6 @@ const styles: Record<string, React.CSSProperties> = {
     border: "3px solid var(--border)",
     borderTopColor: "var(--accent)",
     borderRadius: "50%",
-    animation: "spin 1s linear infinite",
   },
   loadingText: {
     color: "var(--text-secondary)",

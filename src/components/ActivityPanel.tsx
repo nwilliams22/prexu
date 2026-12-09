@@ -13,9 +13,12 @@ interface ActivityPanelProps {
   onClose: () => void;
   /** Placement override (the rail opens it fixed, beside the button). */
   style?: React.CSSProperties;
+  /** The button that toggles the panel. A press on it is not an outside
+   *  click: it would close the panel and the same click would reopen it. */
+  anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
-function ActivityPanel({ onClose, style }: ActivityPanelProps) {
+function ActivityPanel({ onClose, style, anchorRef }: ActivityPanelProps) {
   const { activities, sessions } = useServerActivity();
   const { server } = useAuth();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -23,7 +26,9 @@ function ActivityPanel({ onClose, style }: ActivityPanelProps) {
   // Close on outside click
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (anchorRef?.current?.contains(target)) return;
+      if (panelRef.current && !panelRef.current.contains(target)) {
         onClose();
       }
     };
@@ -35,7 +40,7 @@ function ActivityPanel({ onClose, style }: ActivityPanelProps) {
       clearTimeout(timer);
       document.removeEventListener("mousedown", handleClick);
     };
-  }, [onClose]);
+  }, [onClose, anchorRef]);
 
   // Close on Escape
   useEffect(() => {
