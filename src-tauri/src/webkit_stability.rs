@@ -21,6 +21,17 @@
 //! version that has the APIs. Opt-outs for A/B measurement:
 //! `PREXU_WEBKIT_THREADED_SCROLLING=1`, `PREXU_WEBKIT_DEFAULT_MEMORY_PRESSURE=1`;
 //! `PREXU_WEBKIT_MEMORY_LIMIT_MB=<n>` replaces the RAM-sized limit (QA only).
+//!
+//! Disk cache (prexu-wl3b.9 / BAD-729): WebKitGTK's default cache model
+//! (`WebBrowser`) gives the network process an HTTP body cache under
+//! `<data>/WebKitCache/` sized from free disk space (hundreds of MB), so it
+//! grew without a practical bound. Prexu is an app over one Plex server on
+//! the LAN, not a browser: `DocumentViewer` sets the disk cache capacity to
+//! zero. WebKitGTK has no disk-cache size setting, so the model is the only
+//! cap available. The same model also turns off the back/forward page cache
+//! (unused: the app is one page with client-side routing) and keeps less dead
+//! data in the in-memory object cache. `PREXU_WEBKIT_DEFAULT_CACHE_MODEL=1`
+//! keeps the WebKit default (A/B measurement).
 
 use std::ffi::{c_char, c_void, CStr};
 
@@ -62,6 +73,24 @@ pub fn install() {
     if !keep_threaded {
         wry::set_webview_settings_hook(disable_threaded_scrolling);
     }
+    if std::env::var_os("PREXU_WEBKIT_DEFAULT_CACHE_MODEL").is_none() {
+        wry::set_web_context_hook(apply_cache_model);
+    } else {
+        log::info!("[webkit:stability] cache model left at the WebKit default (env)");
+    }
+}
+
+/// The cache model applied to the app's web context (see module docs).
+pub(crate) const CACHE_MODEL: webkit2gtk::CacheModel = webkit2gtk::CacheModel::DocumentViewer;
+
+fn apply_cache_model(context: &webkit2gtk::WebContext) {
+    use webkit2gtk::WebContextExt;
+    let before = context.cache_model();
+    context.set_cache_model(CACHE_MODEL);
+    log::info!(
+        "[webkit:stability] cache model {before:?} -> {:?} (HTTP disk cache off)",
+        context.cache_model()
+    );
 }
 
 /// Software GL (BAD-686): with no GPU, Skia's GL path runs on Mesa
@@ -228,6 +257,12 @@ mod tests {
         assert!(software_gl_session(None, None, false));
         assert!(!software_gl_session(None, None, true));
         assert!(!software_gl_session(Some("0"), Some("iris"), true));
+    }
+
+    #[test]
+    fn cache_model_is_document_viewer() {
+        // DocumentViewer is the only WebKitGTK model with a zero-byte disk cache.
+        assert_eq!(CACHE_MODEL, webkit2gtk::CacheModel::DocumentViewer);
     }
 
     #[test]

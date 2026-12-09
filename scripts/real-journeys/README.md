@@ -903,3 +903,5 @@ For the mixed-session leak run (BAD-698), `PREXU_JOURNEY_MIXED_SESSION=1` with
 play/stop, settings and idle without page reloads, writes the app's root pid to
 `PREXU_JOURNEY_PIDFILE` after sign-in and appends in-page counters to
 `PREXU_JOURNEY_STATS`. Use `scripts/perf/mixed-session.sh`; see `scripts/perf/README.md`.
+`PREXU_JOURNEY_MIXED_DETAILS=<n>` (BAD-729, default 0) also opens the first `n`
+library items' detail pages every cycle; the WebKitCache measurement used 20.

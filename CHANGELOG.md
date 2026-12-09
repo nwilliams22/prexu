@@ -168,6 +168,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Linux
 
+- Prexu no longer keeps a growing web cache on disk. WebKit stored copies of
+  posters and server responses in `~/.local/share/com.prexu.client/WebKitCache`
+  with no practical limit (15 MB after an 8-minute browse, more over time).
+  Prexu now tells WebKit not to keep this disk cache, so the folder stays
+  empty. Posters still load from your Plex server as before. Set
+  `PREXU_WEBKIT_DEFAULT_CACHE_MODEL=1` to keep WebKit's default cache.
 - A hung web view now recovers by itself. WebKitGTK 2.54 can deadlock its web
   process (seen while scrolling or opening a large library), which used to
   leave a window that never responded again. Prexu now checks the page every

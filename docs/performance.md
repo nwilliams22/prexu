@@ -232,7 +232,7 @@ App-data root per this install: `~/.local/share/com.prexu.client/`.
 | --- | ---: | --- | --- |
 | `logs/` (tauri-plugin-log) | 20,480 B (1 log + .prev) | `max_file_size(20,000,000)` + `RotationStrategy::KeepOne` (`src-tauri/src/lib.rs:704-716`) | **Yes** — hard 20 MB cap, 1-file rotation |
 | `localstorage/*.localstorage` (Webkit2gtk SQLite KV) | 65,536 B on this install | WebKit SQLite table `kv`; app writes ~20 keys below | **No — key set grows per server / per library section** |
-| `WebKitCache/Version 17/` (blob + record cache) | **15,728,640 B (15 MB)** on this install | WebKit's own cache policy (LRU by HTTP-cache headers, no in-repo cap) | **No — HTTP response body cache; unbounded in practice without `max-file-size`** |
+| `WebKitCache/Version 17/` (blob + record cache) | **15,728,640 B (15 MB)** on this install (audit) | Since prexu-wl3b.9 / BAD-729: WebKit cache model `DocumentViewer` (`src-tauri/src/webkit_stability.rs`), disk capacity 0 | **Yes** — measured 8 B (salt only) after an 8-min browse vs 15.8 MB with WebKit's default model; see below |
 | `CacheStorage/salt` | 8 B | — | n/a (placeholder) |
 | `storage/salt` (plugin-store salt) | 8 B | — | n/a |
 | `secure-store.json` (plugin-store — auth tokens) | 2 B on this install | plugin-store, no size cap | **No — but keys are stable, bounded by login count** |
@@ -289,7 +289,21 @@ distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
 
 1. **`WebKitCache/Version 17/`** — **15 MB on this install** (one 13 MB record set
    `35B92BE3.../Resource/*` holding 984 KB blobs × N + 1.6 MB blob store). HTTP response
-   body cache. **Unbounded** — WebKit has no hard cap in-app.
+   body cache. **Fixed (prexu-wl3b.9 / BAD-729):** WebKitGTK's default cache model
+   (`WebBrowser`) sizes the network process's disk cache from free disk space, so it had
+   no practical bound. Prexu now sets `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER` on its web
+   context, which sets the disk cache capacity to 0. A smaller explicit cap is not
+   possible: WebKitGTK exposes no disk-cache size setting, only the model. Turning the
+   cache off costs nothing on a cold start (an empty cache is empty). After a restart,
+   posters are fetched again from the Plex server instead of read from disk; metadata
+   is still served from Prexu's own `prexu_cache:*` entries.
+   Measured 2026-12-09, bd-server Xvfb, same debug binary, fresh profile per arm,
+   `PREXU_JOURNEY_MIXED_SESSION=1 PREXU_JOURNEY_MIXED_SECONDS=480
+   PREXU_JOURNEY_MIXED_DETAILS=20` against the Prexu QA Test Server (4 cycles of Home, every
+   library scrolled, 20 + 2 detail pages, QA Pattern play/stop, settings; 0 errors in
+   both): `du -sb <profile>/data/com.prexu.client/WebKitCache` was **15,819,311 B** at
+   the end with `PREXU_WEBKIT_DEFAULT_CACHE_MODEL=1` (WebKit default, the pre-fix
+   behaviour; 10.7 MB after 111 s), and **8 B** throughout with the fix.
 2. **`prexu_downloads`** — the full `DownloadItem[]` array with all fields except
    `artworkDataUrl`. **Unbounded** — one row per download per server.
 3. **`prexu_cache:item-detail:*`** and **`prexu_cache:previews:*`** — 60-min TTL

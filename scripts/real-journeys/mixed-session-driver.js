@@ -10,9 +10,12 @@ import { clickSignIn } from '/scripts/real-journeys/driver-ui.js';
  *  state; the launcher restores and checks it at the end. */
 import { getAuth, getServer, saveRelayUrl } from '/src/services/storage/index.ts';
 import { getLibrarySections } from '/src/services/plex-library/base.ts';
+import { getLibraryItems } from '/src/services/plex-library/filter.ts';
 import { listen } from '/node_modules/@tauri-apps/api/event.js';
 const endpoint = __JOURNEY_ENDPOINT__;
 const seconds = __MIXED_SECONDS__;
+// PREXU_JOURNEY_MIXED_DETAILS=<n> (BAD-729): also open the first n library items' detail pages each cycle.
+const detailCount = __MIXED_DETAILS__;
 
 // Count live JS timers created after this module loaded. The driver keeps its
 // own sleeps on the originals so they do not inflate the count.
@@ -86,6 +89,12 @@ async function run() {
     const server = await getServer();
     const sections = (await getLibrarySections(server.uri, server.accessToken)).map(s => ({ key: s.key, title: s.title }));
     if (!sections.length) throw new Error('sections');
+    const detailKeys = [];
+    for (const s of sections) {
+      if (detailKeys.length >= detailCount) break;
+      const page = await getLibraryItems(server.uri, server.accessToken, s.key, { start: 0, size: detailCount - detailKeys.length });
+      detailKeys.push(...page.items.map(i => i.ratingKey));
+    }
     let time = 0;
     const unlisten = await listen('player://time-pos', event => { time = event.payload; });
     await until(() => location.pathname === '/' && buttons().length > 3, 30000);
@@ -103,6 +112,7 @@ async function run() {
       await step('home', async () => { await nav('Home', '/'); await scrollMain(4); });
       for (const s of sections) await step('library', async () => { await nav(s.title, `/library/${s.key}`); await scrollMain(8); });
       await step('detail-seasons', async () => { go('/item/17'); await until(() => heading('Prexu QA Seasons'), 20000); await sleep(3000); });
+      for (const key of detailKeys) await step('detail-browse', async () => { go(`/item/${key}`); await until(() => document.querySelector('h1'), 20000); await sleep(1500); });
       await step('detail-pattern', async () => { go('/item/2'); await until(() => heading('Prexu QA Pattern'), 20000); await sleep(2000); });
       await step('play-stop', async () => {
         if (location.pathname !== '/item/2') { go('/item/2'); await until(() => heading('Prexu QA Pattern'), 20000); }

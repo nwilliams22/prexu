@@ -102,6 +102,8 @@ static WEB_CONTEXT_BUILDER_HOOK: std::sync::OnceLock<
 > = std::sync::OnceLock::new();
 static WEBVIEW_SETTINGS_HOOK: std::sync::OnceLock<fn(&webkit2gtk::Settings)> =
   std::sync::OnceLock::new();
+static WEB_CONTEXT_HOOK: std::sync::OnceLock<fn(&webkit2gtk::WebContext)> =
+  std::sync::OnceLock::new();
 
 /// Register a hook applied to every persistent `WebKitWebContext` builder
 /// before `build()`. First registration wins. Call before creating a webview.
@@ -115,6 +117,19 @@ pub fn set_web_context_builder_hook(
 /// own defaults, before the first load. First registration wins.
 pub fn set_webview_settings_hook(hook: fn(&webkit2gtk::Settings)) {
   let _ = WEBVIEW_SETTINGS_HOOK.set(hook);
+}
+
+/// Register a hook applied to every persistent `WebKitWebContext` right after
+/// it is built, before any webview or load uses it (prexu-wl3b.9: cache
+/// model). First registration wins. Call before creating a webview.
+pub fn set_web_context_hook(hook: fn(&webkit2gtk::WebContext)) {
+  let _ = WEB_CONTEXT_HOOK.set(hook);
+}
+
+pub(crate) fn apply_web_context_hook(context: &webkit2gtk::WebContext) {
+  if let Some(hook) = WEB_CONTEXT_HOOK.get() {
+    hook(context);
+  }
 }
 
 pub(crate) fn apply_web_context_builder_hook(
