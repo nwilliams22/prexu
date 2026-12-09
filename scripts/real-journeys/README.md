@@ -697,6 +697,28 @@ adds CORS in front of the relay. The chapters check compares the page with
 the stills the server actually serves. The QA server can lose a generated
 still, and the page then shows the numbered tile.
 
+For Settings, search, Downloads and Requests (BAD-666), run
+`PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and
+size variables (driver `screens-driver.js`). Without a relay it only opens the
+request form. For the request form end to end (RQ-02, BAD-721), also set
+`PREXU_JOURNEY_ACTOR_RELAY_URL` to a loopback relay that has `TMDB_API_KEY`,
+reached through `relay-cors-proxy.mjs` (it adds CORS for loopback origins and
+passes `/ws` through):
+
+```sh
+TMDB_API_KEY="$PREXU_QA_TMDB_API_KEY" RUST_LOG=warn \
+  /path/to/prexu-relay --host 127.0.0.1 --port 18790 --public-url ws://127.0.0.1:18790/ws &
+node scripts/real-journeys/relay-cors-proxy.mjs 18791 18790 &
+PREXU_JOURNEY_ACTOR_RELAY_URL=ws://127.0.0.1:18791/ws ...
+```
+
+The driver points the app at that relay, connects Watch Together, searches TMDb
+for "Fight Club", picks the result, confirms, submits, and requires
+"Request Submitted!" and the request in the Requests list, capturing
+`requests-{results,confirm,submitted,listed}` in Full and Reduced (journey
+`screens-request-submit`). Only the TMDb search goes past loopback. Never pass
+the key to the runner itself, only to the relay process.
+
 Add `PREXU_JOURNEY_SHELL_EXTRA=1` for the shell rows the main pass does not
 reach (BAD-699, driver `shell-extra-driver.js`). The runner holds the first
 sign-in PIN, so nobody signs in: the driver clicks Copy sign-in link (the

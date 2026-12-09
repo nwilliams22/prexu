@@ -10,11 +10,21 @@
  *   - search results for a QA fixture title, typed into the real search box;
  *   - Downloads and Requests.
  *
+ * With PREXU_JOURNEY_ACTOR_RELAY_URL set to a local relay that has a TMDb key
+ * (RQ-02), the request form is used end to end: a real TMDb search, the
+ * results, the confirm step, Submit, "Request Submitted!" and the request in
+ * the list. The request goes only to that local relay and the app's own store.
+ *
  * Read-only on the server.
  */
-import { getAuth, getServer } from '/src/services/storage/index.ts';
+import { getAuth, getServer, saveRelayUrl } from '/src/services/storage/index.ts';
 import { setEffectsLevel } from '/src/hooks/useVisualEffects.ts';
+import { resetTmdbRelayCache } from '/src/services/tmdb.ts';
+import { watchSync } from '/src/services/watch-sync.ts';
+import { getPlexUser } from '/src/services/plex-api.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
+const relayUp = __ACTOR_RELAY__;
+const REQUEST_QUERY = 'Fight Club';
 const size = __EFFECTS_SIZE__;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000, label = '') {
@@ -94,6 +104,45 @@ function typeInto(input, text) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   setter.call(input, text);
   input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+const dialog = label => document.querySelector(`[role="dialog"][aria-label="${label}"]`);
+const dialogButtons = d => [...(d?.querySelectorAll('button') || [])];
+const dialogFacts = d => () => ({ title: d()?.querySelector('h2')?.textContent?.trim(), buttons: dialogButtons(d()).map(b => b.textContent.trim().slice(0, 60)).filter(Boolean).slice(0, 12), images: [...(d()?.querySelectorAll('img') || [])].filter(i => i.complete && i.naturalWidth > 0).length });
+
+/** RQ-02 end to end against the local relay: search, pick, confirm, submit. */
+async function requestSubmit() {
+  const form = () => dialog('Request content');
+  await until(() => form()?.querySelector('input[type="text"]'), 20000, 'request-form-ready');
+  check('request-form-tmdb-ready', !/aren.t set up/i.test(document.querySelector('[role="dialog"]')?.textContent || ''));
+  const input = form().querySelector('input[type="text"]');
+  input.focus();
+  typeInto(input, REQUEST_QUERY);
+  const results = () => dialogButtons(form()).filter(b => b.querySelector('img') || /\b(19|20)\d\d\b/.test(b.textContent));
+  await until(() => results().some(b => b.textContent.includes(REQUEST_QUERY)), 30000, 'request-results');
+  report.requestResults = results().slice(0, 8).map(b => b.textContent.trim().replace(/\s+/g, ' ').slice(0, 80));
+  await both('requests-results', dialogFacts(form));
+  await click(results().find(b => b.textContent.includes(REQUEST_QUERY)));
+  const confirm = () => dialog('Confirm request');
+  await until(() => confirm(), 10000, 'request-confirm');
+  check('request-confirm-title', confirm().querySelector('strong')?.textContent?.trim() === REQUEST_QUERY, confirm().querySelector('strong')?.textContent);
+  await both('requests-confirm', dialogFacts(confirm));
+  const picker = confirm().querySelector('select');
+  note('request-server-picker', Boolean(picker), picker ? [...picker.options].length : 0);
+  const submit = dialogButtons(confirm()).find(b => /Submit Request/.test(b.textContent));
+  check('request-submit-enabled', submit && !submit.disabled);
+  await click(submit);
+  const done = () => [...document.querySelectorAll('h2')].find(h => /Request Submitted!/.test(h.textContent));
+  await until(() => done(), 10000, 'request-submitted');
+  const doneBox = () => dialog('Request submitted');
+  report.requestSubmitted = { text: doneBox()?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 200) };
+  await both('requests-submitted', () => ({ title: done()?.textContent?.trim(), text: doneBox()?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 200) }));
+  const close = [...document.querySelectorAll('button')].find(b => /^(Done|Close|OK)$/i.test(b.textContent.trim()));
+  if (close) await click(close); else await key('Escape');
+  await until(() => !done(), 10000, 'request-closed');
+  await until(() => main().textContent.includes(REQUEST_QUERY), 10000, 'request-listed');
+  await both('requests-listed', pageFacts);
+  check('request-listed', main().textContent.includes(REQUEST_QUERY));
 }
 
 async function run() {
@@ -182,6 +231,17 @@ async function run() {
     }
     await emit(stage);
 
+    if (relayUp) {
+      // Point the app at the local relay before Requests mounts, so the TMDb
+      // status probe and the Watch Together socket both use it.
+      await saveRelayUrl(relayUp);
+      resetTmdbRelayCache();
+      const auth = await getAuth();
+      const user = await getPlexUser(auth.authToken);
+      watchSync.connect(relayUp, auth.authToken, user.username, user.thumb);
+      await until(() => watchSync.isConnected, 20000, 'relay-connected').catch(() => {});
+      note('relay-connected', watchSync.isConnected);
+    }
     for (const [name, path] of [['downloads', '/downloads'], ['requests', '/requests']]) {
       stage = `screens-${name}`;
       go(path);
@@ -195,7 +255,11 @@ async function run() {
           await sleep(800);
           report.requestForm = { fields: [...document.querySelectorAll('[role="dialog"] label, form label')].map(l => l.textContent.trim()).filter(Boolean).slice(0, 20) };
           await shot('requests-form');
-          await key('Escape');
+          if (relayUp) {
+            await emit(stage);
+            stage = 'screens-request-submit';
+            await requestSubmit();
+          } else await key('Escape');
         } else note('request-form-button', false);
       }
       await emit(stage);
