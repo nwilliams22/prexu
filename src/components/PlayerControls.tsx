@@ -128,10 +128,11 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
         ...(suppressTransition ? { transition: "none" } : {}),
       }}
     >
-      {/* Top gradient + title bar */}
+      {/* Top gradient + title bar. The bar itself lets clicks through to the
+          video (its fade is ~116 px tall); only the Previous pill takes them. */}
       <div style={{
         ...styles.topBar,
-        pointerEvents: visible ? "auto" : "none",
+        pointerEvents: "none",
       }}>
         {/* Previous button — only shown when there's actually a previous
             item to go to (queue or episode-nav). The button expands inline
@@ -141,7 +142,7 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
         {onPrevious ? (
           <button
             onClick={onPrevious}
-            style={styles.backButton}
+            style={{ ...styles.backButton, pointerEvents: visible ? "auto" : "none" }}
             aria-label="Previous"
             onMouseEnter={() => setPreviousHovered(true)}
             onMouseLeave={() => setPreviousHovered(false)}
