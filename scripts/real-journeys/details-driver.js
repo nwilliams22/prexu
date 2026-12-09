@@ -77,6 +77,21 @@ function blurredInPage() {
     return (cs.backdropFilter || cs.webkitBackdropFilter || 'none') !== 'none' || /blur\(/.test(cs.filter);
   }).map(label).slice(0, 8);
 }
+/** Buttons in the first screen whose label breaks onto a second line. */
+function wrappedLabels() {
+  return [...main().querySelectorAll('button')].filter(b => {
+    const r = b.getBoundingClientRect();
+    if (r.width < 2 || r.top > innerHeight || !b.textContent.trim()) return false;
+    const tops = new Set();
+    for (const n of b.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const line of range.getClientRects()) if (line.width > 1) tops.add(Math.round(line.top));
+    }
+    return tops.size > 1;
+  }).map(label).slice(0, 8);
+}
 const buttons = () => [...main().querySelectorAll('button, [role="button"]')].map(b => (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ')).filter(Boolean);
 function facts() {
   const h1 = main().querySelector('h1');
@@ -88,6 +103,7 @@ function facts() {
     hOverflow: main().scrollWidth - main().clientWidth,
     scrollHeight: main().scrollHeight,
     blurred: blurredInPage(),
+    wrappedLabels: wrappedLabels(),
     backdrop: Boolean(main().querySelector('[data-testid="hero-backdrop"], [data-testid="actor-backdrop"]')),
     posterFallback: Boolean(main().querySelector('[data-testid="hero-poster-fallback"]')),
     factsOverlaps: (() => {
@@ -131,6 +147,7 @@ async function page(name, path, ready) {
   check(`${name}-pills-clear`, full.pillOverlaps.length === 0 && reduced.pillOverlaps.length === 0, full.pillOverlaps.concat(reduced.pillOverlaps));
   check(`${name}-facts-clear`, full.factsOverlaps.length === 0, full.factsOverlaps);
   check(`${name}-no-h-overflow`, full.hOverflow <= 1, full.hOverflow);
+  check(`${name}-labels-one-line`, full.wrappedLabels.length === 0, full.wrappedLabels);
   check(`${name}-no-blur-in-page`, full.blurred.length === 0, full.blurred);
   check(`${name}-same-layout-reduced`, JSON.stringify(full.titleRect) === JSON.stringify(reduced.titleRect) && full.buttons.join('|') === reduced.buttons.join('|'), { full: full.titleRect, reduced: reduced.titleRect });
   check(`${name}-reaches-end`, end.atEnd, end);
