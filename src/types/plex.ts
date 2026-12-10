@@ -6,6 +6,8 @@ export interface PlexPin {
   trusted: boolean;
   clientIdentifier: string;
   authToken: string | null;
+  /** Server time the PIN was created (ISO 8601). */
+  createdAt?: string;
   expiresAt: string;
 }
 

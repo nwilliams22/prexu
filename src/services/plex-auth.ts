@@ -67,6 +67,29 @@ export async function getAuthUrl(pinCode: string): Promise<string> {
   return `https://app.plex.tv/auth#?${params.toString()}`;
 }
 
+/**
+ * Whether a PIN is past its lifetime.
+ *
+ * `createdAt` and `expiresAt` are both plex.tv server times, so their gap is the
+ * PIN lifetime whatever this machine's clock says. Comparing `expiresAt` with the
+ * local wall clock fails on the first poll when the local clock is ahead of
+ * plex.tv by more than the lifetime (for example a Windows machine that reads a
+ * UTC hardware clock as local time), so the lifetime is measured from when
+ * polling began instead.
+ */
+export function pinExpired(
+  pin: Pick<PlexPin, "createdAt" | "expiresAt">,
+  elapsedMs: number,
+): boolean {
+  const expires = Date.parse(pin.expiresAt);
+  const created = pin.createdAt ? Date.parse(pin.createdAt) : Number.NaN;
+  if (Number.isFinite(expires) && Number.isFinite(created)) {
+    return elapsedMs >= expires - created;
+  }
+  // No server creation time: fall back to the local wall clock.
+  return Number.isFinite(expires) && expires < Date.now();
+}
+
 /** Poll a PIN until the user authenticates or the PIN expires */
 export async function pollForAuth(pinId: number, signal?: AbortSignal): Promise<string> {
   const headers = await getPlexHeaders();
@@ -93,8 +116,7 @@ export async function pollForAuth(pinId: number, signal?: AbortSignal): Promise<
       return pin.authToken;
     }
 
-    // Check if the PIN has expired
-    if (new Date(pin.expiresAt) < new Date()) {
+    if (pinExpired(pin, Date.now() - startTime)) {
       throw new Error("Authentication timed out. The PIN has expired.");
     }
 

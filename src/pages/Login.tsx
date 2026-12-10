@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { createPin, getAuthUrl, pollForAuth } from "../services/plex-auth";
 import { useAuth } from "../hooks/useAuth";
+import { logger } from "../services/logger";
 import { Copy, LogIn } from "lucide-react";
 import BrandMark from "../components/BrandMark";
 import "../components/cinema.css";
@@ -58,9 +59,14 @@ function Login() {
       setState("success");
       setAuthUrl(null);
       await login(authToken);
-    } catch {
+    } catch (err) {
       if (signal.aborted) return;
       attempt.abort();
+      // Log the cause without any URL: a shell or network error can carry the PIN link.
+      const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      void logger.warn("auth", "sign-in failed", {
+        reason: reason.replace(/\bhttps?:\/\/\S+/gi, "[url]"),
+      });
       setAuthUrl(null);
       setState("error");
       // Network and shell errors can contain the PIN URL. Never display them.

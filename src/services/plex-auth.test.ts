@@ -158,6 +158,43 @@ describe("plex-auth", () => {
       await expect(pollPromise).resolves.toBe("late-token");
     });
 
+    it("keeps polling when the local clock is hours ahead of plex.tv", async () => {
+      // Server times 8 h behind this machine, as on a VM that reads a UTC RTC as local time.
+      const serverNow = Date.now() - 8 * 3600_000;
+      const pin = {
+        id: 1,
+        createdAt: new Date(serverNow).toISOString(),
+        expiresAt: new Date(serverNow + 1800_000).toISOString(),
+      };
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...pin, authToken: null }));
+      mockFetch.mockResolvedValueOnce(jsonResponse({ ...pin, authToken: "skewed-token" }));
+
+      const pollPromise = pollForAuth(1);
+      await vi.advanceTimersByTimeAsync(FAST_POLL_INTERVAL_MS + 10);
+
+      await expect(pollPromise).resolves.toBe("skewed-token");
+    });
+
+    it("expires once the server-stated lifetime has elapsed locally", async () => {
+      // Local clock behind plex.tv: the wall-clock check alone would never expire it.
+      const serverNow = Date.now() + 8 * 3600_000;
+      mockFetch.mockImplementation(async () =>
+        jsonResponse({
+          id: 1,
+          authToken: null,
+          createdAt: new Date(serverNow).toISOString(),
+          expiresAt: new Date(serverNow + 3000).toISOString(),
+        }),
+      );
+
+      const pollPromise = pollForAuth(1);
+      const rejected = expect(pollPromise).rejects.toThrow("PIN has expired");
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(mockFetch.mock.calls.length).toBeGreaterThan(1);
+      await vi.advanceTimersByTimeAsync(600);
+      await rejected;
+    });
+
     it("throws when PIN has expired", async () => {
       mockFetch.mockResolvedValueOnce(
         jsonResponse({
