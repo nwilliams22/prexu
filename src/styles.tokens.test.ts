@@ -66,6 +66,13 @@ const PAIRS: Array<[string, string]> = [
   ["--accent", "--bg-2"],
   ["--accent-2", "--bg-0"],
   ["--on-accent", "--accent-hover"],
+  // Status colours are used as text (Requests status badges, error messages)
+  // on any surface, so check them against every background (BAD-761).
+  ...(["--success", "--error"] as const).flatMap((fg) =>
+    (["--bg-0", "--bg-1", "--bg-2", "--bg-3"] as const).map(
+      (bg): [string, string] => [fg, bg],
+    ),
+  ),
 ];
 
 describe("Cinema tokens", () => {

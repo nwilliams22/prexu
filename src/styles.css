@@ -538,8 +538,8 @@ select option {
   --accent-2: #0b6f8c;
   --accent-grad: linear-gradient(120deg, #5442d6, #2f6fd0 55%, #0b6f8c);
   --on-accent: #ffffff;
-  --success: #2e8b57;
-  --error: #d32f2f;
+  --success: #1e7044;
+  --error: #b3261e;
   --overlay-bg: rgba(255, 255, 255, 0.72);
   color-scheme: light;
 }
@@ -575,8 +575,8 @@ select option {
     --accent-2: #0b6f8c;
     --accent-grad: linear-gradient(120deg, #5442d6, #2f6fd0 55%, #0b6f8c);
     --on-accent: #ffffff;
-    --success: #2e8b57;
-    --error: #d32f2f;
+    --success: #1e7044;
+    --error: #b3261e;
     --overlay-bg: rgba(255, 255, 255, 0.72);
     color-scheme: light;
   }
