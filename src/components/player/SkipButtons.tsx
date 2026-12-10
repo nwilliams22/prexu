@@ -11,6 +11,7 @@
 import { ChevronsLeft, ChevronsRight, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Square } from "lucide-react";
 import { memo, useRef, useCallback, useState } from "react";
 import type { PlexChapter } from "../../types/library";
+import { chapterLabel } from "./SeekBar";
 import { useHoldToSkip } from "../../hooks/useHoldToSkip";
 
 const SKIP_SECONDS = 10;
@@ -110,7 +111,7 @@ function SkipButtons({
           const next = chapters.find((c) => c.startTimeOffset > currentMs + 1000);
           if (next) {
             seekFn(next.startTimeOffset / 1000);
-            showSkipIndicator(next.tag);
+            showSkipIndicator(chapterLabel(next));
             return;
           }
         } else {
@@ -118,7 +119,7 @@ function SkipButtons({
           const prev = sorted.find((c) => c.startTimeOffset < currentMs - 2000);
           if (prev) {
             seekFn(prev.startTimeOffset / 1000);
-            showSkipIndicator(prev.tag);
+            showSkipIndicator(chapterLabel(prev));
             return;
           }
         }

@@ -70,7 +70,7 @@ export interface PlexChapter {
   startTimeOffset: number;
   endTimeOffset: number;
   /** Chapter name. Plex omits it when the file does not name its chapters. */
-  tag: string;
+  tag?: string;
   /** Chapter still, `/library/media/{id}/chapterImages/{n}`, when Plex generated one. */
   thumb?: string;
 }

@@ -14,6 +14,13 @@ describe("useSkipSegments", () => {
     expect(result.current.activeSegment).toBeNull();
   });
 
+  it("ignores chapters Plex returns without a name", () => {
+    // Plex omits `tag` for unnamed chapters; this used to throw in render.
+    const chapters = [0, 20000].map((start, i) => ({ id: i + 1, index: i + 1, startTimeOffset: start, endTimeOffset: start + 20000 })) as PlexChapter[];
+    const { result } = renderHook(() => useSkipSegments([], chapters, 5, enabled));
+    expect(result.current.activeSegment).toBeNull();
+  });
+
   it("detects intro segment from markers", async () => {
     const markers: PlexMarker[] = [
       { id: 1, type: "intro", startTimeOffset: 5000, endTimeOffset: 60000 },
