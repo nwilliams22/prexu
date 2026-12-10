@@ -1,12 +1,15 @@
 use axum::{
     extract::{State, WebSocketUpgrade},
-    response::IntoResponse,
+    http::StatusCode,
+    response::{IntoResponse, Response},
     routing::get,
     Extension, Router,
 };
 use tokio::time::{interval, Duration};
 use tower_http::cors::CorsLayer;
-use tracing::info;
+use tracing::{debug, info, info_span, Instrument};
+
+use crate::client_limits::ClientKey;
 
 use crate::connection::handle_connection;
 use crate::listener::PreAuthSlot;
@@ -62,14 +65,48 @@ const MAX_MESSAGE_SIZE: usize = 64 * 1024;
 ///
 /// When served by [`crate::listener::serve`], the connection's pre-auth slot
 /// moves into the WebSocket handler and is released once auth completes.
+/// Per-client caps (attempts per minute, concurrent connections) are checked
+/// before the upgrade; the concurrent slot is held for the connection's life.
+/// Every log line of the connection carries the same client key.
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<SharedState>,
+    client: ClientKey,
     slot: Option<Extension<PreAuthSlot>>,
-) -> impl IntoResponse {
+) -> Response {
+    let guard = match state.client_limits.try_open_ws(&client) {
+        Ok(guard) => guard,
+        Err(limit) => {
+            debug!(
+                client = %client,
+                forwarded = client.forwarded,
+                funnel = client.funnel,
+                "[relay:limits] /ws rejected: {} exceeded",
+                limit
+            );
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("Too many {limit} from this client"),
+            )
+                .into_response();
+        }
+    };
     let slot = slot.and_then(|Extension(s)| s.take());
+    let span = info_span!(
+        "ws",
+        client = %client,
+        forwarded = client.forwarded,
+        funnel = client.funnel
+    );
     ws.max_message_size(MAX_MESSAGE_SIZE)
-        .on_upgrade(move |socket| handle_connection(socket, state, slot))
+        .on_upgrade(move |socket| {
+            async move {
+                let _guard = guard;
+                handle_connection(socket, state, slot).await
+            }
+            .instrument(span)
+        })
+        .into_response()
 }
 
 /// Health check endpoint.
@@ -87,6 +124,7 @@ pub fn spawn_cleanup_task(state: SharedState) {
             ticker.tick().await;
             cleanup_expired_invites(&state);
             crate::session::cleanup_disconnected(&state);
+            state.client_limits.prune();
         }
     });
     info!("Session and invite cleanup task started (every 1s)");

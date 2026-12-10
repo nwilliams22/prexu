@@ -93,9 +93,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Behind a proxy every client shares the proxy's address, so only the
-    // global cap applies there.
+    // global cap applies at the TCP layer there. A loopback listener sits
+    // behind a local proxy/tunnel (or serves only local processes); its
+    // per-client caps come from X-Forwarded-For in `client_limits` instead.
     let limits = ListenerLimits {
-        max_connections_per_ip: if args.insecure_behind_proxy {
+        max_connections_per_ip: if args.insecure_behind_proxy || local_ip.is_loopback() {
             None
         } else {
             Some(MAX_CONNECTIONS_PER_IP)

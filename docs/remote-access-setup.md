@@ -107,9 +107,24 @@ The relay limits clients that connect but stall (slow-loris). A TLS handshake
 or HTTP request head must finish within 10 s, and the WebSocket auth message
 must arrive within 10 s of the upgrade. Up to 1024 connections, and 32 from
 one address, may be unauthenticated at once; more are closed immediately.
-With `--insecure-behind-proxy` the per-address cap is off because every client
-arrives from the proxy, so configure equivalent limits in the proxy.
+With `--insecure-behind-proxy`, or when the relay listens on a loopback
+address, this TCP-level per-address cap is off because every client arrives
+from the proxy's address; only the global cap applies there.
 `cargo test --test slowloris` in `relay-server` checks these limits.
+
+Per-client limits are applied per request after the HTTP head is read. Each
+client is keyed by its address (IPv6 by its /64): at most 8 open `/ws`
+connections, 30 `/ws` connection attempts per minute, and 30 TMDb requests per
+minute. Over-limit requests get HTTP 429. When the TCP peer is loopback (a
+local proxy or tunnel such as Tailscale Funnel) the key is the **last**
+`X-Forwarded-For` entry, the one the proxy appended; the proxy must append the
+real client address. From any other peer `X-Forwarded-For` is ignored and the
+peer address is the key, so a remote client cannot choose its bucket. A
+non-loopback proxy with `--insecure-behind-proxy` therefore puts all its
+clients in one bucket; configure per-client limits in that proxy.
+`Tailscale-Funnel-Request` is logged as a marker and never relaxes a limit.
+Connection and rejection logs carry the same client key.
+`cargo test --test client_limits` in `relay-server` checks these limits.
 
 ## Desktop configuration
 
@@ -157,7 +172,8 @@ server-generated keepalives do not extend that deadline.
 
 TMDb external-ID lookup accepts only `tt` or `nm` followed by ASCII digits.
 Invalid identifiers return HTTP 400 before an upstream request. TMDb routes
-still have the existing global request-rate limit and are not authenticated.
+have the per-client limit above plus a global 60 requests/minute limit, and
+are not authenticated.
 
 These protections implement `prexu-9f4s.4` in the source tree; they take effect
 when the updated relay is deployed. Remaining review work includes client

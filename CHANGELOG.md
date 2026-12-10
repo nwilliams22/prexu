@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Relay
 
+- Per-client limits: each client may hold 8 open `/ws` connections, make 30
+  `/ws` connection attempts and 30 TMDb requests per minute (HTTP 429 beyond
+  that). Behind a loopback proxy or tunnel such as Tailscale Funnel, the client
+  is the last `X-Forwarded-For` entry; that header is ignored from any other
+  peer. A loopback listener no longer applies the TCP per-address cap, which
+  had put every tunnelled client in one bucket.
 - The relay refuses to start without TLS on a non-loopback address, including
   the `0.0.0.0` default, because Plex tokens would cross the network
   unencrypted. Use `--tls-cert`/`--tls-key`, bind to `127.0.0.1`, or pass the

@@ -198,6 +198,8 @@ async fn serve_http<I>(
 {
     let service = hyper::service::service_fn(move |mut req: hyper::Request<_>| {
         req.extensions_mut().insert(slot.clone());
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(remote));
         let mut router = app.clone();
         async move {
             let resp: Result<_, Infallible> = tower::Service::call(&mut router, req).await;

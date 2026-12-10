@@ -5,7 +5,9 @@ use axum::{
     Json,
 };
 use serde::Deserialize;
-use tracing::warn;
+use tracing::{debug, warn};
+
+use crate::client_limits::ClientKey;
 
 use crate::state::SharedState;
 
@@ -28,8 +30,29 @@ pub(crate) const TMDB_API_BASE: &str = "https://api.themoviedb.org/3";
 /// (axum's `Response` is ~128 bytes), satisfying clippy's `result_large_err`.
 type ProxyError = Box<Response>;
 
-/// Check global TMDb rate limit. Returns an error response if exceeded.
-fn check_rate_limit(state: &SharedState) -> Result<(), ProxyError> {
+/// Check the per-client, then the global, TMDb rate limit. The per-client
+/// check runs first so one client's rejected requests do not use up the
+/// global budget. Returns an error response if either is exceeded.
+fn check_rate_limit(state: &SharedState, client: &ClientKey) -> Result<(), ProxyError> {
+    if let Err(limit) = state.client_limits.try_tmdb(client) {
+        debug!(
+            client = %client,
+            forwarded = client.forwarded,
+            funnel = client.funnel,
+            "[relay:limits] TMDb request rejected: {} exceeded",
+            limit
+        );
+        return Err(Box::new(
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                format!(
+                    "Rate limit exceeded for TMDb proxy ({} requests/minute per client)",
+                    state.client_limits.config().max_tmdb_per_window
+                ),
+            )
+                .into_response(),
+        ));
+    }
     if !state.check_tmdb_rate_limit() {
         return Err(Box::new(
             (
@@ -97,10 +120,11 @@ async fn proxy_tmdb(
 /// GET /tmdb/search/movie?query=...&page=...
 pub async fn search_movie(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Query(params): Query<SearchParams>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -115,10 +139,11 @@ pub async fn search_movie(
 /// GET /tmdb/search/tv?query=...&page=...
 pub async fn search_tv(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Query(params): Query<SearchParams>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -133,10 +158,11 @@ pub async fn search_tv(
 /// GET /tmdb/search/person?query=...
 pub async fn search_person(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Query(params): Query<SearchParams>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -150,6 +176,7 @@ pub async fn search_person(
 /// GET /tmdb/find/:id
 pub async fn find_by_external_id(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Path(external_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, Response> {
@@ -164,7 +191,7 @@ pub async fn find_by_external_id(
         )
             .into_response());
     }
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -177,10 +204,11 @@ pub async fn find_by_external_id(
 /// GET /tmdb/person/:id
 pub async fn person_detail(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Path(person_id): Path<u64>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -193,10 +221,11 @@ pub async fn person_detail(
 /// GET /tmdb/person/:id/credits
 pub async fn person_credits(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Path(person_id): Path<u64>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -209,10 +238,11 @@ pub async fn person_credits(
 /// GET /tmdb/movie/:id
 pub async fn movie_detail(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Path(movie_id): Path<u64>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(
@@ -225,10 +255,11 @@ pub async fn movie_detail(
 /// GET /tmdb/tv/:id
 pub async fn tv_detail(
     State(state): State<SharedState>,
+    client: ClientKey,
 
     Path(tv_id): Path<u64>,
 ) -> Result<Json<serde_json::Value>, Response> {
-    check_rate_limit(&state).map_err(|e| *e)?;
+    check_rate_limit(&state, &client).map_err(|e| *e)?;
     let api_key = get_api_key().map_err(|e| *e)?;
     let client = state.http.clone();
     let url = format!(

@@ -9,6 +9,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use dashmap::DashMap;
 use tokio::sync::mpsc;
 
+use crate::client_limits::{ClientLimitConfig, ClientLimits};
 use crate::pending_invites::PendingInvites;
 
 /// Shared application state (wrapped in Arc for thread-safe sharing).
@@ -50,6 +51,8 @@ pub struct AppState {
     /// 30s in production; overridable via `with_keepalive_interval` so the
     /// integration tests can exercise the tick without a 30s wait.
     pub keepalive_interval: std::time::Duration,
+    /// Per-client caps keyed on [`crate::client_limits::ClientKey`].
+    pub client_limits: ClientLimits,
 }
 
 impl Default for AppState {
@@ -73,6 +76,7 @@ impl AppState {
             http: reqwest::Client::new(),
             tmdb_api_base: crate::tmdb_proxy::TMDB_API_BASE.to_string(),
             keepalive_interval: std::time::Duration::from_secs(30),
+            client_limits: ClientLimits::default(),
         }
     }
 
@@ -92,6 +96,12 @@ impl AppState {
         }
         self.public_url = Some(url.to_string());
         Ok(self)
+    }
+
+    /// Replace the per-client limit configuration.
+    pub fn with_client_limits(mut self, config: ClientLimitConfig) -> Self {
+        self.client_limits = ClientLimits::new(config);
+        self
     }
 
     /// Build an `AppState` with a custom keepalive cadence (tests only).
