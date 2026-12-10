@@ -71,6 +71,8 @@ export {
 export {
   getDownloadItems,
   saveDownloadItems,
+  evictStaleDownloadRows,
+  CANCELLED_DOWNLOAD_RETENTION_MS,
 } from "./downloads";
 export {
   getPendingWatchSync,

@@ -211,6 +211,35 @@ describe("useDownloadsState persistence", () => {
     const lastSaved = mockSaveDownloadItems.mock.calls.at(-1)![0] as DownloadItem[];
     expect(lastSaved.find((d) => d.ratingKey === "a")?.status).toBe("downloading");
   });
+
+  it("evicts stale cancelled rows on load and keeps every file-backed row", async () => {
+    const old = Date.now() - 31 * 24 * 60 * 60 * 1000;
+    const done = { ...makeItem("done"), status: "complete" as const, completedAt: old };
+    const paused = { ...makeItem("paused"), status: "paused" as const };
+    const stale = { ...makeItem("stale"), status: "cancelled" as const, cancelledAt: old };
+    // Same ratingKey as a kept row on another server: its directory is shared.
+    const staleShared = { ...makeItem("done"), serverUri: "https://other.example", status: "cancelled" as const, cancelledAt: old };
+    const fresh = { ...makeItem("fresh"), status: "cancelled" as const, cancelledAt: Date.now() };
+    mockGetDownloadItems.mockResolvedValueOnce([done, paused, stale, staleShared, fresh]);
+    mockDeleteDownload.mockClear();
+    const { result } = await renderSettled();
+
+    expect(result.current.downloads.map((d) => `${d.serverUri}|${d.ratingKey}`)).toEqual(
+      [done, paused, fresh].map((d) => `${d.serverUri}|${d.ratingKey}`),
+    );
+    const saved = mockSaveDownloadItems.mock.calls.at(-1)![0] as DownloadItem[];
+    expect(saved.map((d) => d.ratingKey)).toEqual(["done", "paused", "fresh"]);
+    expect(mockDeleteDownload).toHaveBeenCalledTimes(1);
+    expect(mockDeleteDownload).toHaveBeenCalledWith("stale");
+  });
+
+  it("stamps cancelledAt when a download is cancelled", async () => {
+    mockStartDownload.mockReturnValue(new Promise(() => {}));
+    const { result } = await renderSettled();
+    act(() => result.current.queueDownload(makeItem("a")));
+    act(() => result.current.cancelDownload("a"));
+    expect(result.current.getDownload("a")?.cancelledAt).toEqual(expect.any(Number));
+  });
 });
 
 describe("useDownloadsState download-progress event toasts", () => {
