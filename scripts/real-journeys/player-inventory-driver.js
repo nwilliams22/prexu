@@ -564,7 +564,9 @@ async function run() {
       let best = null;
       for (const sec of sections.filter(d => d.type === 'movie')) {
         const items = (await serverJson(`/library/sections/${sec.key}/all`)).MediaContainer.Metadata || [];
-        for (const it of items.slice(0, 60)) {
+        // The BAD-738 fixture ("Prexu QA Chapters", 5 chapters) first, wherever it sorts.
+        const fixtureFirst = [...items.filter(it => it.title === 'Prexu QA Chapters'), ...items.slice(0, 60)];
+        for (const it of fixtureFirst) {
           const m = (await serverJson(`/library/metadata/${it.ratingKey}?includeChapters=1`)).MediaContainer.Metadata?.[0];
           const n = m?.Chapter?.length ?? 0;
           if (n >= 2 && (!best || n > best.Chapter.length)) best = m;
@@ -606,7 +608,9 @@ async function run() {
         if (mk) { target = { key: leaf.ratingKey, title: leaf.title, duration: m.duration, marker: { type: mk.type, start: mk.startTimeOffset, end: mk.endTimeOffset } }; break; }
       }
       report.skipFixture = target;
-      if (!target) fact('PC-19', 'skip pill', false, { reason: 'no QA Seasons episode carries an intro or credits marker' });
+      // No marker fixture is "not verified", not a product failure: the QA
+      // server has no Plex Pass, so Plex never detects intros or credits (BAD-738).
+      if (!target) (report.notVerified ??= []).push({ id: 'PC-19', what: 'skip pill and S', why: 'no QA episode carries an intro or credits marker (QA server has no Plex Pass, BAD-738)' });
       else {
         await startPlayback(`/item/${target.key}`);
         const frac = (target.marker.start + 1500) / target.duration;
