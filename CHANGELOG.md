@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unencrypted. Use `--tls-cert`/`--tls-key`, bind to `127.0.0.1`, or pass the
   new `--insecure-behind-proxy` flag when a reverse proxy or tunnel terminates
   TLS. The sample systemd unit now binds to `127.0.0.1`.
+- The relay closes stalled clients instead of holding them open indefinitely.
+  A TLS handshake or HTTP request head that is not complete within 10 s ends
+  the connection, as does an idle connection that never sends a request. At
+  most 1024 connections, and 32 from one address, may be waiting for
+  authentication at once; extra connections are closed on accept. The
+  per-address cap is off with `--insecure-behind-proxy`, where every client
+  shares the proxy's address.
 
 ### File info
 

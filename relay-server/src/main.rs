@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
 use clap::Parser;
-use hyper_util::rt::{TokioExecutor, TokioIo};
-use hyper_util::server::conn::auto::Builder as HyperBuilder;
 use tokio_rustls::TlsAcceptor;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
 use prexu_relay::bind_policy::{check_bind, BindDecision};
+use prexu_relay::listener::{serve, ListenerLimits, MAX_CONNECTIONS_PER_IP};
 use prexu_relay::tls::{install_crypto_provider, load_tls_config};
 use prexu_relay::{build_router, spawn_cleanup_task, AppState};
 
@@ -93,60 +92,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    match (&args.tls_cert, &args.tls_key) {
+    // Behind a proxy every client shares the proxy's address, so only the
+    // global cap applies there.
+    let limits = ListenerLimits {
+        max_connections_per_ip: if args.insecure_behind_proxy {
+            None
+        } else {
+            Some(MAX_CONNECTIONS_PER_IP)
+        },
+        ..ListenerLimits::default()
+    };
+
+    let acceptor = match (&args.tls_cert, &args.tls_key) {
         (Some(cert), Some(key)) => {
-            let tls_config = load_tls_config(cert, key)?;
-            let tls_acceptor = TlsAcceptor::from(tls_config);
-
             info!("Prexu Relay Server (TLS) starting on {}", addr);
-
-            loop {
-                let (tcp_stream, remote_addr) = match listener.accept().await {
-                    Ok(conn) => conn,
-                    Err(e) => {
-                        warn!("Failed to accept TCP connection: {}", e);
-                        continue;
-                    }
-                };
-
-                let tls_acceptor = tls_acceptor.clone();
-                let app = app.clone();
-
-                tokio::spawn(async move {
-                    let tls_stream = match tls_acceptor.accept(tcp_stream).await {
-                        Ok(s) => s,
-                        Err(e) => {
-                            warn!(addr = %remote_addr, "TLS handshake failed: {}", e);
-                            return;
-                        }
-                    };
-
-                    let io = TokioIo::new(tls_stream);
-                    let hyper_service = hyper::service::service_fn(move |req| {
-                        let mut tower_svc = app.clone();
-                        async move { tower::Service::call(&mut tower_svc, req).await }
-                    });
-
-                    if let Err(e) = HyperBuilder::new(TokioExecutor::new())
-                        .serve_connection_with_upgrades(io, hyper_service)
-                        .await
-                    {
-                        warn!(addr = %remote_addr, "Connection error: {}", e);
-                    }
-                });
-            }
+            Some(TlsAcceptor::from(load_tls_config(cert, key)?))
         }
         (None, None) => {
             info!("Prexu Relay Server starting on {}", addr);
-
-            axum::serve(listener, app)
-                .await
-                .map_err(|e| format!("Server error: {}", e))?;
+            None
         }
         _ => {
             return Err("Both --tls-cert and --tls-key must be provided together".into());
         }
-    }
+    };
+    info!(
+        "Listener limits: TLS handshake {:?}, header read {:?}, {} connections, {:?} per IP before auth",
+        limits.tls_handshake_timeout,
+        limits.header_read_timeout,
+        limits.max_connections,
+        limits.max_connections_per_ip
+    );
+    serve(listener, app, acceptor, limits).await;
 
     Ok(())
 }

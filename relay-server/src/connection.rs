@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use tokio::time::{interval_at, Duration, Instant};
 use tracing::{info, warn};
 
+use crate::listener::ConnectionSlot;
 use crate::messages::{ClientMessage, ServerMessage};
 use crate::plex_auth;
 use crate::session;
@@ -18,7 +19,14 @@ const RATE_LIMIT_MAX: usize = 30;
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(1);
 
 /// Handle a single WebSocket connection.
-pub async fn handle_connection(ws: WebSocket, state: SharedState) {
+///
+/// `pre_auth_slot` counts this connection against the listener's
+/// unauthenticated-connection caps; it is released once auth finishes.
+pub async fn handle_connection(
+    ws: WebSocket,
+    state: SharedState,
+    pre_auth_slot: Option<ConnectionSlot>,
+) {
     let (mut ws_sender, mut ws_receiver) = ws.split();
     // Writer channel carries `Arc<String>` so session broadcasts share one
     // allocation across all participants (see `session::broadcast_to_session`).
@@ -63,6 +71,8 @@ pub async fn handle_connection(ws: WebSocket, state: SharedState) {
             return;
         }
     };
+
+    drop(pre_auth_slot);
 
     let username = identity.username;
     let thumb = identity.thumb;

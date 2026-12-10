@@ -103,6 +103,14 @@ proxy or tunnel terminates TLS, the relay can listen on a loopback HTTP address
 the public endpoint must forward WebSocket upgrades and the HTTP routes above.
 This guide does not assume a particular proxy provider or an existing firewall.
 
+The relay limits clients that connect but stall (slow-loris). A TLS handshake
+or HTTP request head must finish within 10 s, and the WebSocket auth message
+must arrive within 10 s of the upgrade. Up to 1024 connections, and 32 from
+one address, may be unauthenticated at once; more are closed immediately.
+With `--insecure-behind-proxy` the per-address cap is off because every client
+arrives from the proxy, so configure equivalent limits in the proxy.
+`cargo test --test slowloris` in `relay-server` checks these limits.
+
 ## Desktop configuration
 
 In Settings, set the Relay Server URL to the address clients can actually reach:

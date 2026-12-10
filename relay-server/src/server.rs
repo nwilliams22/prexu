@@ -2,13 +2,14 @@ use axum::{
     extract::{State, WebSocketUpgrade},
     response::IntoResponse,
     routing::get,
-    Router,
+    Extension, Router,
 };
 use tokio::time::{interval, Duration};
 use tower_http::cors::CorsLayer;
 use tracing::info;
 
 use crate::connection::handle_connection;
+use crate::listener::PreAuthSlot;
 use crate::session::cleanup_expired_invites;
 use crate::state::SharedState;
 use crate::tmdb_proxy;
@@ -58,9 +59,17 @@ pub fn build_router(state: SharedState) -> Router {
 const MAX_MESSAGE_SIZE: usize = 64 * 1024;
 
 /// WebSocket upgrade handler.
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<SharedState>) -> impl IntoResponse {
+///
+/// When served by [`crate::listener::serve`], the connection's pre-auth slot
+/// moves into the WebSocket handler and is released once auth completes.
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<SharedState>,
+    slot: Option<Extension<PreAuthSlot>>,
+) -> impl IntoResponse {
+    let slot = slot.and_then(|Extension(s)| s.take());
     ws.max_message_size(MAX_MESSAGE_SIZE)
-        .on_upgrade(move |socket| handle_connection(socket, state))
+        .on_upgrade(move |socket| handle_connection(socket, state, slot))
 }
 
 /// Health check endpoint.
