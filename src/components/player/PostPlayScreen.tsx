@@ -237,8 +237,13 @@ export default function PostPlayScreen({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      // A checkbox (the AUTO PLAY toggle) or other non-text input is not
+      // typing: after a click on the toggle, Enter and Escape must still work.
+      const textInput =
+        target instanceof HTMLInputElement &&
+        !["checkbox", "radio", "button", "submit", "reset", "range"].includes(target.type);
       if (
-        target instanceof HTMLInputElement ||
+        textInput ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
         // isContentEditable reflects the computed state; the contentEditable

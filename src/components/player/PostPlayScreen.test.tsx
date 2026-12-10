@@ -294,6 +294,23 @@ describe("PostPlayScreen", () => {
     document.body.removeChild(select);
   });
 
+  it("still calls onStop when Escape fires on the AUTO PLAY checkbox after a click on it", () => {
+    const onStop = vi.fn();
+    render(
+      <PostPlayScreen
+        {...baseProps}
+        nextItem={episodeItem}
+        onStop={onStop}
+        autoPlayEnabled={false}
+      />,
+    );
+    const box = document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(box).not.toBeNull();
+    box!.focus();
+    fireEvent.keyDown(box!, { key: "Escape", bubbles: true });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
   it("invokes onPlayNext when Play Now button is clicked", () => {
     const onPlayNext = vi.fn();
     render(
