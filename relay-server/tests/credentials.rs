@@ -279,6 +279,14 @@ fn bd_server_funnel_dropin_binds_loopback_and_advertises_the_funnel_url() {
     for flag in ["--insecure-behind-proxy", "--tls-cert", "--tls-key"] {
         assert!(!cmd.contains(flag), "{flag} in {cmd}");
     }
+    // Friends-only is required on bd-server: the owner setting is a mandatory
+    // EnvironmentFile (no "-" prefix), kept outside the repository.
+    let env_files: Vec<&str> = dropin
+        .lines()
+        .map(str::trim)
+        .filter_map(|l| l.strip_prefix("EnvironmentFile="))
+        .collect();
+    assert_eq!(env_files, ["/etc/prexu-relay/relay.env"]);
     // Hardening and the credential stay in the base unit, not the drop-in.
     for key in ["LoadCredential", "DynamicUser", "User", "Environment"] {
         assert!(

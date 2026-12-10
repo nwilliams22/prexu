@@ -26,6 +26,12 @@ ExecStart=/usr/local/bin/prexu-relay --host 127.0.0.1 --port 8080 --public-url w
 # delete this line to run without TMDb features.
 LoadCredential=tmdb_api_key:/etc/prexu-relay/tmdb_api_key
 
+# Friends-only access: admit only the operator, the operator's Plex friends
+# and Plex Home. Put PREXU_RELAY_OWNER_PLEX_UUID=<your plex.tv account uuid>
+# in a root-owned 0600 file and load it (see relay-server/README.md):
+#   EnvironmentFile=/etc/prexu-relay/relay.env
+# Without it any valid Plex account may use the relay and its TMDb proxy.
+
 Environment=RUST_LOG=info
 Restart=always
 RestartSec=5

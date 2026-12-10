@@ -4,7 +4,16 @@
 #
 #   sudo relay-server/deploy/bd-server/install.sh <prexu-relay binary> <sha256>
 #
-# Re-running it upgrades the binary and unit in place. It never runs
+# First install only, it asks for two things with hidden input:
+#   - the TMDb API read access token  -> /etc/prexu-relay/tmdb_api_key
+#   - the operator's Plex token, used once to look up the operator's plex.tv
+#     account uuid and then discarded -> /etc/prexu-relay/relay.env holds only
+#     PREXU_RELAY_OWNER_PLEX_UUID=<uuid>, which makes the relay friends-only.
+#     Pass OWNER_PLEX_UUID=<uuid> (sudo OWNER_PLEX_UUID=... install.sh ...) to
+#     skip the token prompt.
+#
+# Re-running it upgrades the binary and unit in place, keeping the existing
+# TMDb credential and friends-only owner setting (no prompts). It never runs
 # `tailscale` and never touches the existing :443 / :8443 serve entries; the
 # Funnel command is printed at the end for the operator to run once.
 set -euo pipefail
@@ -44,6 +53,33 @@ fi
 chown root:root /etc/prexu-relay/tmdb_api_key
 chmod 0600 /etc/prexu-relay/tmdb_api_key
 
+# Friends-only owner. Kept across upgrades; asked for only when missing.
+ENV_FILE=/etc/prexu-relay/relay.env
+UUID_RE='^[0-9a-f]{8,64}$'
+if ! grep -qsE '^PREXU_RELAY_OWNER_PLEX_UUID=[0-9a-f]{8,64}$' "$ENV_FILE"; then
+  owner="${OWNER_PLEX_UUID:-}"
+  if [ -z "$owner" ]; then
+    echo "Friends-only setup: paste the relay operator's Plex token (input hidden), then Enter."
+    echo "It is used once to look up the operator's plex.tv account id and is not stored:"
+    read -rs PLEX_TOKEN
+    echo
+    # Header from stdin, so the token is never in argv or the environment.
+    owner=$(printf 'X-Plex-Token: %s\n' "$PLEX_TOKEN" \
+      | curl -fsS --max-time 15 -H @- -H 'Accept: application/json' \
+          -H 'X-Plex-Client-Identifier: prexu-relay-install' -H 'X-Plex-Product: Prexu Relay' \
+          https://plex.tv/api/v2/user \
+      | python3 -c 'import json, sys; print(json.load(sys.stdin)["uuid"])' 2>/dev/null) \
+      || { unset PLEX_TOKEN; echo "plex.tv did not accept that token" >&2; exit 1; }
+    unset PLEX_TOKEN
+  fi
+  owner=$(printf '%s' "$owner" | tr 'A-F' 'a-f' | tr -d '[:space:]')
+  [[ "$owner" =~ $UUID_RE ]] || { echo "not a plex.tv account uuid: hex digits expected" >&2; exit 1; }
+  (umask 077; printf 'PREXU_RELAY_OWNER_PLEX_UUID=%s\n' "$owner" > "$ENV_FILE")
+  echo "friends-only owner recorded in $ENV_FILE"
+fi
+chown root:root "$ENV_FILE"
+chmod 0600 "$ENV_FILE"
+
 install -m 0644 "$UNIT_SRC" /etc/systemd/system/prexu-relay.service
 install -d -m 0755 /etc/systemd/system/prexu-relay.service.d
 install -m 0644 "$DROPIN_SRC" /etc/systemd/system/prexu-relay.service.d/funnel.conf
@@ -58,7 +94,7 @@ for _ in $(seq 1 20); do
   sleep 0.5
 done
 systemctl --no-pager --lines=0 status prexu-relay || true
-journalctl -u prexu-relay -b --no-pager | grep -E 'TMDb proxy|starting on' | tail -2 || true
+journalctl -u prexu-relay -b --no-pager | grep -E 'TMDb proxy|Access:|starting on' | tail -3 || true
 "$HERE/health-check.sh" --local
 
 cat <<EOF

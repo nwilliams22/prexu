@@ -5,6 +5,10 @@
 #   relay-server/deploy/bd-server/health-check.sh --local    # loopback only
 #
 # Needs no root and no credentials. Exits non-zero on the first failure.
+# /tmdb/status is gated like every /tmdb/* route, so without a token it must
+# answer 401 "You're not authorized"; whether the TMDb key loaded and whether
+# the relay is friends-only are read from the journal when it is readable
+# (root or the systemd-journal group).
 # Override the endpoints with RELAY_LOCAL / RELAY_PUBLIC_HOST / RELAY_PUBLIC_PORT.
 set -euo pipefail
 
@@ -20,12 +24,30 @@ body=$(curl -fsS --max-time 5 "$LOCAL/health") || fail "$LOCAL/health unreachabl
 [ "$body" = "OK" ] || fail "$LOCAL/health answered '$body', expected OK"
 ok "$LOCAL/health -> OK"
 
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$LOCAL/tmdb/status")
-case "$code" in
-  200) ok "$LOCAL/tmdb/status -> 200 (TMDb key loaded)" ;;
-  503) fail "$LOCAL/tmdb/status -> 503: TMDb key not loaded (check /etc/prexu-relay/tmdb_api_key)" ;;
-  *) fail "$LOCAL/tmdb/status -> HTTP $code" ;;
-esac
+NOT_AUTHORIZED="You're not authorized"
+# `refused URL`: the gate answers 401 with exactly the generic text.
+refused() {
+  local out
+  out=$(curl -s -w '\n%{http_code}' --max-time 10 "$1") || fail "$1 unreachable"
+  [ "$out" = "$NOT_AUTHORIZED"$'\n'"401" ] || fail "$1 without a token -> '${out//$'\n'/ HTTP }', expected 401 $NOT_AUTHORIZED"
+  ok "$1 without a token -> 401 \"$NOT_AUTHORIZED\""
+}
+refused "$LOCAL/tmdb/status"
+
+if journal=$(journalctl -u prexu-relay -b -o cat --no-pager 2>/dev/null) && [ -n "$journal" ]; then
+  tmdb=$(printf '%s\n' "$journal" | grep -E 'TMDb proxy (enabled|disabled)' | tail -1)
+  access=$(printf '%s\n' "$journal" | grep -E 'Access: ' | tail -1)
+  case "$tmdb" in
+    *enabled*) ok "journal: TMDb key loaded" ;;
+    *) fail "journal: TMDb key not loaded (check /etc/prexu-relay/tmdb_api_key): ${tmdb:-no startup line}" ;;
+  esac
+  case "$access" in
+    *friends-only*) ok "journal: friends-only access" ;;
+    *) fail "journal: relay is not friends-only (check /etc/prexu-relay/relay.env): ${access:-no startup line}" ;;
+  esac
+else
+  echo "skip: journal not readable; run as root to check the TMDb key and friends-only mode"
+fi
 
 # A plain GET on /ws must be refused as a non-upgrade request, not served.
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$LOCAL/ws")
@@ -39,9 +61,7 @@ body=$(curl -fsS --max-time 10 "$PUBLIC/health") || fail "$PUBLIC/health unreach
 [ "$body" = "OK" ] || fail "$PUBLIC/health answered '$body', expected OK"
 ok "$PUBLIC/health -> OK (certificate verified)"
 
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$PUBLIC/tmdb/status")
-[ "$code" = "200" ] || fail "$PUBLIC/tmdb/status -> HTTP $code"
-ok "$PUBLIC/tmdb/status -> 200"
+refused "$PUBLIC/tmdb/status"
 
 # WebSocket upgrade forwarded through Funnel with an allowed app origin.
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --http1.1 \
