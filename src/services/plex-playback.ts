@@ -755,7 +755,9 @@ export function applyPreparedMetadata(
   setters.setTitle(t);
   setters.setSubtitle(s);
 
-  setters.setChapters(prepared.part.Chapter ?? []);
+  // `includeChapters=1` puts chapters on the item, not the part; older
+  // responses put them on the part.
+  setters.setChapters(prepared.item.Chapter ?? prepared.part.Chapter ?? []);
   setters.setPartId(prepared.part.id);
   setters.setMarkers(prepared.playable.Marker ?? []);
   setters.setItemType(prepared.item.type);

@@ -859,6 +859,18 @@ describe("applyPreparedMetadata (prexu-bgz.31)", () => {
     expect(setters.setChapters).toHaveBeenCalledWith(prepared.part.Chapter);
   });
 
+  it("prefers item-level chapters from an includeChapters=1 response", () => {
+    const chapters = [0, 20000, 40000].map((start, i) => ({ id: i + 1, startTimeOffset: start, endTimeOffset: start + 20000, index: i + 1 }));
+    const base = makePreparedSource();
+    const prepared = makePreparedSource({
+      item: { ...base.item, Chapter: chapters },
+      part: createPlexMediaPart({ id: 42 }),
+    } as Partial<PreparedSource>);
+    const setters = makeSetters();
+    applyPreparedMetadata(prepared, setters);
+    expect(setters.setChapters).toHaveBeenCalledWith(chapters);
+  });
+
   it("sets partId from prepared.part.id", () => {
     const prepared = makePreparedSource();
     const setters = makeSetters();
