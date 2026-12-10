@@ -1,0 +1,8 @@
+{
+  "scenario": "cold-start",
+  "app": "/srv/projects/prexu-bad641-wt/src-tauri/target/release/prexu",
+  "window_ms": 1102,
+  "app_ready_ms": 1742,
+  "home_settled_ms": 7897,
+  "note": "home_settled = first frame stable x3 polls (~1.5 s granularity). Xvfb/llvmpipe software rendering."
+}
