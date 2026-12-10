@@ -76,6 +76,11 @@ async function dlShot(name) {
     if (!response.ok) throw new Error('screenshot');
   }
 }
+async function artworkListing(label) {
+  const response = await fetch(`${endpoint}/artwork-listing`, { method: 'POST', body: label });
+  if (!response.ok) throw new Error('artwork-listing');
+  return JSON.parse(await response.text());
+}
 async function bridge(path) {
   const response = await fetch(`${endpoint}/${path}`, { method: 'POST' });
   if (!response.ok) throw new Error(path);
@@ -240,6 +245,26 @@ async function run() {
     if ((await getDownloadItems()).length !== 2) throw new Error('watched-cancel');
     await shot('grouped');
     await emit(stage);
+    // prexu-wl3b.11: deleting one download removes its artwork from the saved
+    // download-artwork.json; the other download keeps its entry. Read from disk.
+    stage = 'download-artwork-evicted';
+    {
+      const server = await getServer();
+      const key = f => JSON.stringify([server.uri, f.key]);
+      const [gone, kept] = fixtures;
+      await until(async () => {
+        const keys = await artworkListing('before-delete');
+        return fixtures.every(f => keys.includes(key(f)));
+      }, 30000, 1000);
+      await click(`Delete download: ${gone.title}`);
+      await until(async () => (await getDownloadItems()).length === 1);
+      await until(async () => {
+        const keys = await artworkListing('after-delete');
+        return !keys.includes(key(gone)) && keys.includes(key(kept));
+      }, 30000, 1000);
+      await shot('artwork-evicted');
+      await emit(stage);
+    }
     stage = 'download-queue-delete';
     await click('Delete all');
     await click('Delete downloads');

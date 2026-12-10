@@ -886,7 +886,11 @@ directory, and rejects missing, duplicate, or non-PASS required rows.
   pause/resume, queue reorder, a **process restart** preserving paused order and
   byte counts (at least one partial file must be nonempty), completion, TV
   show/season grouping and collapse/expand, delete-confirmation cancellation,
-  file deletion, and concurrency Settings values 2, 3 and 1.
+  artwork eviction (`download-artwork-evicted`: deleting one of the two
+  episodes removes its entry from the on-disk `download-artwork.json` and keeps
+  the other; the report's `artworkListings` holds key and data-URL length per
+  entry, never the image data), file deletion, and concurrency Settings values
+  2, 3 and 1.
   Add `PREXU_JOURNEY_DOWNLOAD_SCREENS=1` with `PREXU_JOURNEY_EFFECTS_SIZE`
   (`1920x1080` or `1280x800`) to run the same journey at that size and capture
   `dl-<size>-<state>-{full,reduced}.png` for the empty page, paused queue, live
