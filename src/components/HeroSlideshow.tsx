@@ -405,10 +405,13 @@ const styles: Record<string, React.CSSProperties> = {
   gradient: {
     position: "absolute",
     inset: 0,
-    // Art fades into the page at the bottom and darkens behind the text on
-    // the left, so text-1 stays AA on any backdrop.
+    // Art fades into the page at the bottom and is washed toward --bg-0
+    // behind the text column on the left, in both themes. The two layers
+    // stack to >= ~0.9 coverage where the eyebrow label sits, which keeps the
+    // small --accent-2 label AA (4.5:1) over any backdrop, light art in dark
+    // theme and dark art in light theme alike (prexu-dy1a).
     background:
-      "linear-gradient(to top, var(--bg-0) 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 30%, transparent 62%), linear-gradient(to right, color-mix(in srgb, var(--bg-0) 80%, transparent) 0%, color-mix(in srgb, var(--bg-0) 35%, transparent) 45%, transparent 70%)",
+      "linear-gradient(to top, var(--bg-0) 0%, color-mix(in srgb, var(--bg-0) 85%, transparent) 40%, color-mix(in srgb, var(--bg-0) 55%, transparent) 55%, transparent 78%), linear-gradient(to right, color-mix(in srgb, var(--bg-0) 90%, transparent) 0%, color-mix(in srgb, var(--bg-0) 70%, transparent) 35%, color-mix(in srgb, var(--bg-0) 30%, transparent) 55%, transparent 75%)",
   },
   content: {
     position: "absolute",
