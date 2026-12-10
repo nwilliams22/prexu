@@ -335,7 +335,7 @@ App-data root per this install: `~/.local/share/com.prexu.client/`.
 | `CacheStorage/salt` | 8 B | — | n/a (placeholder) |
 | `storage/salt` (plugin-store salt) | 8 B | — | n/a |
 | `secure-store.json` (plugin-store — auth tokens) | 2 B on this install | plugin-store, no size cap | **No — but keys are stable, bounded by login count** |
-| `download-artwork.json` (plugin-store) | not present on this install | per-entry cap 256 KB (`MAX_BYTES`, `src/services/download-artwork.ts:32`); no cap on entry *count* | **No — one entry per (server, ratingKey) pair; grows with the Downloads list** |
+| `download-artwork.json` (plugin-store) | not present on this install | per-entry cap 256 KB (`MAX_BYTES`); LRU-bounded to 500 entries / 20 MB of data-URL text (`MAX_ARTWORK_ENTRIES`, `MAX_ARTWORK_STORE_CHARS`) | Yes (prexu-wl3b.11) — entry deleted with its download, unlisted entries pruned at launch, LRU eviction on every write |
 | `hsts-storage.sqlite` | 12,288 B | WebKit-managed | bounded |
 | `mediakeys/v1/` | ~4 KB | CDM-managed | bounded |
 
@@ -417,10 +417,11 @@ distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
 8. **`prexu_scroll_<route>`** — 1 entry per distinct route.
 9. **`prexu_content_requests`** — unbounded append-only list.
 10. **`prexu_pending_watch_sync`** — unbounded if ack/sync fails silently.
-11. **`download-artwork.json`** (plugin-store) — one base64 data-URL entry per
-    (server, ratingKey). **Unbounded in entry count** — each entry is capped at
-    256 KB by `MAX_BYTES` (`src/services/download-artwork.ts:32`), but nothing
-    evicts stale entries as the Downloads list grows.
+11. ~~**`download-artwork.json`** (plugin-store) — one base64 data-URL entry per
+    (server, ratingKey), unbounded in entry count.~~ Fixed (prexu-wl3b.11): the
+    store is LRU-bounded to 500 entries and 20 MB of data-URL text, on top of
+    per-download deletion and launch-time pruning. A unit test drives a
+    1000-download churn at the 256 KB worst case and holds the file under 25 MB.
 
 Bounded: logs (20 MB cap), `secure-store.json` (bounded by login count), HSTS, mediakeys.
 

@@ -30,6 +30,45 @@ function serial<T>(key: string, action: () => Promise<T>): Promise<T> {
 }
 
 const MAX_BYTES = 256 * 1024;
+
+// Whole-store budget (prexu-wl3b.11). Entries are evicted with their download,
+// but the store is also LRU-bounded so a missed delete or a very long Downloads
+// list cannot grow the file without limit. Sizes are data-URL characters, which
+// is what the JSON file holds. A worst-case entry (MAX_BYTES as base64) is about
+// 350 KB, so the byte budget keeps the file under 25 MB on its own.
+export const MAX_ARTWORK_ENTRIES = 500;
+export const MAX_ARTWORK_STORE_CHARS = 20 * 1024 * 1024;
+
+// Recency for this session. Keys not touched since launch sort as oldest, in
+// the store's own key order.
+const recency = new Map<string, number>();
+let clock = 0;
+function touch(key: string) { recency.set(key, ++clock); }
+
+/** Evict least-recently-used entries, never `keep`, until within budget. */
+async function enforceBudget(cache: LazyStore, keep?: string): Promise<boolean> {
+  const sizes = new Map<string, number>();
+  let total = 0;
+  for (const key of await cache.keys()) {
+    const value = await cache.get<unknown>(key);
+    const size = typeof value === "string" ? value.length : 0;
+    sizes.set(key, size);
+    total += size;
+  }
+  if (sizes.size <= MAX_ARTWORK_ENTRIES && total <= MAX_ARTWORK_STORE_CHARS) return false;
+  const oldestFirst = [...sizes.keys()]
+    .filter((key) => key !== keep)
+    .sort((a, b) => (recency.get(a) ?? 0) - (recency.get(b) ?? 0));
+  let count = sizes.size;
+  for (const key of oldestFirst) {
+    if (count <= MAX_ARTWORK_ENTRIES && total <= MAX_ARTWORK_STORE_CHARS) break;
+    await cache.delete(key);
+    recency.delete(key);
+    total -= sizes.get(key)!;
+    count -= 1;
+  }
+  return true;
+}
 async function fetchArtwork(item: ArtworkItem, token: string): Promise<string> {
   const { fetch } = await import("@tauri-apps/plugin-http");
   const controller = new AbortController();
@@ -75,10 +114,12 @@ export function loadDownloadArtwork(item: ArtworkItem, token?: string): Promise<
   return serial(artworkKey(item), async () => {
     const cache = await store();
     const saved = await cache.get<string>(artworkKey(item));
-    if (saved) return saved;
+    if (saved) { touch(artworkKey(item)); return saved; }
     if (!token || !item.thumb) return undefined;
     const data = await fetchArtwork(item, token);
     await cache.set(artworkKey(item), data);
+    touch(artworkKey(item));
+    await enforceBudget(cache, artworkKey(item));
     await cache.save();
     return data;
   });
@@ -89,18 +130,24 @@ export function deleteDownloadArtwork(item: ArtworkItem): Promise<void> {
   return serial(artworkKey(item), async () => {
     const cache = await store();
     await cache.delete(artworkKey(item));
+    recency.delete(artworkKey(item));
     await cache.save();
   });
 }
 
-/** Reconcile after a crash between metadata deletion and the cache save. */
+/**
+ * Keep only artwork whose download is still listed, then apply the store
+ * budget. Covers a crash between metadata deletion and the cache save, and
+ * rows removed without a per-item delete (for example retention eviction).
+ */
 export async function pruneDownloadArtwork(items: ArtworkItem[]): Promise<void> {
   if (!("__TAURI_INTERNALS__" in window)) return;
   const cache = await store();
   const retained = new Set(items.map(artworkKey));
   for (const key of await cache.keys()) {
     if (!retained.has(key)) {
-      await serial(key, async () => { await cache.delete(key); await cache.save(); });
+      await serial(key, async () => { await cache.delete(key); recency.delete(key); await cache.save(); });
     }
   }
+  if (await enforceBudget(cache)) await cache.save();
 }
