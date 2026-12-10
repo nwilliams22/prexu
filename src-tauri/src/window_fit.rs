@@ -49,9 +49,16 @@
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Share of the work area used when the saved size does not fit.
 pub(crate) const FALLBACK_FRACTION: f64 = 0.8;
+
+/// How long after the window leaves the player's fullscreen or pop-out its
+/// mode changes are the compositor settling, not the user (BAD-755). KWin can
+/// send the un-fullscreen configure and a maximize as two configures a few
+/// milliseconds apart; no user maximizes a window that quickly.
+pub(crate) const PLAYER_EXIT_SETTLE: Duration = Duration::from_secs(2);
 
 /// tauri.conf.json minWidth/minHeight (matches `BOOT_MIN_SIZE` in lib.rs).
 pub(crate) const MIN_SIZE: (u32, u32) = (800, 600);
@@ -135,6 +142,13 @@ pub(crate) struct NormalSizeTracker {
     last_normal: Option<(u32, u32)>,
     last_normal_pos: Option<(i32, i32)>,
     mode: WindowMode,
+    /// Whether the user's own (non-fullscreen) state is maximized, or `None`
+    /// before anything is known. Leaving fullscreen can hand the window back
+    /// as maximized when the user never maximized it (KDE Plasma Wayland,
+    /// BAD-755), so that maximize must not change it.
+    user_maximized: Option<bool>,
+    /// When the window last left fullscreen or the pop-out.
+    player_exit_at: Option<Instant>,
 }
 
 impl Default for NormalSizeTracker {
@@ -148,6 +162,8 @@ impl Default for NormalSizeTracker {
 pub(crate) struct StatePatch {
     pub(crate) size: Option<(u32, u32)>,
     pub(crate) position: Option<(i32, i32)>,
+    /// `maximized` to write back, or `None` to keep the plugin's value.
+    pub(crate) maximized: Option<bool>,
 }
 
 impl NormalSizeTracker {
@@ -156,7 +172,38 @@ impl NormalSizeTracker {
             last_normal: None,
             last_normal_pos: None,
             mode: WindowMode::Normal,
+            user_maximized: None,
+            player_exit_at: None,
         }
+    }
+
+    /// Record a mode the window is in at `now`. Normal and tiled are the
+    /// user's un-maximized states. Maximized counts as the user's choice only
+    /// when the window was a normal or tiled window just before. Fullscreen
+    /// and the pop-out are the player's and never change it, and neither does
+    /// anything in the [`PLAYER_EXIT_SETTLE`] after the window leaves them:
+    /// that is the compositor handing the window back, possibly maximized
+    /// (BAD-755), and the state from before the player took it still holds.
+    fn set_mode(&mut self, mode: WindowMode, now: Instant) {
+        let player = |m: WindowMode| matches!(m, WindowMode::Fullscreen | WindowMode::PopOut);
+        if player(self.mode) && !player(mode) {
+            self.player_exit_at = Some(now);
+        }
+        let settling = self
+            .player_exit_at
+            .is_some_and(|t| now.saturating_duration_since(t) < PLAYER_EXIT_SETTLE);
+        if !settling {
+            match mode {
+                WindowMode::Normal | WindowMode::Tiled => self.user_maximized = Some(false),
+                WindowMode::Maximized
+                    if matches!(self.mode, WindowMode::Normal | WindowMode::Tiled) =>
+                {
+                    self.user_maximized = Some(true)
+                }
+                _ => {}
+            }
+        }
+        self.mode = mode;
     }
 
     fn abnormal(&self) -> bool {
@@ -164,10 +211,14 @@ impl NormalSizeTracker {
     }
 
     pub(crate) fn observe(&mut self, mode: WindowMode, inner: (u32, u32)) {
+        self.observe_at(mode, inner, Instant::now());
+    }
+
+    pub(crate) fn observe_at(&mut self, mode: WindowMode, inner: (u32, u32), now: Instant) {
         if mode.is_normal() && inner.0 > 0 && inner.1 > 0 {
             self.last_normal = Some(inner);
         }
-        self.mode = mode;
+        self.set_mode(mode, now);
     }
 
     /// Outer position while the window is in `mode`. Only a normal window's
@@ -177,7 +228,7 @@ impl NormalSizeTracker {
         if mode.is_normal() {
             self.last_normal_pos = Some(pos);
         }
-        self.mode = mode;
+        self.set_mode(mode, Instant::now());
     }
 
     /// Fill in the normal geometry from the window-state file the session was
@@ -185,7 +236,15 @@ impl NormalSizeTracker {
     /// opens fullscreen or maximized never sees a normal `Resized`, and the
     /// plugin's saved width/height/x/y are the normal geometry (BAD-737).
     /// A later normal observation still wins.
-    pub(crate) fn seed_saved(&mut self, size: Option<(u32, u32)>, pos: Option<(i32, i32)>) {
+    pub(crate) fn seed_saved(
+        &mut self,
+        size: Option<(u32, u32)>,
+        pos: Option<(i32, i32)>,
+        maximized: Option<bool>,
+    ) {
+        if self.user_maximized.is_none() {
+            self.user_maximized = maximized;
+        }
         if self.last_normal.is_none() {
             self.last_normal = size.filter(|s| s.0 > 0 && s.1 > 0);
         }
@@ -196,7 +255,11 @@ impl NormalSizeTracker {
 
     /// Mode change without a resize (e.g. the window is closed while tiled).
     pub(crate) fn observe_mode(&mut self, mode: WindowMode) {
-        self.mode = mode;
+        self.observe_mode_at(mode, Instant::now());
+    }
+
+    pub(crate) fn observe_mode_at(&mut self, mode: WindowMode, now: Instant) {
+        self.set_mode(mode, now);
     }
 
     /// The size the window-state file must hold instead of what the plugin
@@ -234,6 +297,7 @@ impl NormalSizeTracker {
             } else {
                 None
             },
+            maximized: self.user_maximized,
         }
     }
 }
@@ -256,8 +320,8 @@ pub(crate) fn record_position(mode: WindowMode, pos: (i32, i32)) {
     }
 }
 
-/// Size and position read from the window-state file.
-pub(crate) type SavedGeometry = (Option<(u32, u32)>, Option<(i32, i32)>);
+/// Size, position and `maximized` read from the window-state file.
+pub(crate) type SavedGeometry = (Option<(u32, u32)>, Option<(i32, i32)>, Option<bool>);
 
 /// Normal size and position stored in the `main` entry of the window-state
 /// file JSON. The plugin never writes a maximized size there, and the exit
@@ -265,14 +329,14 @@ pub(crate) type SavedGeometry = (Option<(u32, u32)>, Option<(i32, i32)>);
 /// normal geometry.
 pub(crate) fn saved_normal_geometry(json: &str) -> SavedGeometry {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
-        return (None, None);
+        return (None, None, None);
     };
     let main = &v["main"];
     let uint = |k: &str| main[k].as_u64().and_then(|n| u32::try_from(n).ok());
     let int = |k: &str| main[k].as_i64().and_then(|n| i32::try_from(n).ok());
     let size = uint("width").zip(uint("height"));
     let pos = int("x").zip(int("y"));
-    (size, pos)
+    (size, pos, main["maximized"].as_bool())
 }
 
 fn seed_from_state_file(window: &tauri::WebviewWindow) {
@@ -284,11 +348,11 @@ fn seed_from_state_file(window: &tauri::WebviewWindow) {
     let Ok(json) = std::fs::read_to_string(&path) else {
         return;
     };
-    let (size, pos) = saved_normal_geometry(&json);
+    let (size, pos, maximized) = saved_normal_geometry(&json);
     if let Ok(mut t) = TRACKER.lock() {
-        t.seed_saved(size, pos);
+        t.seed_saved(size, pos, maximized);
     }
-    log::debug!("[window] fit: saved normal geometry {size:?} at {pos:?}");
+    log::debug!("[window] fit: saved normal geometry {size:?} at {pos:?}, maximized {maximized:?}");
 }
 
 pub(crate) fn record_mode(mode: WindowMode) {
@@ -310,6 +374,10 @@ pub(crate) fn record_mode(mode: WindowMode) {
 /// when it unmounts, so a saved `true` reopened the library fullscreen over
 /// the taskbar (BAD-736). macOS keeps the plugin's value, because the user
 /// can put the whole window into native fullscreen from the title bar.
+///
+/// `maximized` is replaced by the user's own state from before fullscreen
+/// when it is known: on KDE Plasma Wayland the window can come back from the
+/// player's fullscreen as maximized, and the plugin saved that (BAD-755).
 pub(crate) fn patch_state_json(json: &str, patch: &StatePatch) -> Option<String> {
     patch_state_json_for(json, patch, !cfg!(target_os = "macos"))
 }
@@ -324,6 +392,9 @@ fn patch_state_json_for(json: &str, patch: &StatePatch, clear_fullscreen: bool) 
     if let Some((x, y)) = patch.position {
         main.insert("x".into(), x.into());
         main.insert("y".into(), y.into());
+    }
+    if let Some(maximized) = patch.maximized {
+        main.insert("maximized".into(), maximized.into());
     }
     main.insert("decorated".into(), true.into());
     if clear_fullscreen {
@@ -359,9 +430,10 @@ pub(crate) fn exit_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> 
             match patch_state_json(&original, &patch) {
                 Some(json) if json != original => match std::fs::write(&path, json) {
                     Ok(()) => log::info!(
-                        "[window] fit: corrected saved window state (size {:?}, position {:?}, frame/fullscreen flags)",
+                        "[window] fit: corrected saved window state (size {:?}, position {:?}, maximized {:?}, frame/fullscreen flags)",
                         patch.size,
-                        patch.position
+                        patch.position,
+                        patch.maximized
                     ),
                     Err(e) => log::warn!("[window] fit: could not rewrite window state: {e}"),
                 },
@@ -840,6 +912,7 @@ mod tests {
         StatePatch {
             size: Some(size),
             position: None,
+            maximized: None,
         }
     }
 
@@ -929,7 +1002,8 @@ mod tests {
             patch,
             StatePatch {
                 size: None,
-                position: None
+                position: None,
+                maximized: Some(false)
             }
         );
         let saved = r#"{"main":{"width":1264,"height":713,"x":41,"y":30,"decorated":false}}"#;
@@ -946,12 +1020,13 @@ mod tests {
     #[test]
     fn session_that_starts_fullscreen_keeps_the_previous_normal_geometry() {
         let restored = r#"{"main":{"width":1638,"height":1200,"x":204,"y":138,"prev_x":204,"prev_y":138,"maximized":false,"visible":true,"decorated":true,"fullscreen":true}}"#;
-        let (size, pos) = saved_normal_geometry(restored);
+        let (size, pos, maximized) = saved_normal_geometry(restored);
         assert_eq!(size, Some((1638, 1200)));
         assert_eq!(pos, Some((204, 138)));
+        assert_eq!(maximized, Some(false));
 
         let mut t = NormalSizeTracker::new();
-        t.seed_saved(size, pos);
+        t.seed_saved(size, pos, maximized);
         // Registration seed: already fullscreen.
         t.observe(WindowMode::Fullscreen, (2048, 1536));
         t.observe_position(WindowMode::Fullscreen, (0, 0));
@@ -974,7 +1049,7 @@ mod tests {
     #[test]
     fn a_normal_observation_overrides_the_saved_geometry() {
         let mut t = NormalSizeTracker::new();
-        t.seed_saved(Some((1638, 1200)), Some((204, 138)));
+        t.seed_saved(Some((1638, 1200)), Some((204, 138)), Some(false));
         t.observe(WindowMode::Fullscreen, (2048, 1536));
         // User leaves fullscreen and resizes / moves.
         t.observe(WindowMode::Normal, (1400, 1000));
@@ -984,20 +1059,20 @@ mod tests {
         assert_eq!(patch.size, Some((1400, 1000)));
         assert_eq!(patch.position, Some((10, 60)));
         // Seeding later never replaces what was observed.
-        t.seed_saved(Some((1, 1)), Some((0, 0)));
+        t.seed_saved(Some((1, 1)), Some((0, 0)), Some(true));
         assert_eq!(t.exit_patch(false).size, Some((1400, 1000)));
     }
 
     #[test]
     fn saved_normal_geometry_tolerates_missing_or_bad_entries() {
-        assert_eq!(saved_normal_geometry("{}"), (None, None));
-        assert_eq!(saved_normal_geometry("not json"), (None, None));
+        assert_eq!(saved_normal_geometry("{}"), (None, None, None));
+        assert_eq!(saved_normal_geometry("not json"), (None, None, None));
         assert_eq!(
-            saved_normal_geometry(r#"{"main":{"width":-5,"height":10,"x":-20,"y":5}}"#),
-            (None, Some((-20, 5)))
+            saved_normal_geometry(r#"{"main":{"width":-5,"height":10,"x":-20,"y":5,"maximized":1}}"#),
+            (None, Some((-20, 5)), None)
         );
         let mut t = NormalSizeTracker::new();
-        t.seed_saved(Some((0, 600)), None);
+        t.seed_saved(Some((0, 600)), None, None);
         t.observe_mode(WindowMode::Fullscreen);
         assert_eq!(t.exit_patch(false).size, None);
     }
@@ -1008,5 +1083,123 @@ mod tests {
         t.observe_position(WindowMode::PopOut, (800, 482));
         t.observe_position(WindowMode::Tiled, (1920, 0));
         assert_eq!(t.exit_patch(false).position, None);
+    }
+
+    /// BAD-755, the owner's report on KDE Plasma 6 Wayland: a normal window
+    /// went into player fullscreen, came back from it reported as maximized,
+    /// and was closed. The plugin saved `maximized: true` and the next launch
+    /// opened maximized.
+    #[test]
+    fn close_after_fullscreen_hands_back_maximized_saves_not_maximized() {
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(Some((1920, 2132)), Some((3840, 0)), Some(false));
+        t.observe(WindowMode::Normal, (1920, 2132));
+        t.observe_position(WindowMode::Normal, (0, 0));
+        t.observe(WindowMode::Fullscreen, (3840, 2160));
+        // Fullscreen exit: the compositor hands the window back maximized.
+        t.observe(WindowMode::Maximized, (3840, 2132));
+        t.observe_mode(WindowMode::Maximized);
+
+        let patch = t.exit_patch(true);
+        assert_eq!(patch.size, Some((1920, 2132)));
+        assert_eq!(patch.position, Some((0, 0)));
+        assert_eq!(patch.maximized, Some(false));
+
+        let saved = r#"{"main":{"decorated":true,"fullscreen":false,"height":2132,"maximized":true,"prev_x":0,"prev_y":0,"visible":true,"width":1920,"x":0,"y":0}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json(saved, &patch).unwrap()).unwrap();
+        assert_eq!(v["main"]["maximized"], false);
+        assert_eq!(v["main"]["fullscreen"], false);
+        assert_eq!(v["main"]["width"], 1920);
+        assert_eq!(v["main"]["height"], 2132);
+    }
+
+    /// The same, as measured in a nested KWin 6.6.7 that hands the window
+    /// back maximized on fullscreen exit: GTK sees the un-fullscreen
+    /// configure (normal size) and the maximize as two steps, milliseconds
+    /// apart.
+    #[test]
+    fn maximize_right_after_fullscreen_exit_is_not_the_users() {
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(Some((1920, 2124)), Some((0, 0)), Some(false));
+        t.observe_at(WindowMode::Normal, (1920, 2124), ms(0));
+        t.observe_at(WindowMode::Fullscreen, (3840, 2160), ms(8_000));
+        t.observe_at(WindowMode::Normal, (1920, 2124), ms(13_000));
+        t.observe_at(WindowMode::Maximized, (3840, 2124), ms(13_005));
+        t.observe_at(WindowMode::Maximized, (3840, 2124), ms(13_010));
+        // Closed minutes later, still maximized.
+        t.observe_mode_at(WindowMode::Maximized, ms(140_000));
+        let patch = t.exit_patch(true);
+        assert_eq!(patch.maximized, Some(false));
+        assert_eq!(patch.size, Some((1920, 2124)));
+    }
+
+    #[test]
+    fn a_window_the_user_maximized_before_fullscreen_stays_maximized() {
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        let mut t = NormalSizeTracker::new();
+        t.observe_at(WindowMode::Normal, (1400, 900), ms(0));
+        t.observe_at(WindowMode::Maximized, (3440, 1412), ms(1_000));
+        t.observe_at(WindowMode::Fullscreen, (3440, 1440), ms(5_000));
+        t.observe_at(WindowMode::Maximized, (3440, 1412), ms(9_000));
+        t.observe_mode_at(WindowMode::Maximized, ms(60_000));
+        let patch = t.exit_patch(true);
+        assert_eq!(patch.maximized, Some(true));
+        assert_eq!(patch.size, Some((1400, 900)));
+        // Also when the fullscreen exit passes through a plain window first.
+        t.observe_at(WindowMode::Fullscreen, (3440, 1440), ms(70_000));
+        t.observe_at(WindowMode::Normal, (1400, 900), ms(75_000));
+        t.observe_at(WindowMode::Maximized, (3440, 1412), ms(75_004));
+        assert_eq!(t.exit_patch(true).maximized, Some(true));
+        // Closed while still fullscreen.
+        t.observe_at(WindowMode::Fullscreen, (3440, 1440), ms(80_000));
+        t.observe_mode_at(WindowMode::Fullscreen, ms(90_000));
+        assert_eq!(t.exit_patch(true).maximized, Some(true));
+    }
+
+    #[test]
+    fn a_session_restored_maximized_keeps_maximized_through_fullscreen() {
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(Some((1400, 900)), Some((10, 10)), Some(true));
+        // Linux: no seed observation; the first event is already fullscreen.
+        t.observe(WindowMode::Fullscreen, (3440, 1440));
+        t.observe(WindowMode::Maximized, (3440, 1412));
+        assert_eq!(t.exit_patch(true).maximized, Some(true));
+    }
+
+    #[test]
+    fn the_users_own_changes_after_the_settle_time_count() {
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        let mut t = NormalSizeTracker::new();
+        t.observe_at(WindowMode::Normal, (1400, 900), ms(0));
+        t.observe_at(WindowMode::Fullscreen, (3440, 1440), ms(1_000));
+        t.observe_at(WindowMode::Normal, (1400, 900), ms(5_000));
+        // The user maximizes later.
+        t.observe_at(WindowMode::Maximized, (3440, 1412), ms(9_000));
+        assert_eq!(t.exit_patch(true).maximized, Some(true));
+        // Un-maximized, then tiled: not maximized.
+        t.observe_at(WindowMode::Normal, (1400, 900), ms(12_000));
+        assert_eq!(t.exit_patch(true).maximized, Some(false));
+        t.observe_at(WindowMode::Tiled, (1720, 1412), ms(13_000));
+        assert_eq!(t.exit_patch(true).maximized, Some(false));
+        // The pop-out and its exit leave it alone.
+        t.observe_at(WindowMode::PopOut, (480, 270), ms(20_000));
+        t.observe_at(WindowMode::Maximized, (3440, 1412), ms(30_000));
+        assert_eq!(t.exit_patch(true).maximized, Some(false));
+    }
+
+    #[test]
+    fn unknown_maximized_state_leaves_the_plugins_value() {
+        let t = NormalSizeTracker::new();
+        let patch = t.exit_patch(false);
+        assert_eq!(patch.maximized, None);
+        let saved = r#"{"main":{"width":1400,"height":900,"x":0,"y":0,"maximized":true}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json(saved, &patch).unwrap()).unwrap();
+        assert_eq!(v["main"]["maximized"], true);
     }
 }

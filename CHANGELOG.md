@@ -226,6 +226,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not fit that monitor is replaced by 80% of it (never below 800x600). A size
   that fits is left exactly as it is, so a window-manager rule that places
   and sizes Prexu is respected. A maximised window still opens maximised.
+- Closing Prexu after the player's full screen no longer makes the next
+  launch open maximised. On KDE Plasma Wayland the window can come back from
+  full screen maximised although you never maximised it, and Prexu saved that.
+  Prexu now saves whether you had maximised the window yourself before full
+  screen or the pop-out: a normal or tiled window reopens at its normal size,
+  and a window you maximised still reopens maximised. The same rule is used on
+  Windows and macOS.
 - A tiled (snapped to half the screen), full-screen or pop-out window size is
   no longer remembered as the normal window size: Prexu saves the last
   normal size instead. With client-side window decorations (for example
