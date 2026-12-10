@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Look and navigation
 
+- Home hero: the wash behind the text column is stronger, so the small
+  "Recommended for You" / "Continue Watching" label is readable over any art
+  in the light theme (it measured 3.4:1 over the QA art; now at least
+  4.8:1, AA is 4.5:1). Titles stay well above AA in both themes.
 - The top bar and sidebar are replaced by a 76 px icon rail on the left
   (A · Cinema). Every place you could go before is still there: Home, Search,
   Playlists, Downloads (with the active count), Requests (with the unread

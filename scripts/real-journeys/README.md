@@ -697,6 +697,18 @@ card art size, poster path and text (BAD-717), library column count and card siz
 the scrolling page with a `backdrop-filter` (BAD-639). It changes nothing on
 the server.
 
+The home journey also captures every hero slide in Dark and then Light
+(picked in Settings › Appearance), each with a `-bare` twin in which the
+hero label and title are transparent, and records their glyph boxes and
+colours under `heroText` (prexu-dy1a). Measure them on the real pixels with
+
+```sh
+node scripts/real-journeys/measure-hero-contrast.mjs REPORT.json SHOTS_DIR [--json OUT]
+```
+
+which compares each text colour with every pixel behind its glyph box and
+exits 1 if any label (4.5:1) or title (3:1, large text) falls below WCAG AA.
+
 For the Cinema details pages (BAD-664), run `PREXU_JOURNEY_SHELL=1
 PREXU_JOURNEY_DETAILS=1` with `PREXU_JOURNEY_SCREENSHOTS` and
 `PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080`, `1280x800` or `2560x1080`). The

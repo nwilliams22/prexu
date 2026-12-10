@@ -134,6 +134,65 @@ const libraryEntry = () => {
   return all.find(el => /^movies$/i.test(el.dataset.tip)) || all.find(el => /movie/i.test(el.dataset.tip)) || all[0];
 };
 
+async function pickTheme(theme) {
+  go('/settings/appearance');
+  await until(() => document.querySelector(`input[type="radio"][value="${theme}"]`), 30000, `${theme}-radio`);
+  await click(document.querySelector(`input[type="radio"][value="${theme}"]`));
+  await until(() => document.documentElement.getAttribute('data-theme') === theme, 5000, theme);
+}
+/** Hero label and title: glyph boxes (not the stretched block) and colours. */
+function heroText() {
+  const hero = document.querySelector('[aria-roledescription="carousel"]');
+  const box = el => { const r = document.createRange(); r.selectNodeContents(el); return round(r.getBoundingClientRect()); };
+  return [['label', hero?.querySelector('span')], ['title', hero?.querySelector('h2')]].filter(([, el]) => el).map(([role, el]) => {
+    const cs = getComputedStyle(el);
+    return { role, el, text: el.textContent, color: cs.color, fontSize: cs.fontSize, fontWeight: cs.fontWeight, box: box(el) };
+  });
+}
+/**
+ * Every hero slide in dark and light (prexu-dy1a). Each capture is paired
+ * with a "-bare" one with the label and title made transparent, so
+ * measure-hero-contrast.mjs can read the art and scrim behind the glyphs
+ * from real pixels.
+ */
+async function heroTextCaptures() {
+  report.dpr = devicePixelRatio;
+  report.heroText = [];
+  for (const theme of ['dark', 'light']) {
+    if (theme !== 'dark') {
+      await pickTheme(theme);
+      go('/');
+      await until(() => document.querySelector('[data-testid="hero-backdrop"]'), 30000, 'hero');
+      await settle();
+    }
+    const slides = Math.min(12, Math.max(1, document.querySelectorAll('button[aria-label^="Go to slide"]').length));
+    for (let i = 1; i <= slides; i++) {
+      document.querySelector(`button[aria-label="Go to slide ${i}"]`)?.click();
+      await sleep(800);
+      await until(() => [...document.querySelectorAll('[data-testid="hero-backdrop"][aria-hidden="false"]')].every(img => img.complete), 20000, 'hero-art');
+      const name = `home-hero-${theme}-${i}`;
+      await shot(name);
+      const text = heroText();
+      const saved = text.map(t => [t.el, t.el.style.getPropertyValue('color')]);
+      for (const t of text) t.el.style.setProperty('color', 'transparent');
+      const arrows = [...document.querySelectorAll('[aria-roledescription="carousel"] button[aria-label$=" slide"]')];
+      for (const a of arrows) a.style.visibility = 'hidden';
+      await sleep(300);
+      await shot(`${name}-bare`);
+      for (const [el, color] of saved) el.style.setProperty('color', color);
+      for (const a of arrows) a.style.visibility = '';
+      // The hover from the capture nudge pauses autoplay; record that the
+      // slide did not change between the pair.
+      const after = heroText().find(t => t.role === 'title')?.text;
+      report.heroText.push({ theme, slide: i, shot: name, stable: after === text.find(t => t.role === 'title')?.text,
+        text: text.map(({ el, ...rest }) => rest) });
+    }
+  }
+  await pickTheme('dark');
+  go('/');
+  await until(() => document.querySelector('[data-testid="hero-backdrop"]'), 30000, 'hero');
+}
+
 async function both(name, facts) {
   await level('full');
   await settle();
@@ -178,6 +237,7 @@ async function run() {
     await both('home', homeFacts);
     report.heroReducedTransition = report['home-reduced']?.hero?.transition;
     note('home-no-blur', report['home-full'].blurred.length === 0, report['home-full'].blurred);
+    await heroTextCaptures();
     await emit(stage);
 
     stage = 'home-continue-menu';
