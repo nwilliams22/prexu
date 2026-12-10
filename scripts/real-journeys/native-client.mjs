@@ -141,7 +141,7 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
       const xvfb=spawn('Xvfb',['-displayfd','3','-screen','0',`${screenSize()}x24`,'-nolisten','tcp','-ac'],{detached:true,stdio:['ignore','ignore','ignore',display.fd]}); children.push(xvfb); xvfb.on('error',()=>{}); await display.close();
       let number; await until(async()=>{number=(await readFile(displayFile,'utf8')).trim();return /^\d+$/.test(number);},5000);
       displayNumber = number;
-      const env={}; for(const key of ['PATH','LANG','LD_LIBRARY_PATH']) if(process.env[key]) env[key]=process.env[key];
+      const env={}; for(const key of ['PATH','LANG','LD_LIBRARY_PATH',...(process.env.PREXU_JOURNEY_PASS_ENV||'').split(',').filter(Boolean)]) if(process.env[key]) env[key]=process.env[key];
       Object.assign(env,{PATH:`${root}/bin:${env.PATH}`,HOME:root,XDG_CONFIG_HOME:`${root}/config`,XDG_DATA_HOME:`${root}/data`,XDG_CACHE_HOME:`${root}/cache`,XDG_RUNTIME_DIR:root,DISPLAY:`:${number}`,GDK_BACKEND:'x11',LIBGL_ALWAYS_SOFTWARE:'1'});
       const app=spawn('dbus-run-session',['--',resolve(process.env.PREXU_JOURNEY_APP || 'src-tauri/target/debug/prexu'), ...(inviteLink ? [inviteLink] : [])],{env,detached:true,stdio:'ignore'});children.push(app);app.on('error',()=>{});
       await until(()=>authenticated,100000);

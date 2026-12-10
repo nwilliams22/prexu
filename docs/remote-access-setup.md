@@ -232,6 +232,15 @@ connection reaches the relay from 127.0.0.1, so per-client limits use the
 
 Clients set the Relay Server URL to `wss://bd-server.tail9ac04f.ts.net:10000/ws`.
 
+Deployed on 2026-12-10 from `8c9ab53` (binary sha256 `7b3135922ffb…9cff`).
+The owner side ran `install.sh` and the Funnel command; `health-check.sh`
+against the public URL passed with TLS 1.3 group `X25519MLKEM768`. Acceptance
+from the Linux app (commit `643fb32`, QA accounts and QA server only) used the
+`lobby.mjs` deployed-relay mode and the details/screens journeys through
+`relay-cors-proxy.mjs https://…` (see `scripts/real-journeys/README.md`).
+An agent host whose LAN resolver returns the tailnet address for this name
+cannot reach it without tailscale; resolve the public Funnel address instead.
+
 ## Desktop configuration
 
 In Settings, set the Relay Server URL to the address clients can actually reach:

@@ -16,6 +16,10 @@ const effectsLevel = process.env.PREXU_JOURNEY_LOBBY_EFFECTS || '';
 if (effectsLevel && !['full', 'reduced'].includes(effectsLevel)) throw Error('PREXU_JOURNEY_LOBBY_EFFECTS');
 const shotPrefix = effectsLevel ? `${screenSize()}-${effectsLevel}-` : '';
 let creatorCaptured = false;
+// PREXU_JOURNEY_RELAY_URL=wss://host/ws targets an already-deployed production
+// relay instead of spawning a loopback one (deploy acceptance, BAD-746).
+const deployedRelay = process.env.PREXU_JOURNEY_RELAY_URL || '';
+if (deployedRelay && !/^wss:\/\/[^/@]+\/ws$/.test(deployedRelay)) throw Error('PREXU_JOURNEY_RELAY_URL');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const check = value => { if (!value) throw Error('assertion'); };
 const add = (journey, status) => { rows.push({ journey, status }); process.stderr.write(`${journey}: ${status}\n`); };
@@ -106,12 +110,22 @@ try {
   stage = 'qa-service-idle';
   const sessions = await request(`${accounts[0].server.uri}/status/sessions`, accounts[0].server.token);
   check(!(sessions.MediaContainer.Metadata || []).some(i => i.Player?.state !== 'stopped'));
-  const socket = socketServer(); await new Promise(ok => socket.listen(0, '127.0.0.1', ok));
-  const port = socket.address().port; await new Promise(ok => socket.close(ok));
-  const relayUrl = `ws://127.0.0.1:${port}/ws`;
-  let relayProbe; ({ child: relay, probe: relayProbe } = spawnRelay(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host', '127.0.0.1', '--port', String(port), '--public-url', relayUrl]));
-  relay.on('error', () => {});
-  await until(async () => { try { return await relayProbe(port) !== null; } catch { return false; } });
+  let relayUrl, port, relayProbe = null;
+  if (deployedRelay) {
+    // An already-running deployed relay: its stdout (session/connection
+    // counts) is not observable, so those counts are reported as skipped.
+    relayUrl = deployedRelay;
+    stage = 'relay-deployed-health';
+    const health = await fetch(new URL('/health', relayUrl.replace(/^ws/, 'http')), { redirect: 'error', signal: AbortSignal.timeout(15000) });
+    check(health.ok); add(stage, 'PASS');
+  } else {
+    const socket = socketServer(); await new Promise(ok => socket.listen(0, '127.0.0.1', ok));
+    port = socket.address().port; await new Promise(ok => socket.close(ok));
+    relayUrl = `ws://127.0.0.1:${port}/ws`;
+    ({ child: relay, probe: relayProbe } = spawnRelay(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host', '127.0.0.1', '--port', String(port), '--public-url', relayUrl]));
+    relay.on('error', () => {});
+    await until(async () => { try { return await relayProbe(port) !== null; } catch { return false; } });
+  }
   stage = 'relay-production-auth';
   check(await rejectsInvalidCredential(relayUrl)); add(stage, 'PASS');
   accounts.forEach(a => clients.push(nativeClient(a.token, relayUrl)));
@@ -160,7 +174,7 @@ try {
     add(stage, 'PASS');
     add('lobby-all-ready-auto-start', 'PASS');
   } else {
-  { const counts = await relayProbe(port); check(counts?.sessions === 0 && counts?.connections === 2); }
+  if (relayProbe) { const counts = await relayProbe(port); check(counts?.sessions === 0 && counts?.connections === 2); }
   add(stage, 'PASS');
   const [host, guest] = clients.map(c => c.page);
   stage = 'lobby-stopped-no-show';
@@ -459,7 +473,7 @@ finally {
   await vite?.close(); await rm(cacheDir, { recursive: true, force: true });
   add('cleanup-and-restore', clean ? 'PASS' : 'NOT_VERIFIED');
 }
-const report = { schema: 1, applicationSha256, operation, diagnostic, scope: 'Two real native clients, UI creator/invite/join/start/stop, QA fixture 2, production relay', rows };
+const report = { schema: 1, applicationSha256, relay: deployedRelay ? 'deployed' : 'loopback', operation, diagnostic, scope: 'Two real native clients, UI creator/invite/join/start/stop, QA fixture 2, production relay', rows };
 const output = JSON.stringify(report, null, 2) + '\n';
 if (process.env.PREXU_JOURNEY_REPORT) await writeFile(process.env.PREXU_JOURNEY_REPORT, output, { mode: 0o600 });
 process.stdout.write(output);

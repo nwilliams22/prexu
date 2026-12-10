@@ -372,6 +372,18 @@ effects level, and the screenshots are prefixed `<size>-<level>-`. The run adds
 `host-session-creator`, `guest-invite-notification`, `host-participant-overlay`
 and `host-manage-session` to the usual captures.
 
+To accept a **deployed** relay instead of a spawned one (BAD-746), set
+`PREXU_JOURNEY_RELAY_URL=wss://<host>/ws`. The journey checks `/health` over
+verified TLS, still requires invalid-token rejection, and skips only the
+relay-stdout session/connection counts (`"relay": "deployed"` in the report).
+Both QA accounts' tokens go to that relay, exactly as the app sends them, so
+use it only with a relay the owner has approved for QA traffic.
+`PREXU_JOURNEY_PASS_ENV` (comma-separated variable names) passes extra
+variables to the app processes, for example a test-only resolver override
+when the agent host's LAN DNS returns an unreachable tailnet address.
+`relay-cors-proxy.mjs <listen-port> https://<host>[:port]` fronts a deployed
+relay over verified TLS for the Vite-served TMDb journeys below.
+
 ## Downloads storage warning
 
 Build the debug app from the commit under test, then run:

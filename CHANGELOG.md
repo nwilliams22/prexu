@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   script (sha256-checked binary, TMDb key as a root-only credential) and a
   health check covering the local endpoints, the public Funnel URL, the
   WebSocket upgrade and the negotiated TLS group.
+- The relay is deployed on bd-server behind Tailscale Funnel at
+  `wss://bd-server.tail9ac04f.ts.net:10000/ws`. Real-journey harness: `lobby.mjs`
+  accepts `PREXU_JOURNEY_RELAY_URL` for a deployed relay, `relay-cors-proxy.mjs`
+  can front an `https://` upstream, and `PREXU_JOURNEY_PASS_ENV` passes named
+  variables to the app processes.
 - `/ws` rejects a browser `Origin` that is not a Prexu webview origin (HTTP
   403); CORS uses the same list, which now includes `http://tauri.localhost`
   (the Tauri v2 Windows default) and the `tauri dev` origin. `/health` returns
