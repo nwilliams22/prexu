@@ -699,3 +699,51 @@ scheduler (`src/services/poster-load-scheduler.ts`).
 - Not measured: hardware GL, Windows/macOS WebView, the owner's real server
   (its log showed 12 live requests, so its connection limit may differ from
   the QA proxy's 6; the cap of 12 cards covers that case).
+
+## Windows 11 VM, signed-in Home, software rendering (BAD-644 / `prexu-wl3b.5`)
+
+Single run per row, 2026-12-10. **Build:** CI "Windows candidate" run 48631890141 on `main`
+commit `643fb32`, unsigned NSIS `Prexu_0.9.0_x64-setup.exe`
+(SHA-256 `04d4d165e3ea6b3abcf035051b2822b814547e698fb0005690f92b39d0ae6fbf`, matches the
+artifact's `SHA256SUMS.txt`), installed silently on a freshly reset `win11-test`.
+Signed in with the QA account (Prexu QA Test Server); Home showed the QA "Continue
+Watching" row. Sampler: `scripts/perf/windows-sample.ps1` (2 s interval; each sample takes
+about 2 s longer, so 600 s gives about 280 samples).
+
+Limits of this method: 4 vCPU / 8 GB VM, **no GPU** (software rendering, WebView2 GPU
+process runs on CPU), no SmartScreen, no low-end cgroup. RSS is `WorkingSet`, which Windows
+trims when the window is idle, so it falls over time; private bytes are the steadier figure.
+CPU is % of one core summed over the whole tree. Only the signed-in Home screen was
+measured: library browse, playback, Watch Together, downloads and offline were not run.
+
+Process model (all rows): 7 processes. `prexu.exe`, WebView2 browser, GPU, one renderer,
+2 utility (network service + storage), crashpad handler.
+
+| Scenario | Private MB avg / peak | WorkingSet MB avg (first -> last) | CPU avg / p95 / peak | Threads / handles |
+|---|---|---|---|---|
+| Home idle, window visible, 10 min | 161.8 / 165.3 | 102.9 (141 -> 82) | 0.35 / 1.49 / 5.8 % | 140 / 3337 |
+| Home idle, minimised, 3 min | 165.7 / - | 150.5 (peak 177) | 0.31 / 1.47 / 2.9 % | 138 / 3327 |
+| Login screen (signed out), 3 min (earlier run, build `8c9ab53`) | 128 | - | 0.28 avg | 7 procs |
+
+Readings:
+
+- Idle CPU is about 0.3 % of one core, below the 0.5 % budget in BAD-639. Minimising
+  did not lower it (0.31 % vs 0.35 %): there is no background throttling beyond what
+  WebView2 does itself.
+- Private memory is flat (162 -> 166 MB) over 10 min; no leak visible at this length.
+- The per-user data directory `AppData\Local\com.prexu.client` grew 33.6 -> 72.5 MB during
+  the 10 min idle run. The largest files are WebView2 components (Widevine CDM 21.9 MB,
+  component cache 16.9 MB, subresource-filter rules 5 MB) and the HTTP cache (6 MB), so
+  this is WebView2 first-run housekeeping, not Prexu data. Not re-measured on a second run.
+- Network bytes were not attributed to Prexu: the adapter counter is VM-wide (23 MB rx
+  in the 10 min run) and includes Windows and Edge background traffic. Treat as unknown.
+- Not comparable with the Linux rows above: different engine (WebView2), software GL, VM.
+
+### Not measured
+
+- macOS: not run. No macOS build artifact exists in CI; it needs a build inside the Mac VM
+  (about 16 GB free there) and the sign-in method used here.
+- Cold start to usable Home, library browse and scroll soak, playback, Watch Together,
+  downloads, offline, 4 h session. Sign-in works headlessly only through the PIN link
+  (`PUT plex.tv/api/v2/pins/link` with the QA token) and keyboard focus; clicks are not
+  driven, so scenarios needing navigation need a keyboard driver.
