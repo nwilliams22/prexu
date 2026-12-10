@@ -42,7 +42,11 @@ request per screen.
 
 ## Start the relay
 
-The binary defaults to `--host 0.0.0.0 --port 8080`. The desktop client's
+The binary defaults to `--host 0.0.0.0 --port 8080`. Without TLS it refuses
+to start on any non-loopback address (including that default) because Plex
+tokens would cross the network in cleartext: pass `--tls-cert`/`--tls-key`, bind
+to a loopback address such as `127.0.0.1`, or pass `--insecure-behind-proxy`
+when a reverse proxy or tunnel terminates TLS in front of the relay. The desktop client's
 fallback URL uses port **9847**, so explicitly align the port or configure a
 client override. For a local-only development relay matching that fallback:
 
@@ -94,7 +98,8 @@ key exchange; others fall back to X25519 or the NIST curves.
 
 The service account must be able to read its certificate and private key.
 The process loads them at startup; restart after replacing them. If a reverse
-proxy or tunnel terminates TLS, the relay can listen on a local HTTP address;
+proxy or tunnel terminates TLS, the relay can listen on a loopback HTTP address
+(or a non-loopback one with `--insecure-behind-proxy`);
 the public endpoint must forward WebSocket upgrades and the HTTP routes above.
 This guide does not assume a particular proxy provider or an existing firewall.
 

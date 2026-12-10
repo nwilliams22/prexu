@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Relay
+
+- The relay refuses to start without TLS on a non-loopback address, including
+  the `0.0.0.0` default, because Plex tokens would cross the network
+  unencrypted. Use `--tls-cert`/`--tls-key`, bind to `127.0.0.1`, or pass the
+  new `--insecure-behind-proxy` flag when a reverse proxy or tunnel terminates
+  TLS. The sample systemd unit now binds to `127.0.0.1`.
+
 ### Look and navigation
 
 - The top bar and sidebar are replaced by a 76 px icon rail on the left

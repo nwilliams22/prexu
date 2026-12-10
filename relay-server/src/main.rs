@@ -7,6 +7,7 @@ use tokio_rustls::TlsAcceptor;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
+use prexu_relay::bind_policy::{check_bind, BindDecision};
 use prexu_relay::tls::{install_crypto_provider, load_tls_config};
 use prexu_relay::{build_router, spawn_cleanup_task, AppState};
 
@@ -16,7 +17,8 @@ use prexu_relay::{build_router, spawn_cleanup_task, AppState};
     about = "WebSocket relay for Prexu Watch Together"
 )]
 struct Args {
-    /// Host address to bind to
+    /// Host address to bind to. Without TLS this must be a loopback address
+    /// unless --insecure-behind-proxy is given.
     #[arg(long, default_value = "0.0.0.0")]
     host: String,
 
@@ -36,6 +38,11 @@ struct Args {
     /// Path to TLS private key PEM file
     #[arg(long)]
     tls_key: Option<String>,
+
+    /// Allow a plaintext (no TLS) listener on a non-loopback address because
+    /// a reverse proxy or tunnel terminates TLS in front of the relay.
+    #[arg(long)]
+    insecure_behind_proxy: bool,
 }
 
 #[tokio::main]
@@ -75,6 +82,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("Failed to bind to {}: {}", addr, e))?;
+
+    let tls = args.tls_cert.is_some() && args.tls_key.is_some();
+    let local_ip = listener.local_addr()?.ip();
+    if check_bind(local_ip, tls, args.insecure_behind_proxy)? == BindDecision::PlaintextBehindProxy
+    {
+        warn!(
+            "Serving plaintext on non-loopback {} (--insecure-behind-proxy); TLS must be terminated in front of this relay",
+            local_ip
+        );
+    }
 
     match (&args.tls_cert, &args.tls_key) {
         (Some(cert), Some(key)) => {

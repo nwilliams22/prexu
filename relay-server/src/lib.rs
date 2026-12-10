@@ -1,3 +1,4 @@
+pub mod bind_policy;
 pub mod connection;
 pub mod messages;
 pub mod pending_invites;
