@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Relay
 
+- Friends-only access: with `--owner-plex-uuid` (`PREXU_RELAY_OWNER_PLEX_UUID`)
+  the relay admits only the operator, the operator's accepted Plex friends and
+  Plex Home members, on `/ws` and every `/tmdb/*` route including
+  `/tmdb/status`. Friendship is read with the connecting user's own token, so
+  the relay never holds the operator's. Every refusal is the same
+  `You're not authorized` (401 / `auth_error`); logs record only a reason
+  category. Lookups are cached for five minutes and open sockets are re-checked
+  every minute. Hosts may invite only their own Plex friends, checked on the
+  relay. The bd-server drop-in requires the owner setting; `install.sh` keeps
+  the TMDb key and owner on upgrade. Operator guide: `relay-server/README.md`.
+- The app shows the relay's `You're not authorized` as sent and stops
+  reconnecting to a relay that refused the account; the TMDb status probe now
+  sends the Plex token.
 - Deploy bundle for bd-server behind Tailscale Funnel
   (`relay-server/deploy/bd-server/`): a systemd drop-in that keeps the
   hardened unit and binds `127.0.0.1:9847` with

@@ -39,8 +39,16 @@ request per screen.
 | --- | --- |
 | `/ws` | Watch Together WebSocket |
 | `/health` | Liveness only: returns `OK` (counts are logged at debug level) |
-| `/tmdb/status` | Whether the TMDb key is configured |
+| `/tmdb/status` | Whether the TMDb key is configured (signed-in, admitted users only) |
 | `/tmdb/*` | TMDb proxy routes used by the client |
+
+**Who may connect.** Every `/ws` and `/tmdb/*` request needs a Plex token that
+plex.tv accepts. With `--owner-plex-uuid` the relay is friends-only: the
+operator, the operator's accepted Plex friends and Plex Home members. Anyone
+else gets only `You're not authorized` (HTTP 401 / `auth_error`), identical for
+a bad token and a non-friend. A host may invite only their own Plex friends.
+Lookups are cached for five minutes. The operator's guide, with the
+troubleshooting table, is [relay-server/README.md](../relay-server/README.md).
 
 A browser-sent `Origin` on `/ws` and on the CORS-enabled TMDb routes must be one
 of the Prexu webview origins (`tauri://localhost`, `http(s)://tauri.localhost`,
@@ -68,7 +76,7 @@ cargo build --manifest-path relay-server/Cargo.toml --locked --no-default-featur
 ./relay-server/target/production/debug/prexu-relay --host 127.0.0.1 --port 9847 \
   --public-url ws://localhost:9847/ws
 curl http://127.0.0.1:9847/health
-curl http://127.0.0.1:9847/tmdb/status
+curl -i http://127.0.0.1:9847/tmdb/status   # 401 "You're not authorized" without a token
 ```
 
 Reserve `relay-server/target/production` for production builds only. Do not run
@@ -138,16 +146,18 @@ clients in one bucket; configure per-client limits in that proxy.
 Connection and rejection logs carry the same client key.
 `cargo test --test client_limits` in `relay-server` checks these limits.
 
-The `/tmdb/*` data routes (not `/tmdb/status`) only serve signed-in Plex users:
-the client sends its Plex token in an `X-Plex-Token` header and the relay
-validates it with plex.tv, as it does for the WebSocket `auth` message. A
-missing or rejected token gets `401`. Further limits protect plex.tv and the
+Every `/tmdb/*` route, `/tmdb/status` included, only serves admitted Plex
+users: the client sends its Plex token in an `X-Plex-Token` header and the
+relay checks it with plex.tv (and, on a friends-only relay, friendship), as it
+does for the WebSocket `auth` message. A missing, rejected or non-friend token
+gets `401 You're not authorized`. Further limits protect plex.tv and the
 operator's TMDb quota:
 
 | Limit | Value |
 | --- | --- |
 | Outbound HTTP (plex.tv, TMDb) | 5 s connect, 10 s total |
-| Successful plex.tv validation reused for | 5 minutes (per token) |
+| Successful plex.tv lookup (identity, friends, Plex Home) reused for | 5 minutes (per token, 4096 tokens) |
+| Open WebSocket re-checked on a friends-only relay | every minute |
 | plex.tv validations (cache misses) per client key | 20 per minute, then `auth_error` / `429` |
 | Upstream TMDb requests, all clients together | 600 per minute (cached responses do not count) |
 | TMDb response cache | 10 minutes, 1024 entries |
@@ -183,7 +193,7 @@ The relay reads `$CREDENTIALS_DIRECTORY/tmdb_api_key`, trims surrounding
 whitespace, and refuses to start when that file exists but is empty, not
 UTF-8, larger than 16 KiB or not a regular file. With no file it falls back to
 `TMDB_API_KEY`; with neither, the TMDb proxy is disabled and `/tmdb/status`
-answers `503`. systemd fails the unit when a `LoadCredential=` source is
+answers `503` to admitted users. systemd fails the unit when a `LoadCredential=` source is
 missing, so delete that line to run without TMDb.
 
 For native TLS instead of a proxy, load the private key the same way and pass
@@ -211,9 +221,9 @@ its Let's Encrypt certificate and proxies to the relay on
 
 | File | Purpose |
 | --- | --- |
-| `prexu-relay.service.d/funnel.conf` | Drop-in that replaces only `ExecStart=`: `--host 127.0.0.1 --port 9847 --public-url wss://bd-server.tail9ac04f.ts.net:10000/ws`, no `--tls-*`, no `--insecure-behind-proxy`. Hardening and the TMDb credential stay in the base unit. |
-| `install.sh` | Run as root with the release binary and its sha256. Checks the hash and that 9847 is free, installs the binary, base unit and drop-in, prompts for the TMDb key once (hidden input, root-only 0600 file), enables and starts the service, runs the local health check and prints the Funnel command. It never runs `tailscale`. |
-| `health-check.sh` | No root, no credentials. Local `/health`, `/tmdb/status` and `/ws`; then, without `--local`, the public URL: certificate-verified `/health` and `/tmdb/status`, a `101` WebSocket upgrade with the app origin, and the negotiated TLS 1.3 group (expects `X25519MLKEM768`). |
+| `prexu-relay.service.d/funnel.conf` | Drop-in that replaces `ExecStart=`: `--host 127.0.0.1 --port 9847 --public-url wss://bd-server.tail9ac04f.ts.net:10000/ws`, no `--tls-*`, no `--insecure-behind-proxy`; and loads the mandatory `EnvironmentFile=/etc/prexu-relay/relay.env` (friends-only owner uuid). Hardening and the TMDb credential stay in the base unit. |
+| `install.sh` | Run as root with the release binary and its sha256. Checks the hash and that 9847 is free, installs the binary, base unit and drop-in. On first install only it prompts (hidden input) for the TMDb key and for the operator's Plex token, which it uses once to look up the owner uuid and discards; both files are root-only 0600 and upgrades keep them without prompting. Enables and starts the service, runs the local health check and prints the Funnel command. It never runs `tailscale`. |
+| `health-check.sh` | No credentials. Local `/health`, `/tmdb/status` refusing a tokenless request with `401 You're not authorized`, and `/ws`; as root also the journal (TMDb key loaded, `Access: friends-only`); then, without `--local`, the public URL: certificate-verified `/health`, the same 401 on `/tmdb/status`, a `101` WebSocket upgrade with the app origin, and the negotiated TLS 1.3 group (expects `X25519MLKEM768`). |
 
 ```bash
 cargo build --manifest-path relay-server/Cargo.toml --locked --release --no-default-features \
@@ -276,7 +286,9 @@ remain available. Existing service units must add this argument to enable
 invites; the example unit leaves it unset until an operator supplies a real URL.
 
 The relay derives sender identity from Plex authentication and media metadata
-from the session, and checks that the sender belongs to that session. Older
+from the session, and checks that the sender belongs to that session and that
+the target is on the sender's own Plex friends list or in their Plex Home
+(looked up with the sender's token, not taken from the client). Older
 clients can still send the legacy invite fields, but those fields are ignored.
 
 Offline invites expire after ten minutes and deduplicate by recipient, session
@@ -288,8 +300,8 @@ server-generated keepalives do not extend that deadline.
 
 TMDb external-ID lookup accepts only `tt` or `nm` followed by ASCII digits.
 Invalid identifiers return HTTP 400 before an upstream request. TMDb routes
-have the per-client limit above plus a global 60 requests/minute limit, and
-are not authenticated.
+are authenticated as described above and have the per-client and global
+upstream limits in the table above.
 
 These protections implement `prexu-9f4s.4` in the source tree; they take effect
 when the updated relay is deployed. Remaining review work includes client
