@@ -11,12 +11,12 @@ const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline', 'watch-together'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline', 'watch-together', 'downloads-pause'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
 const shotFile = `${s.root}/f.png`;
-let code = 0, relay, guest;
+let code = 0, relay, guest, proxy;
 try {
   // 1. sign in once so the profile persists, then relaunch = real cold start with a stored session.
   await s.windowId();
@@ -27,6 +27,14 @@ try {
   await sleep(8000); // let the app persist the token
   // offline: relaunch with a dead proxy so the QA server is unreachable (no root/netns needed); signed-in profile persists.
   if (name === 'offline') Object.assign(s.env, { http_proxy: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', no_proxy: '' });
+  // downloads-pause: route the app through a counting proxy that throttles the QA server to 0.5 MB/s so a 317 MB download
+  // stays in progress and can be paused/resumed. Counts are per host (HTTPS CONNECT tunnels), not per path.
+  if (name === 'downloads-pause') {
+    const px = 'http://127.0.0.1:18920';
+    proxy = spawn('node', ['scripts/perf/throttle-proxy.mjs', '--port', '18920', '--rate', process.env.PERF_RATE || '500000', '--stats', `${outDir}/${name}-proxy.json`], { detached: true, stdio: 'ignore' });
+    await sleep(800);
+    Object.assign(s.env, { http_proxy: px, https_proxy: px, no_proxy: '' });
+  }
   await s.relaunch();
 
   // 2. cold start: app_ready log line, window visible, then home content settled
@@ -54,7 +62,7 @@ try {
     if (name === 'offline') { await sleep(15000); s.shot(`${outDir}/offline-page.png`); }
     if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
     // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
-    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614], filters: [243, 492], detail: [243, 492], downloads: [235, 368] };
+    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614], filters: [243, 492], detail: [243, 492], downloads: [235, 368], 'downloads-pause': [235, 368] };
     if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
     if (name === 'watch-together') {
       // Release relay + protocol guest (PREXU_QA_PLEX_GUEST_AUTH). The host is the release app driven by xdotool:
@@ -114,6 +122,23 @@ try {
           s.x('xdotool', 'mousemove', '250', '266', 'click', '1'); await Promise.race([sleep(6000), done]); s.shot(`${outDir}/downloads-page.png`);
         }
         n++; await Promise.race([sleep(20000), done]);
+      } else if (name === 'downloads-pause') {
+        // queue: Prexu QA 4K Subtitled (317 MB) via search, then two small movies from the Movies grid; then every 90 s
+        // Pause all for 15 s and Resume all (Downloads page buttons).
+        if (n === 0) {
+          const dl = async () => { await Promise.race([sleep(12000), done]); s.x('xdotool', 'mousemove', '1382', '321', 'click', '1'); await Promise.race([sleep(3000), done]); };
+          s.x('xdotool', 'mousemove', '720', '126', 'click', '1'); s.x('xdotool', 'type', '--delay', '100', '4K Subtitled'); await Promise.race([sleep(4000), done]);
+          s.x('xdotool', 'key', 'Return'); await Promise.race([sleep(5000), done]);
+          s.x('xdotool', 'mousemove', '500', '440', 'click', '1'); await dl();
+          for (const x of [740, 985]) {
+            s.x('xdotool', 'mousemove', '235', '368', 'click', '1'); await Promise.race([sleep(8000), done]);
+            s.x('xdotool', 'mousemove', String(x), '440', 'click', '1'); await dl();
+          }
+          s.x('xdotool', 'mousemove', '250', '266', 'click', '1'); await Promise.race([sleep(6000), done]); s.shot(`${outDir}/downloads-pause-queue.png`);
+        }
+        await Promise.race([sleep(90000), done]); if (finished) break;
+        s.x('xdotool', 'mousemove', '1025', '283', 'click', '1'); await Promise.race([sleep(3000), done]); if (n === 0) s.shot(`${outDir}/downloads-pause-paused.png`);
+        await Promise.race([sleep(12000), done]); s.x('xdotool', 'mousemove', '1112', '283', 'click', '1'); n++;
       } else if (name === 'detail') {
         // open first show detail, hold 20 s, go back, repeat
         s.x('xdotool', 'mousemove', '500', '440', 'click', '1'); await Promise.race([sleep(4000), done]); if (n++ === 0) s.shot(`${outDir}/detail-page.png`);
@@ -130,5 +155,5 @@ try {
     code = await done;
   }
 } catch (e) { console.error('FAILED:', e.message); code = 1; }
-finally { try { guest?.close(); } catch {} if (relay) try { process.kill(-relay.pid, 'SIGTERM'); } catch {} await s.stop(); }
+finally { try { guest?.close(); } catch {} if (relay) try { process.kill(-relay.pid, 'SIGTERM'); } catch {} if (proxy) try { process.kill(-proxy.pid, 'SIGTERM'); } catch {} await s.stop(); }
 process.exit(code);

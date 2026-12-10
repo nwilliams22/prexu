@@ -9,6 +9,8 @@ for i in $(seq 1 "$n"); do
   [ -f "$d/tmp$i/$sc.json" ] && mv -f "$d/tmp$i/$sc.json" "$d/run$i.json"
   [ -f "$d/tmp$i/$sc-home.png" ] && mv -f "$d/tmp$i/$sc-home.png" "$d/run$i.png"
   [ -f "$d/tmp$i/$sc-grid.png" ] && mv -f "$d/tmp$i/$sc-grid.png" "$d/run$i-grid.png"
+  for f in "$d"/tmp$i/*-proxy.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-proxy.json"; done
+  for f in "$d"/tmp$i/*-paused.png; do [ -f "$f" ] && mv -f "$f" "$d/run$i-paused.png"; done
   rm -rf "$d/tmp$i"
 done
 node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null
