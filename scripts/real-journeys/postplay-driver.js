@@ -120,6 +120,40 @@ function facts() {
   };
 }
 
+const key = name => post('input', JSON.stringify({ action: 'key', key: name, x: 0, y: 0 }));
+async function stopPlayer() {
+  document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 640, clientY: 400 }));
+  await sleep(300);
+  const stop = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Stop');
+  if (stop) { await realClick(stop); await until(() => !document.querySelector('[role="slider"][aria-label="Seek"]'), 10000, 'stopped').catch(() => {}); }
+}
+/** Play the episode from its detail page and seek to 94 % until post-play opens. */
+async function reachPostplay(ratingKey) {
+  go('/');
+  await sleep(800);
+  const stale = new Set(document.querySelectorAll('button'));
+  go(`/item/${ratingKey}`);
+  let button;
+  await until(() => (button = playButton()) && !stale.has(button), 60000, 'play-button-again');
+  let time = 0, eof = false;
+  const unlistenTime = await listen('player://time-pos', e => { time = e.payload; });
+  const unlistenEof = await listen('player://eof', () => { eof = true; });
+  try {
+    button.click();
+    await until(() => time > 1, 90000, 'playback-again');
+    await sleep(1000);
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 640, clientY: 400 }));
+    await until(() => document.querySelector('[role="slider"][aria-label="Seek"]'), 10000, 'seek-slider-again');
+    const slider = document.querySelector('[role="slider"][aria-label="Seek"]');
+    const r = slider.getBoundingClientRect();
+    const x = r.left + r.width * .94, y = r.top + r.height / 2;
+    slider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    await until(() => eof && dialog(), 90000, 'postplay-again');
+    await sleep(800);
+  } finally { unlistenTime(); unlistenEof(); }
+}
+
 async function run() {
   let stage = 'native-login';
   let autoplayUnticked = false;
@@ -176,6 +210,7 @@ async function run() {
       document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: x, clientY: y, button: 0 }));
       await until(() => eof && dialog(), 90000, 'postplay');
     } finally { unlistenTime(); unlistenEof(); }
+    report.countdownBeforeUntick = dialog().textContent.match(/Auto-playing in \d+\s*s/)?.[0] ?? null;
     const box = dialog().querySelector('input[type="checkbox"]');
     if (box?.checked) {
       await realClick(box);
@@ -221,9 +256,30 @@ async function run() {
       await realClick(dialog().querySelector('input[type="checkbox"]'));
       await until(() => dialog()?.querySelector('input[type="checkbox"]').checked === true, 3000, 'autoplay-restored');
       report.autoplayRestored = true;
-      // Leave post-play with Stop so the restored countdown cannot start S01E02.
-      const stop = [...dialog().querySelectorAll('button')].find(b => b.textContent.trim() === 'Stop');
-      if (stop) stop.click();
+    }
+    // PP-03: the restored countdown runs, and a real Escape stops (leaves the
+    // player). Then post-play is reached twice more: a real Enter and a real
+    // Play Now click must each start S01E02.
+    stage = 'postplay-keys';
+    {
+      const keys = {};
+      keys.countdownAfterRetick = await until(() => /Auto-playing in \d+/.test(dialog()?.textContent || ''), 5000, 'countdown').then(() => dialog().textContent.match(/Auto-playing in \d+\s*s/)?.[0], () => null);
+      await key('Escape');
+      keys.escapeLeftPlayer = await until(() => !dialog() && !document.querySelector('[role="slider"][aria-label="Seek"]'), 8000, 'esc-stop').then(() => true, () => false);
+      const second = eps.find(e => e.parentIndex === 1 && e.index === 2);
+      for (const how of ['enter', 'play-now']) {
+        await reachPostplay(first.ratingKey);
+        if (how === 'enter') await key('Return');
+        else await realClick([...dialog().querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Play Now')));
+        let started = false;
+        const unlisten = await listen('player://time-pos', e => { if (e.payload > 0.5 && e.payload < 20) started = true; });
+        try { await until(() => !dialog() && started, 30000, `${how}-next`); } catch { /* recorded below */ } finally { unlisten(); }
+        keys[how] = { startedNext: started && !dialog(), title: second ? document.body.innerText.includes(second.title) : null };
+        await stopPlayer();
+      }
+      report.keys = keys;
+      check('pp03-keys', Boolean(keys.countdownAfterRetick && keys.escapeLeftPlayer && keys.enter.startedNext && keys['play-now'].startedNext), keys);
+      await emit(stage);
     }
     await post('effects', JSON.stringify(report));
     await emit('native-driver');
