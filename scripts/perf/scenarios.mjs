@@ -5,17 +5,18 @@ import { spawnSync, spawn } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { startSession, sleep } from './session.mjs';
+import { startGuest } from './wt-guest.mjs';
 
 const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline', 'watch-together'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
 const shotFile = `${s.root}/f.png`;
-let code = 0;
+let code = 0, relay, guest;
 try {
   // 1. sign in once so the profile persists, then relaunch = real cold start with a stored session.
   await s.windowId();
@@ -55,6 +56,28 @@ try {
     // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
     const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614], filters: [243, 492], detail: [243, 492], downloads: [235, 368] };
     if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
+    if (name === 'watch-together') {
+      // Release relay + protocol guest (PREXU_QA_PLEX_GUEST_AUTH). The host is the release app driven by xdotool:
+      // Settings > Connections > custom relay URL, then Watch Together on a QA movie, invite plex.1776, Start Session.
+      const relayBin = process.env.PERF_RELAY || 'relay-server/target/release/prexu-relay';
+      const rport = process.env.PERF_RELAY_PORT || '18911', rurl = `ws://127.0.0.1:${rport}/ws`;
+      relay = spawn(relayBin, ['--host', '127.0.0.1', '--port', rport, '--public-url', rurl], { detached: true, stdio: 'ignore' });
+      await sleep(1000);
+      const click = (x, y, ms) => { s.x('xdotool', 'mousemove', String(x), String(y), 'click', '1'); return sleep(ms); };
+      await click(1390, 126, 2000); await click(1243, 359, 4000);        // avatar menu > Settings
+      await click(470, 573, 3000);                                       // Connections & notifications
+      s.x('xdotool', 'mousemove', '1000', '600'); for (let i = 0; i < 15; i++) { s.x('xdotool', 'click', '5'); await sleep(100); }
+      await sleep(1500); await click(743, 470, 1500);                    // Use custom relay URL
+      s.x('xdotool', 'type', '--delay', '40', rurl); await sleep(500); s.x('xdotool', 'key', 'Return'); await sleep(5000);
+      s.shot(`${outDir}/watch-together-relay.png`);
+      guest = startGuest(rurl); await sleep(4000);
+      if (!guest.authed) throw new Error('guest not authenticated on relay');
+      await click(235, 368, 7000); await click(500, 440, 12000);        // Movies library > first movie
+      await click(869, 390, 5000); s.shot(`${outDir}/watch-together-dialog.png`);
+      await click(747, 534, 800); await click(921, 592, 15000);          // invite plex.1776, Start Session
+      if (!guest.joined) throw new Error('guest did not join the session; events: ' + guest.events.join(','));
+      s.shot(`${outDir}/watch-together-playing.png`);
+    }
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
     const child = spawn('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
       '--scenario', name, '--out', `${outDir}/${name}.json`, '--data-dir', `${s.root}/data`, '--data-dir', `${s.root}/config`, '--data-dir', `${s.root}/cache`],
@@ -64,6 +87,16 @@ try {
     // Drive input while sampling: scroll soak = wheel down 25 notches then up 25, ~every 1 s at the content area;
     // search = type a query, clear, repeat every 20 s.
     let n = 0;
+    if (name === 'watch-together') {
+      // every 60 s the guest sends Pause, then Play, then Seek so the host handles real sync traffic
+      let k = 0;
+      while (!finished) {
+        await Promise.race([sleep(60000), done]); if (finished) break;
+        const now = Date.now(), ct = 5 + (k % 5), kind = ['pause', 'play', 'seek'][k++ % 3];
+        guest.send({ type: kind, current_time: ct, timestamp: now });
+      }
+      console.log('guest events', guest.events.length, 'closed', guest.closed, 'sent', guest.sent);
+    }
     while (!finished && (NAV[name] || name === 'search')) {
       if (name === 'filters') {
         // toggle the Unwatched filter on/off every 10 s (re-queries and re-renders the 320-show grid)
@@ -97,5 +130,5 @@ try {
     code = await done;
   }
 } catch (e) { console.error('FAILED:', e.message); code = 1; }
-finally { await s.stop(); }
+finally { try { guest?.close(); } catch {} if (relay) try { process.kill(-relay.pid, 'SIGTERM'); } catch {} await s.stop(); }
 process.exit(code);
