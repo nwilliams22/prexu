@@ -253,3 +253,36 @@ fn shipped_unit_is_hardened_and_loads_the_key_as_a_credential() {
     }
     assert!(directive(&all, "SystemCallFilter").contains(&"@system-service"));
 }
+
+/// The bd-server drop-in only replaces the command line: loopback plaintext
+/// behind Tailscale Funnel, invitations on the public Funnel URL.
+#[test]
+fn bd_server_funnel_dropin_binds_loopback_and_advertises_the_funnel_url() {
+    let dropin = include_str!("../deploy/bd-server/prexu-relay.service.d/funnel.conf");
+    let exec: Vec<&str> = dropin
+        .lines()
+        .map(str::trim)
+        .filter_map(|l| l.strip_prefix("ExecStart="))
+        .collect();
+    assert_eq!(exec.len(), 2, "reset then set ExecStart: {exec:?}");
+    assert_eq!(exec[0], "", "first ExecStart= must clear the base unit's");
+    let cmd = exec[1];
+    assert!(cmd.contains("--host 127.0.0.1 "), "{cmd}");
+    assert!(cmd.contains("--port 9847"), "{cmd}");
+    assert!(
+        cmd.contains("--public-url wss://bd-server.tail9ac04f.ts.net:10000/ws"),
+        "{cmd}"
+    );
+    for flag in ["--insecure-behind-proxy", "--tls-cert", "--tls-key"] {
+        assert!(!cmd.contains(flag), "{flag} in {cmd}");
+    }
+    // Hardening and the credential stay in the base unit, not the drop-in.
+    for key in ["LoadCredential", "DynamicUser", "User", "Environment"] {
+        assert!(
+            !dropin
+                .lines()
+                .any(|l| l.trim_start().starts_with(&format!("{key}="))),
+            "{key}= belongs in prexu-relay.service"
+        );
+    }
+}

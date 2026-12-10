@@ -201,6 +201,37 @@ name lookup through nscd or systemd-resolved). glibc's `AF_NETLINK` probe for
 that the proxy sends the credential key upstream, and the unit's hardening
 directives.
 
+### bd-server behind Tailscale Funnel
+
+The studio relay on bd-server is published through Tailscale Funnel on port
+10000 (owner decision 2026-12-09); ports 443 and 8443 on that node are
+tailnet-only serve entries and stay private. tailscaled terminates TLS with
+its Let's Encrypt certificate and proxies to the relay on
+`http://127.0.0.1:9847`. The bundle is `relay-server/deploy/bd-server/`:
+
+| File | Purpose |
+| --- | --- |
+| `prexu-relay.service.d/funnel.conf` | Drop-in that replaces only `ExecStart=`: `--host 127.0.0.1 --port 9847 --public-url wss://bd-server.tail9ac04f.ts.net:10000/ws`, no `--tls-*`, no `--insecure-behind-proxy`. Hardening and the TMDb credential stay in the base unit. |
+| `install.sh` | Run as root with the release binary and its sha256. Checks the hash and that 9847 is free, installs the binary, base unit and drop-in, prompts for the TMDb key once (hidden input, root-only 0600 file), enables and starts the service, runs the local health check and prints the Funnel command. It never runs `tailscale`. |
+| `health-check.sh` | No root, no credentials. Local `/health`, `/tmdb/status` and `/ws`; then, without `--local`, the public URL: certificate-verified `/health` and `/tmdb/status`, a `101` WebSocket upgrade with the app origin, and the negotiated TLS 1.3 group (expects `X25519MLKEM768`). |
+
+```bash
+cargo build --manifest-path relay-server/Cargo.toml --locked --release --no-default-features \
+  --bin prexu-relay --target-dir relay-server/target/production
+sha256sum relay-server/target/production/release/prexu-relay
+sudo relay-server/deploy/bd-server/install.sh relay-server/target/production/release/prexu-relay <sha256>
+sudo tailscale funnel --bg --https=10000 http://127.0.0.1:9847   # once; needs the funnel nodeAttr
+tailscale funnel status
+relay-server/deploy/bd-server/health-check.sh
+```
+
+The unit is enabled for `multi-user.target` and `tailscale funnel --bg`
+persists in tailscaled, so both come back after the weekly reboot. Every Funnel
+connection reaches the relay from 127.0.0.1, so per-client limits use the
+`X-Forwarded-For` entry tailscaled appends (see the limits above).
+
+Clients set the Relay Server URL to `wss://bd-server.tail9ac04f.ts.net:10000/ws`.
+
 ## Desktop configuration
 
 In Settings, set the Relay Server URL to the address clients can actually reach:
@@ -211,6 +242,7 @@ In Settings, set the Relay Server URL to the address clients can actually reach:
 | Existing private network | `ws://relay-private-host:9847/ws` |
 | Relay serving TLS directly | `wss://relay.example.com:9847/ws` |
 | TLS reverse proxy on port 443 | `wss://relay.example.com/ws` |
+| bd-server via Tailscale Funnel | `wss://bd-server.tail9ac04f.ts.net:10000/ws` |
 
 URL priority is manual override, then a URL derived from the Plex server URI,
 then `ws://localhost:9847/ws`. Auto-derivation uses the Plex host, port 9847,

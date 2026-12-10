@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Relay
 
+- Deploy bundle for bd-server behind Tailscale Funnel
+  (`relay-server/deploy/bd-server/`): a systemd drop-in that keeps the
+  hardened unit and binds `127.0.0.1:9847` with
+  `--public-url wss://bd-server.tail9ac04f.ts.net:10000/ws`, an install
+  script (sha256-checked binary, TMDb key as a root-only credential) and a
+  health check covering the local endpoints, the public Funnel URL, the
+  WebSocket upgrade and the negotiated TLS group.
 - `/ws` rejects a browser `Origin` that is not a Prexu webview origin (HTTP
   403); CORS uses the same list, which now includes `http://tauri.localhost`
   (the Tauri v2 Windows default) and the `tauri dev` origin. `/health` returns
