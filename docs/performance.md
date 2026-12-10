@@ -739,11 +739,55 @@ Readings:
   in the 10 min run) and includes Windows and Edge background traffic. Treat as unknown.
 - Not comparable with the Linux rows above: different engine (WebView2), software GL, VM.
 
-### Not measured
+### Windows: not measured
 
-- macOS: not run. No macOS build artifact exists in CI; it needs a build inside the Mac VM
-  (about 16 GB free there) and the sign-in method used here.
 - Cold start to usable Home, library browse and scroll soak, playback, Watch Together,
   downloads, offline, 4 h session. Sign-in works headlessly only through the PIN link
   (`PUT plex.tv/api/v2/pins/link` with the QA token) and keyboard focus; clicks are not
   driven, so scenarios needing navigation need a keyboard driver.
+
+## macOS 26 VM, signed-in Home (BAD-644 / `prexu-wl3b.5`)
+
+Single run per row, 2026-12-10. **Build:** CI "macOS candidate" run 48660296963 on `main`
+commit `5ba9b76`, release profile, arm64, ad-hoc signed (not notarized), bundled LGPL libmpv.
+`Prexu_0.9.0_aarch64.dmg` SHA-256 `25f1c2ee236a0d2ba7f580ff38d0daa1e6f856f89f1059cc6d4a34e845ee9d6e`
+(matched `SHA256SUMS.txt` on bd-server and `shasum -a 256` inside the VM). Copied into a fresh
+Mac test VM (macOS 26.6.2, 6 CPUs, 8 GB) and signed in with the QA account through the PIN link
+(`PUT plex.tv/api/v2/pins/link`, driven from bd-server); Home showed the QA "Continue Watching"
+row. Sampler: `scripts/perf/macos-sample.py` (`ps` rss and cputime every 2 s).
+
+Limits: VM on an Apple M3 Pro host, **no real GPU** (WebKit GPU process uses Apple's software
+renderer), no Gatekeeper/quarantine (the dmg was scp'd), no low-end cgroup. RSS is `ps` RSS
+summed over `prexu` plus its WebKit XPC services (WebContent, GPU, Networking; these are launchd
+children, so they are selected by pid, not by parent). macOS compresses idle memory, so RSS
+falls over time and is not directly comparable with Windows private bytes. CPU is % of one core.
+Only signed-in Home was measured.
+
+Process model (all rows): 4 processes. `prexu`, `com.apple.WebKit.WebContent`,
+`com.apple.WebKit.GPU`, `com.apple.WebKit.Networking`.
+
+| Scenario | RSS MB avg / peak (first -> last) | CPU avg / p95 / peak | Last-sample RSS by process (MB) |
+|---|---|---|---|
+| Home idle, window visible, 10 min | 428.1 / 490.4 (477 -> 371) | 1.80 / 6.3 / 8.7 % | prexu 100, WebContent 206, GPU 38, Networking 26 |
+| Home idle, minimised, 3 min | 374.7 / 381.0 (374 -> 381) | 1.35 / 3.4 / 5.3 % | prexu 102, WebContent 214, GPU 39, Networking 26 |
+
+Readings:
+
+- Idle CPU is **1.8 % of one core with the window visible and 1.35 % minimised**, above the
+  0.5 % budget in BAD-639 and 5 times the Windows figure (0.35 %). Minimising helps only a
+  little. Single run, VM with software GL, so it may overstate real hardware; it is a lead,
+  not a verdict.
+- WebContent is about half of total RSS (206-214 MB of 371-381 MB at the end).
+- VM-wide network over the 10 min visible run: 31.1 MB rx / 1.0 MB tx; over the 3 min
+  minimised run: 55 KB rx / 30 KB tx. The counter is the VM's `en0`, but the VM was otherwise
+  idle, so the visible-window traffic is probably the app (about 3 MB/min while visible);
+  not attributed per process.
+- Disk: `~/Library/WebKit/com.prexu.client` grew 1.18 -> 2.55 MB; Application Support and
+  Caches did not change (0 and 0.84 MB).
+- Not comparable with the Linux rows above: different engine (WKWebView), software GL, VM.
+
+### Not measured
+
+- Cold start to usable Home, library browse and scroll soak, playback, Watch Together,
+  downloads, offline, 4 h session, GPU. The release app has no `PREXU_QA_SOFTWARE_GL` switch,
+  so the native player was not exercised. Navigation scenarios need `axui` driving.
