@@ -5,6 +5,7 @@ pub mod credentials;
 pub mod limits;
 pub mod listener;
 pub mod messages;
+pub mod origin;
 pub mod pending_invites;
 pub mod plex_auth;
 pub mod server;

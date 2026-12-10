@@ -137,7 +137,49 @@ async fn test_health_endpoint() {
     let resp = reqwest::get(&url).await.unwrap();
     assert!(resp.status().is_success());
     let body = resp.text().await.unwrap();
-    assert!(body.starts_with("OK"));
+    // Unauthenticated: liveness only, no session or connection counts.
+    assert_eq!(body, "OK");
+}
+
+/// Open `/ws` with an explicit `Origin` header and return the HTTP status
+/// of the upgrade (101 on success).
+async fn ws_upgrade_status_with_origin(addr: SocketAddr, origin: &str) -> u16 {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut req = format!("ws://{}/ws", addr).into_client_request().unwrap();
+    req.headers_mut().insert("origin", origin.parse().unwrap());
+    match connect_async(req).await {
+        Ok((_, resp)) => resp.status().as_u16(),
+        Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => resp.status().as_u16(),
+        Err(e) => panic!("unexpected upgrade error: {e}"),
+    }
+}
+
+#[tokio::test]
+async fn test_ws_rejects_foreign_origin() {
+    let addr = start_test_server().await;
+    assert_eq!(
+        ws_upgrade_status_with_origin(addr, "https://evil.example").await,
+        403
+    );
+    assert_eq!(
+        ws_upgrade_status_with_origin(addr, "http://tauri.localhost.evil.example").await,
+        403
+    );
+}
+
+#[tokio::test]
+async fn test_ws_accepts_app_origins_and_authenticates() {
+    let addr = start_test_server().await;
+    for origin in prexu_relay::origin::ALLOWED_ORIGINS {
+        assert_eq!(
+            ws_upgrade_status_with_origin(addr, origin).await,
+            101,
+            "{origin}"
+        );
+    }
+    // No Origin (non-browser client) still upgrades and authenticates.
+    let mut ws = ws_connect(addr).await;
+    authenticate(&mut ws, "origin-user").await;
 }
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::messages::{ParticipantInfo, PendingInviteInfo, ServerMessage};
 use crate::state::{now_ms, ConnectionHandle, Participant, Session, SharedState};
@@ -194,7 +194,8 @@ pub fn create_session(
     );
 
     broadcast_state(state, &session_id);
-    info!(session_id = %session_id, host = %username, "Session created");
+    info!(session_id = %session_id, "Session created");
+    debug!(session_id = %session_id, host = %username, "[relay:session] host");
 }
 
 /// Join an existing session.
@@ -344,7 +345,8 @@ pub fn join_session(
     );
 
     broadcast_state(state, session_id);
-    info!(session_id = %session_id, user = %username, "User joined session");
+    info!(session_id = %session_id, "User joined session");
+    debug!(session_id = %session_id, user = %username, "[relay:session] joined user");
 }
 
 /// Remove a user from their current session. Destroys session if empty.
@@ -482,7 +484,8 @@ fn leave_session_inner(
         );
         maybe_start(state, session_id, false);
         broadcast_state(state, session_id);
-        info!(session_id, user = %username, "User left session");
+        info!(session_id, "User left session");
+        debug!(session_id, user = %username, "[relay:session] left user");
         return;
     }
     state.sessions.remove(session_id);
@@ -574,11 +577,11 @@ pub fn handle_invite(
             relay_url: pending.relay_url,
         };
         send_to_user(state, target_username, &invite_msg);
-        info!(from = %sender_username, to = %target_username, "Invite delivered");
+        debug!(from = %sender_username, to = %target_username, "Invite delivered");
     } else {
         match state.pending_invites.insert(target_username, pending) {
             Ok(()) => {
-                info!(from = %sender_username, to = %target_username, "Invite queued or deduplicated")
+                debug!(from = %sender_username, to = %target_username, "Invite queued or deduplicated")
             }
             Err(reason) => {
                 reject(reason);
@@ -734,11 +737,12 @@ pub fn handle_new_media(
     broadcast_to_session(state, &session_id, &msg, Some(username));
 
     broadcast_state(state, &session_id);
-    info!(
+    info!(session_id = %session_id, "New media loaded in session");
+    debug!(
         session_id = %session_id,
         user = %username,
         media = %media_title,
-        "New media loaded in session"
+        "[relay:session] media loaded"
     );
 }
 

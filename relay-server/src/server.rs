@@ -1,6 +1,6 @@
 use axum::{
     extract::{State, WebSocketUpgrade},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
     Extension, Router,
@@ -13,25 +13,17 @@ use crate::client_limits::ClientKey;
 
 use crate::connection::handle_connection;
 use crate::listener::PreAuthSlot;
+use crate::origin::origin_allowed;
 use crate::session::cleanup_expired_invites;
 use crate::state::SharedState;
 use crate::tmdb_proxy;
 
 /// Build the axum router with WebSocket and health endpoints.
 pub fn build_router(state: SharedState) -> Router {
-    // Restrict CORS to the Tauri desktop app origin.
-    // WebSocket upgrades are not subject to CORS, so this primarily
-    // protects the TMDb proxy HTTP endpoints from cross-origin abuse.
-    // These are compile-time-known valid origins; parse errors here indicate a code bug.
+    // Restrict CORS to the Prexu webview origins. WebSocket upgrades are not
+    // subject to CORS; `ws_handler` checks the same allowlist itself.
     let cors = CorsLayer::new()
-        .allow_origin([
-            "https://tauri.localhost"
-                .parse()
-                .expect("invalid CORS origin literal"),
-            "tauri://localhost"
-                .parse()
-                .expect("invalid CORS origin literal"),
-        ])
+        .allow_origin(crate::origin::allowed_origin_values())
         .allow_methods([axum::http::Method::GET])
         .allow_headers([
             axum::http::header::CONTENT_TYPE,
@@ -76,8 +68,13 @@ async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<SharedState>,
     client: ClientKey,
+    headers: HeaderMap,
     slot: Option<Extension<PreAuthSlot>>,
 ) -> Response {
+    if !origin_allowed(&headers) {
+        debug!(client = %client, "[relay:origin] /ws rejected: origin not allowed");
+        return (StatusCode::FORBIDDEN, "Origin not allowed").into_response();
+    }
     let guard = match state.client_limits.try_open_ws(&client) {
         Ok(guard) => guard,
         Err(limit) => {
@@ -114,10 +111,16 @@ async fn ws_handler(
 }
 
 /// Health check endpoint.
+///
+/// Unauthenticated, so it reports liveness only: session and connection
+/// counts are logged at debug level instead of being served to anyone.
 async fn health_handler(State(state): State<SharedState>) -> impl IntoResponse {
-    let sessions = state.sessions.len();
-    let connections = state.connections.len();
-    format!("OK — {} sessions, {} connections", sessions, connections)
+    debug!(
+        sessions = state.sessions.len(),
+        connections = state.connections.len(),
+        "[relay:health] probe"
+    );
+    "OK"
 }
 
 /// Background task to expire invitations and disconnected participant slots.

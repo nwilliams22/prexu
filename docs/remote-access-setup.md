@@ -38,9 +38,19 @@ request per screen.
 | Endpoint | Purpose |
 | --- | --- |
 | `/ws` | Watch Together WebSocket |
-| `/health` | Relay health |
+| `/health` | Liveness only: returns `OK` (counts are logged at debug level) |
 | `/tmdb/status` | Whether the TMDb key is configured |
 | `/tmdb/*` | TMDb proxy routes used by the client |
+
+A browser-sent `Origin` on `/ws` and on the CORS-enabled TMDb routes must be one
+of the Prexu webview origins (`tauri://localhost`, `http(s)://tauri.localhost`,
+or the `tauri dev` origin `http://localhost:1420`); any other origin gets HTTP
+403 on `/ws`. Requests without an `Origin` header (curl, probes) are allowed.
+The list is `relay-server/src/origin.rs`.
+
+TLS 1.2 and 1.3 are both accepted when the relay terminates TLS itself. It stays
+1.2-capable until each client webview's TLS stack has been recorded against the
+relay; WebKitGTK and WKWebView are not yet measured.
 
 ## Start the relay
 

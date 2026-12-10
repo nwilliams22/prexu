@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 use crate::client_limits::ClientKey;
 use crate::state::AppState;
@@ -88,7 +88,7 @@ pub async fn validate_plex_token(token: &str, client: &reqwest::Client) -> Optio
     match resp {
         Ok(r) if r.status().is_success() => match r.json::<PlexUserResponse>().await {
             Ok(user) => {
-                info!(user = %user.username, "Plex token validated");
+                debug!(user = %user.username, "Plex token validated");
                 Some(PlexIdentity {
                     username: user.username,
                     thumb: user.thumb,

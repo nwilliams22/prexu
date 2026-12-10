@@ -12,6 +12,8 @@ use std::io::BufReader;
 use std::sync::Arc;
 
 use rustls::crypto::CryptoProvider;
+use rustls::pki_types::pem::{self, PemObject};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 /// Install aws-lc-rs as the process-wide rustls provider.
 ///
@@ -30,17 +32,25 @@ pub fn server_config_from_pem(
     cert_pem: &[u8],
     key_pem: &[u8],
 ) -> Result<Arc<rustls::ServerConfig>, Box<dyn std::error::Error>> {
-    let certs: Vec<_> = rustls_pemfile::certs(&mut &cert_pem[..])
+    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(cert_pem)
         .collect::<Result<_, _>>()
         .map_err(|e| format!("Failed to parse TLS certificates: {}", e))?;
     if certs.is_empty() {
         return Err("No certificate found in TLS cert file".into());
     }
 
-    let key = rustls_pemfile::private_key(&mut &key_pem[..])
-        .map_err(|e| format!("Failed to read TLS private key: {}", e))?
-        .ok_or("No private key found in key file")?;
+    let key = match PrivateKeyDer::from_pem_slice(key_pem) {
+        Ok(key) => key,
+        Err(pem::Error::NoItemsFound) => return Err("No private key found in key file".into()),
+        Err(e) => return Err(format!("Failed to read TLS private key: {}", e).into()),
+    };
 
+    // TLS 1.2 and 1.3 (rustls safe defaults). Decision (BAD-753, report F10):
+    // stay 1.2-capable until each client webview's TLS stack is recorded
+    // against the relay (WebView2 is 1.3; WebKitGTK/GnuTLS and WKWebView are
+    // not yet measured). rustls only offers AEAD/ECDHE suites on 1.2, and the
+    // post-quantum hybrid group is negotiated on 1.3 whenever the client
+    // offers it. Recommended deployment terminates TLS in a proxy anyway.
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

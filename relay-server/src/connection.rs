@@ -5,7 +5,7 @@ use axum::extract::ws::{Message, WebSocket};
 use futures::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 use tokio::time::{interval_at, Duration, Instant};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::client_limits::ClientKey;
 use crate::listener::ConnectionSlot;
@@ -85,7 +85,8 @@ pub async fn handle_connection(
     let username = identity.username;
     let thumb = identity.thumb;
 
-    info!(user = %username, "User authenticated via Plex token");
+    info!("User authenticated via Plex token");
+    debug!(user = %username, "[relay:auth] authenticated user");
 
     // Register connection
     {
@@ -115,7 +116,7 @@ pub async fn handle_connection(
                     }
                 }
             }
-            info!(user = %username, "Superseded previous connection");
+            debug!(user = %username, "Superseded previous connection");
         }
     }
 
@@ -233,7 +234,8 @@ pub async fn handle_connection(
     }
 
     // Cleanup on disconnect
-    info!(user = %username, "User disconnected");
+    info!("User disconnected");
+    debug!(user = %username, "[relay:conn] disconnected user");
     {
         let _guard = state
             .session_operations
@@ -245,7 +247,7 @@ pub async fn handle_connection(
         {
             session::leave_session_for_disconnect(&state, &username, &handle);
         } else {
-            info!(user = %username, "Skipping cleanup of superseded connection");
+            debug!(user = %username, "Skipping cleanup of superseded connection");
         }
     }
     writer_handle.abort();

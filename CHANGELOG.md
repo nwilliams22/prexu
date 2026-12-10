@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Relay
 
+- `/ws` rejects a browser `Origin` that is not a Prexu webview origin (HTTP
+  403); CORS uses the same list, which now includes `http://tauri.localhost`
+  (the Tauri v2 Windows default) and the `tauri dev` origin. `/health` returns
+  `OK` only, without session or connection counts. Plex usernames and media
+  titles moved from `info` to `debug` logs. TLS 1.2 stays enabled until the
+  client webviews are measured.
+- Dependency gate: the `relay-supply-chain` job in `security-scan.yml` runs
+  `cargo audit --deny warnings` and `cargo deny check` (policy in
+  `relay-server/deny.toml`, which also bans `ring`). Updating the lockfile
+  fixed six RustSec advisories (h2, serde_json x3, url, webpki-roots), and the
+  unmaintained `rustls-pemfile` was replaced by `rustls-pki-types` PEM parsing.
+
 - Hardened systemd unit: `prexu-relay.service` runs as a `DynamicUser`
   (not `plex`) on loopback with sandboxing, no capabilities and a syscall
   filter (`systemd-analyze security` 9.0 UNSAFE -> 1.2 OK). The TMDb key is
