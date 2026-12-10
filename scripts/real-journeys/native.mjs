@@ -134,7 +134,7 @@ const PLAYERCHROME_SHOTS = ['playerchrome-full', 'playerchrome-scrub', 'playerch
 // player-inventory-driver.js. Every control is used through real X input and
 // every shortcut is a real key press; facts go to the effects report.
 const playerInvMode = playerchromeMode && process.env.PREXU_JOURNEY_PLAYER_INVENTORY === '1';
-const PINV_SHOTS = ['loading', 'bar', 'volume', 'speed', 'subtitles-embedded', 'subtitles-online', 'subtitles-style', 'audio', 'enhancements', 'queue', 'shortcuts', 'fullscreen', 'more', 'mini', 'popout', 'chapters', 'skip-pill', 'error'].map(n => `pinv-${n}`);
+const PINV_SHOTS = ['loading', 'bar', 'volume', 'speed', 'speed-focused', 'subtitles-embedded', 'subtitles-online', 'subtitles-style', 'audio', 'enhancements', 'queue', 'shortcuts', 'fullscreen', 'more', 'mini', 'popout', 'chapters', 'skip-pill', 'error'].map(n => `pinv-${n}`);
 const PINV_JOURNEYS = ['pinv-bar', 'pinv-panels', 'pinv-keys', 'pinv-mini', 'pinv-popout', 'pinv-chapters', 'pinv-overlays'];
 const PINV_KEYS = ['space', 'k', 'Left', 'Right', 'shift+Left', 'shift+Right', 'Up', 'Down', 'f', 'm', 'bracketleft', 'bracketright', 'n', 'shift+n', 'shift+p', 'p', 'question', 's', 'Escape'];
 const DETAILS_PAGES = ['movie', 'movie-chapters', 'show-multi', 'season', 'show-single', 'episode', 'actor'];

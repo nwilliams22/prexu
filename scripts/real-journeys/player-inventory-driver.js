@@ -95,6 +95,24 @@ async function press(label) {
   return true;
 }
 const isPlaying = () => Boolean(byLabel('Pause'));
+/** Diagnostic: primitive useState/useRef values of named components above el (React fiber). */
+function hookDump(el, names) {
+  const out = {};
+  const k = el && Object.keys(el).find(x => x.startsWith('__reactFiber$'));
+  for (let f = k ? el[k] : null; f; f = f.return) {
+    const n = typeof f.type === 'function' ? f.type.name : null;
+    if (n && names.includes(n) && !out[n]) {
+      const vals = [];
+      for (let h = f.memoizedState, i = 0; h; h = h.next, i++) {
+        const v = h.memoizedState;
+        if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string' || v === null) vals.push(`${i}:${String(v).slice(0, 12)}`);
+        else if (v && typeof v === 'object' && 'current' in v && (typeof v.current === 'boolean')) vals.push(`${i}:ref=${v.current}`);
+      }
+      out[n] = vals.join(' ');
+    }
+  }
+  return out;
+}
 /**
  * Leave fullscreen. Xvfb has no window manager, so a fullscreen window is not
  * found by xdotool and real input cannot reach it (the harness ends the run on
@@ -266,6 +284,14 @@ async function run() {
       await key('Up');
       await key('Return');
       fact('PC-10', 'speed-restored', speedSelect()?.value === before, { value: speedSelect()?.value });
+      // Focused, the select keeps its token colours (WebKitGTK's native
+      // focused combo painted it white with an unreadable white label).
+      speedSelect().focus();
+      await sleep(400);
+      const st = getComputedStyle(speedSelect());
+      fact('PC-10', 'focused select keeps token colours', st.backgroundColor !== st.color && (st.appearance || st.webkitAppearance) === 'none', { background: st.backgroundColor, color: st.color, appearance: st.appearance || st.webkitAppearance });
+      await shot('speed-focused');
+      speedSelect().blur();
     }
     await press('Fullscreen');
     fact('PC-17', 'fullscreen', await soon(() => byLabel('Exit fullscreen'), 4000));
@@ -343,6 +369,17 @@ async function run() {
 
     // ── Keyboard: PK-01, PM-05; PK-02 ──
     stage = 'pinv-keys';
+    // Esc with nothing open leaves the player; checked first, before any
+    // fullscreen round trip (Xvfb has no WM to restore window state).
+    {
+      await showControls();
+      await key('Escape');
+      const left = await soon(() => !seek(), 10000);
+      fact('PK-01', 'Esc exits player (clean)', left, { path: location.pathname, hooks: left ? null : hookDump(speedSelect(), ['ControlsBottomBar', 'Player']) });
+      if (!left) { await press('Stop'); await soon(() => !seek(), 10000); }
+      await startPlayback(`/item/${e2.ratingKey}`);
+      await setPlaying(false);
+    }
     await showControls();
     {
       const was = isPlaying();
@@ -443,8 +480,21 @@ async function run() {
       const dfs = await soon(() => document.querySelector('[aria-label="Exit fullscreen"]'), 3000);
       const dLeftBy = await leaveFullscreen();
       fact('PK-02', 'double-click fullscreen', dfs, { leftBy: dLeftBy });
+      const ae = document.activeElement;
+      const activeBeforeEsc = ae ? `${ae.tagName.toLowerCase()}${ae.getAttribute('aria-label') ? `[${ae.getAttribute('aria-label')}]` : ''}` : null;
       await key('Escape');
-      fact('PK-01', 'Esc exits player', await soon(() => !seek(), 10000));
+      const left = await soon(() => !seek(), 10000);
+      let probe = null;
+      if (!left) {
+        // Did any key reach the page? M toggles mute.
+        await showControls();
+        const before = Boolean(byLabel('Unmute'));
+        await key('m');
+        probe = { muteToggledByM: Boolean(byLabel('Unmute')) !== before, hasFocus: document.hasFocus(), hooks: hookDump(speedSelect(), ['ControlsBottomBar', 'Player']) };
+        if (probe.muteToggledByM) await key('m');
+      }
+      fact('PK-01', 'Esc exits player', left, { activeBeforeEsc, hasFocus: document.hasFocus(), fullscreen: Boolean(document.querySelector('[aria-label="Exit fullscreen"]')), dialogs: [...document.querySelectorAll('[role="dialog"]')].map(d => d.getAttribute('aria-label')), probe });
+      if (!left) { await press('Stop'); await soon(() => !seek(), 10000); }
     }
     await emit(stage);
 
