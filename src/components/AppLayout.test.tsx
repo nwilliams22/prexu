@@ -34,6 +34,10 @@ vi.mock("../hooks/player/usePlayerLayerStyle", () => ({
   usePlayerLayerStyle: () => ({}),
 }));
 
+vi.mock("../hooks/player/usePageBehindPlayer", () => ({
+  usePageBehindPlayer: () => false,
+}));
+
 const mockUsePreferences = vi.fn();
 vi.mock("../hooks/usePreferences", () => ({
   usePreferences: () => mockUsePreferences(),

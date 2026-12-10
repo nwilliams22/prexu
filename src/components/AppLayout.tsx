@@ -4,6 +4,7 @@ import { Outlet, Navigate, useLocation } from "react-router-dom";
 import { logger } from "../services/logger";
 import { useAuth } from "../hooks/useAuth";
 import { usePlayerLayerStyle } from "../hooks/player/usePlayerLayerStyle";
+import { usePageBehindPlayer } from "../hooks/player/usePageBehindPlayer";
 import { usePreferences } from "../hooks/usePreferences";
 import { useThemeEffect } from "../hooks/useTheme";
 import { useWatchSync } from "../hooks/useWatchSync";
@@ -35,6 +36,11 @@ function AppLayout() {
   const auth = useAuth();
   const { isAuthenticated, serverSelected } = auth;
   const playerLayerStyle = usePlayerLayerStyle();
+  const layerRef = useRef<HTMLDivElement>(null);
+  // While the full player covers this layer, take it out of the Tab order
+  // and the accessibility tree (BAD-782); opacity alone left 9 invisible
+  // Tab stops in front of the player controls.
+  const pageBehindPlayer = usePageBehindPlayer(layerRef);
   const { preferences } = usePreferences();
   useThemeEffect(preferences.appearance.theme);
   useWatchSync(auth.server ?? null);
@@ -263,6 +269,10 @@ function AppLayout() {
 
   return (
     <div
+      ref={layerRef}
+      inert={pageBehindPlayer}
+      aria-hidden={pageBehindPlayer || undefined}
+      data-testid="app-layout"
       style={{
         ...styles.container,
         ...playerLayerStyle,

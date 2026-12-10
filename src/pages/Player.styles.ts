@@ -18,6 +18,8 @@ export const playerStyles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
+    // Focus target on open (tabIndex -1, BAD-782); no ring on the whole viewport.
+    outline: "none",
   },
   video: {
     width: "100%",

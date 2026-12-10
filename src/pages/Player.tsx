@@ -31,6 +31,7 @@ import { useQueueAutoPopulate } from "../hooks/player/useQueueAutoPopulate";
 import { useQueue } from "../contexts/QueueContext";
 import { useNextEpisodeDetection } from "../hooks/player/useNextEpisodeDetection";
 import { usePlayerKeyboardShortcuts } from "../hooks/player/usePlayerKeyboardShortcuts";
+import { useFocusPlayerOnOpen } from "../hooks/player/useFocusPlayerOnOpen";
 import { usePictureInPicture } from "../hooks/player/usePictureInPicture";
 import { usePopOutPlayer } from "../hooks/player/usePopOutPlayer";
 import { usePlayerLifecycle } from "../hooks/player/usePlayerLifecycle";
@@ -742,6 +743,14 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
     [queue],
   );
 
+  // Focus the full player when it opens so the first Tab lands on a player
+  // control, not on the (now inert) page that launched playback (BAD-782).
+  const containerRef = useRef<HTMLDivElement>(null);
+  useFocusPlayerOnOpen(
+    containerRef,
+    !browserPiPActive && !(SUPPORTS_PLAYER_MINIMIZE && playerMinimize.isMinimized),
+  );
+
   // Auth guards — placed after all hooks to respect React rules of hooks
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (!serverSelected) return <Navigate to="/servers" replace />;
@@ -778,6 +787,9 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
 
   return (
     <div
+      ref={containerRef}
+      tabIndex={-1}
+      data-testid="player-root"
       data-render-tick={renderTick}
       inert={browserPiPActive}
       aria-hidden={browserPiPActive || undefined}
