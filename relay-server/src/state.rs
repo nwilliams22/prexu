@@ -159,6 +159,8 @@ pub struct Session {
     pub created_at: u64,
     pub protocol_version: u8,
     pub invited: HashSet<String>,
+    /// Users who joined through an invite and may rejoin until the host removes them.
+    pub admitted: HashSet<String>,
     pub removed: HashSet<String>,
     pub disconnected: HashMap<String, tokio::time::Instant>,
     pub started: bool,

@@ -34,11 +34,31 @@ Existing `auth`, `invite`, `join_session`, `leave_session`, `ready`, `buffering`
 
 Only the host can issue invites in version 2. A successful invite adds an
 `invited` slot, including for offline users, and clears a removal ban. Joining
-consumes that slot. Existing invite delivery TTL is 10 minutes. Delivery expiry
-does not silently change the lobby roster: the host can remove a missing invitee
-or use StartNow. A copied link permits ordinary authenticated joins; removal
-blocks that username until a fresh host invite, including with an old link or
-an old pending invite. Invite-link creation is separate client work.
+consumes that slot and admits the user, who may then leave and rejoin without a
+new invite. Existing invite delivery TTL is 10 minutes. Delivery expiry does not
+silently change the lobby roster: the host can remove a missing invitee or use
+StartNow. Removal clears both the invite and the admission, so that username
+needs a fresh host invite, even with an old link or an old pending invite.
+
+## Join admission and limits (both versions)
+
+`join_session` is refused with `session_error` ("An invite is required to join
+this session") unless the user holds an outstanding invite for that session, was
+admitted by one earlier, is already a participant, or is reconnecting within the
+grace window. Knowing a session ID is not enough. Invite-link creation is
+separate client work and must go through a host invite.
+
+The relay refuses, with `session_error`, any request that exceeds:
+
+| Limit | Value |
+| --- | --- |
+| `session_id` | 1-64 bytes of `[A-Za-z0-9_-]` (create, join, invite) |
+| `media_title` / `media_rating_key` / `media_type` | 512 / 64 / 32 bytes, no control characters (create, `new_media`) |
+| invite target / removal target username | 256 bytes, no control characters |
+| live sessions on the relay | 1024 |
+| participants per session, host included | 32 |
+| outstanding invites per session | 64 |
+| admitted users per session | 256 |
 
 ## Authoritative snapshot
 
