@@ -52,13 +52,18 @@ A spread over 20% (marked *) makes that figure indicative.
 | filters (Unwatched toggle every 10 s) | 652 (0.3%) | 669 | 72.3 (6%) | 199 (4%) |
 | detail (open show, hold 20 s, back) | 660 (0.2%) | 684 | 19.4 (28%*) | 167 (11%) |
 | downloads (3 movies, ~28 MB each) | 676 (0.5%) | 730 | 6.4 (7%) | 184 (12%) |
+| downloads-pause (queue of 3: 317 MB + 2 x ~28 MB, server throttled to 0.5 MB/s, Pause all 15 s / Resume all every 90 s) | 674 (0.3%) | 710 | 10.1 (7%) | 188 (7%) |
 | offline (QA server unreachable) | 586 (0.5%) | 601 | 2.0 (18%) | 15 (13%) |
 | watch-together (host + protocol guest, 10 min, 1 sync event/min) | 865 (0.3%) | 882 | 18.5 (7%) | 322 (12%) |
 
 Findings: RSS is flat in every scenario (no growth over 10 min), so no leak bead from these. Offline uses ~55 MB less
 than online idle. Filters cost about twice the CPU of a scroll soak (72% vs 36%) under software GL; the cause was not
-isolated. Downloads grew the app data directory by 61 MB for 3 files of ~28 MB (matches the files). Network bytes
-per endpoint were not counted (no counting proxy yet); `rchar`/`wchar` per run are in the raw JSON.
+isolated. Downloads grew the app data directory by 61 MB for 3 files of ~28 MB (matches the files). `downloads-pause`
+passed both the resource and the strict timing gate in all 3 runs. Through `scripts/perf/throttle-proxy.mjs` (a forward proxy the app
+reaches via `http_proxy`/`https_proxy`; throttles port 32500 and counts per host because the app uses HTTPS CONNECT tunnels, so there
+are no per-path counts) each run moved 257.2-257.3 MB down and 0.13 MB up over 23-25 tunnels to the QA server, matching `wchar` 257.5-257.7 MB. 3 procs, 53
+wake-ups/s, 133 FDs. Queue and pause state confirmed in screenshots (`run1-paused.png`: "All downloads paused", 70.1 / 317.7 MB). Per-path
+network counts are not available for HTTPS; the other scenarios were not run through the proxy.
 
 ### Cold start (3 runs on `b9b690c`, Xvfb software GL)
 
@@ -91,9 +96,8 @@ carousel, timer or polling problem. Raw 25e1799 JSONs were not kept, so treat th
   using the QA guest account (`scripts/perf/wt-guest.mjs`), not a second Prexu app, so only the host is measured; the relay is
   a local release build, not the production relay; the Xvfb screenshot of the playing host is black, so video rendering was
   confirmed only by the relay events (invite, join, `session_started`), not visually. RSS is ~220 MB above idle Home (645 MB).
-- **Downloads pause/resume**: QA fixtures finish in seconds; needs a larger QA movie fixture.
 - **2 h session**: BAD-697.
-- Network request count and bytes per endpoint (no counting proxy yet).
+- Network request count and bytes per endpoint: only the downloads-pause scenario is proxied, per host not per path (HTTPS).
 
 ---
 
