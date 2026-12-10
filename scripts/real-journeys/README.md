@@ -107,8 +107,12 @@ slice reports as well as the required-row verdict. Attach it to the task;
   controls exercise UI reception, joining and leaving. The service-only browser
   host creates a protocol-v2 lobby and sends the production Start now message
   after the guest enters; two-native-client all-ready behavior is covered by
-  `lobby.mjs`. Relay events and health
-  counts provide bounded independent comparisons. Explicit service disconnect,
+  `lobby.mjs`. Relay events and session/connection counts provide bounded
+  independent comparisons. Public `/health` returns only `OK`, so the counts
+  come from the relay's own `[relay:health] probe sessions=N connections=M`
+  debug line, read from the relay's stdout by `relay-health.mjs` (`lobby.mjs`
+  uses the same helper). The browser host loads `http://localhost:1420`, the
+  only Vite origin the relay's `/ws` Origin allowlist admits. Explicit service disconnect,
   reload/reconnect, relay process failure and restart are checked against both
   app connection state and visible Settings connection status. Relay restart
   destroys the old session; the check proves authenticated reconnection, not

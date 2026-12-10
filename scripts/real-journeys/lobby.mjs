@@ -2,7 +2,7 @@
 import { nativeClient, screenSize } from './native-client.mjs';
 import { createServer } from 'vite';
 import { createServer as socketServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawnRelay } from './relay-health.mjs';
 import { writeFile, readFile, mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -109,9 +109,9 @@ try {
   const socket = socketServer(); await new Promise(ok => socket.listen(0, '127.0.0.1', ok));
   const port = socket.address().port; await new Promise(ok => socket.close(ok));
   const relayUrl = `ws://127.0.0.1:${port}/ws`;
-  relay = spawn(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host', '127.0.0.1', '--port', String(port), '--public-url', relayUrl], { env: { PATH: process.env.PATH, RUST_LOG: 'off' }, stdio: 'ignore' });
+  let relayProbe; ({ child: relay, probe: relayProbe } = spawnRelay(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host', '127.0.0.1', '--port', String(port), '--public-url', relayUrl]));
   relay.on('error', () => {});
-  await until(async () => { try { return (await fetch(`http://127.0.0.1:${port}/health`)).ok; } catch { return false; } });
+  await until(async () => { try { return await relayProbe(port) !== null; } catch { return false; } });
   stage = 'relay-production-auth';
   check(await rejectsInvalidCredential(relayUrl)); add(stage, 'PASS');
   accounts.forEach(a => clients.push(nativeClient(a.token, relayUrl)));
@@ -160,7 +160,7 @@ try {
     add(stage, 'PASS');
     add('lobby-all-ready-auto-start', 'PASS');
   } else {
-  check(await (await fetch(`http://127.0.0.1:${port}/health`)).text() === 'OK — 0 sessions, 2 connections');
+  { const counts = await relayProbe(port); check(counts?.sessions === 0 && counts?.connections === 2); }
   add(stage, 'PASS');
   const [host, guest] = clients.map(c => c.page);
   stage = 'lobby-stopped-no-show';
