@@ -18,7 +18,7 @@
       "bytes_down": 4196,
       "bytes_up": 1065
     },
-    "192.168.1.92:9847/ws": {
+    "lan:9847/ws": {
       "requests": 4,
       "bytes_down": 0,
       "bytes_up": 0

@@ -16,7 +16,9 @@ const stats = { rate_bytes_per_s: rate, throttle_port: tport, started: new Date(
 const bump = (key, req, down, up) => { const e = (stats.endpoints[key] ??= { requests: 0, bytes_down: 0, bytes_up: 0 }); e.requests += req; e.bytes_down += down; e.bytes_up += up; };
 const strip = p => p.replace(/X-Plex-Token=[^&]*/gi, 'X-Plex-Token=REDACTED').replace(/[?&]X-Plex-[^&]*/g, '').slice(0, 160);
 // Never record a plex.direct host: its labels carry the server's address and identifier.
-const hostLabel = h => (/\.plex\.direct(:|$)/i.test(h) ? h.replace(/^[^:]*\.plex\.direct/i, 'server.plex.direct') : h);
+// Private (RFC 1918) addresses are recorded as "lan" for the same reason.
+const hostLabel = h => h.replace(/^[^:]*\.plex\.direct/i, 'server.plex.direct')
+  .replace(/^(10\.\d+|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+/, 'lan');
 
 // Pipe src->dst at <= rate bytes/s (token bucket via pause/resume); 0 = unthrottled.
 function throttledPipe(src, dst, bps, onBytes) {
