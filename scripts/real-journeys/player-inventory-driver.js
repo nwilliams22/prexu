@@ -160,7 +160,14 @@ async function startPlayback(path, { loadingShot = false } = {}) {
     if (seen) await shot('loading');
     fact('PC-20', 'loading-overlay', seen, { goBack: seen, spinner: seen, preparingMessage: message });
   }
-  await until(() => now > 1, 90000, 'playback');
+  try {
+    await until(() => now > 1, 90000, 'playback');
+  } catch (error) {
+    // Keep what the app showed instead of only a deadline message.
+    report.playbackTimeout = { path, now, text: text().slice(0, 600) };
+    await shot('playback-timeout').catch(() => {});
+    throw error;
+  }
   await sleep(1500);
 }
 async function serverJson(path) {
