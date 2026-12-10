@@ -6,6 +6,7 @@ use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
 use prexu_relay::bind_policy::{check_bind, BindDecision};
+use prexu_relay::credentials::tmdb_api_key_from_process;
 use prexu_relay::listener::{serve, ListenerLimits, MAX_CONNECTIONS_PER_IP};
 use prexu_relay::tls::{install_crypto_provider, load_tls_config};
 use prexu_relay::{build_router, spawn_cleanup_task, AppState};
@@ -64,7 +65,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     install_crypto_provider();
 
     let args = Args::parse();
-    let mut state = AppState::new();
+    let tmdb_api_key = match tmdb_api_key_from_process()? {
+        Some((key, source)) => {
+            info!("TMDb proxy enabled; key read from {}", source);
+            Some(key)
+        }
+        None => {
+            warn!("TMDb proxy disabled: provide the tmdb_api_key credential or TMDB_API_KEY");
+            None
+        }
+    };
+    let mut state = AppState::new().with_tmdb_api_key(tmdb_api_key);
     if let Some(url) = &args.public_url {
         state = state.with_public_url(url)?;
     } else {

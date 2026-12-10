@@ -87,6 +87,10 @@ pub struct AppState {
     pub keepalive_interval: std::time::Duration,
     /// Per-client caps keyed on [`crate::client_limits::ClientKey`].
     pub client_limits: ClientLimits,
+    /// TMDb key used by the proxy; `None` disables it. Defaults to
+    /// `TMDB_API_KEY`; the binary replaces it with the resolved
+    /// `$CREDENTIALS_DIRECTORY/tmdb_api_key` value at startup.
+    pub tmdb_api_key: Option<String>,
 }
 
 impl Default for AppState {
@@ -118,7 +122,17 @@ impl AppState {
             tmdb_api_base: crate::tmdb_proxy::TMDB_API_BASE.to_string(),
             keepalive_interval: std::time::Duration::from_secs(30),
             client_limits: ClientLimits::default(),
+            tmdb_api_key: std::env::var(crate::credentials::TMDB_API_KEY_ENV)
+                .ok()
+                .map(|key| key.trim().to_string())
+                .filter(|key| !key.is_empty()),
         }
+    }
+
+    /// Replace the TMDb key (`None` disables the proxy).
+    pub fn with_tmdb_api_key(mut self, key: Option<String>) -> Self {
+        self.tmdb_api_key = key;
+        self
     }
 
     /// Configure the trusted URL used for all invites, never a client-supplied URL.

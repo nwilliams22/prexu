@@ -53,9 +53,9 @@ fn error(status: StatusCode, message: &'static str) -> Response {
     (status, message).into_response()
 }
 
-/// Get the TMDb API key from environment, or return a 503 error.
-fn get_api_key() -> Result<String, ProxyError> {
-    std::env::var("TMDB_API_KEY").map_err(|_| {
+/// Get the configured TMDb API key, or return a 503 error.
+fn get_api_key(state: &SharedState) -> Result<String, ProxyError> {
+    state.tmdb_api_key.clone().ok_or_else(|| {
         Box::new(error(
             StatusCode::SERVICE_UNAVAILABLE,
             "TMDb API key not configured on relay server",
@@ -127,7 +127,7 @@ async fn proxy(
         debug!("TMDb proxy served from cache");
         return json_response(body);
     }
-    let api_key = match get_api_key() {
+    let api_key = match get_api_key(state) {
         Ok(key) => key,
         Err(resp) => return *resp,
     };
@@ -346,8 +346,8 @@ pub async fn tv_detail(
 }
 
 /// GET /tmdb/status — check if TMDb API key is configured
-pub async fn tmdb_status() -> impl IntoResponse {
-    if std::env::var("TMDB_API_KEY").is_ok() {
+pub async fn tmdb_status(State(state): State<SharedState>) -> impl IntoResponse {
+    if state.tmdb_api_key.is_some() {
         (StatusCode::OK, "TMDb proxy available")
     } else {
         (

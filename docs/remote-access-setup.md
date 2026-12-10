@@ -8,9 +8,11 @@ DNS, firewall, certificates, and service deployment depend on the actual host.
 
 Plex browsing and playback communicate with Plex. Watch Together needs the
 relay WebSocket endpoint; TMDb search, TMDb-backed request search and the
-optional TMDb extras on actor pages use the relay HTTP proxy. Set
-`TMDB_API_KEY` in the relay environment for TMDb access; the server sends it
-as a Bearer token. The key lives on the relay because anything shipped inside
+optional TMDb extras on actor pages use the relay HTTP proxy. The relay reads
+the TMDb key at startup from `$CREDENTIALS_DIRECTORY/tmdb_api_key` (a systemd
+credential, see [Running the relay under systemd](#running-the-relay-under-systemd))
+or, when that file does not exist, from `TMDB_API_KEY`; the server sends it as
+a Bearer token. The key lives on the relay because anything shipped inside
 the desktop app can be extracted from it.
 
 Everything works without a relay except Watch Together, requests and pages for
@@ -143,6 +145,51 @@ operator's TMDb quota:
 | Search `page` / `query` | `page` clamped to 1-500; `query` must be 1-200 characters |
 
 `cargo test --test upstream_limits` in `relay-server` checks these.
+
+## Running the relay under systemd
+
+`relay-server/prexu-relay.service` is a hardened unit: a transient
+`DynamicUser=` account (no shared `plex` user), loopback bind behind a
+TLS-terminating proxy, no capabilities, a read-only filesystem, a
+`@system-service` syscall filter without `@privileged`/`@resources`, and
+memory/task/file limits. `systemd-analyze security --offline=true` rates it
+**1.2 OK** (the previous unit rated 9.0 UNSAFE).
+
+```bash
+sudo install -m 0755 relay-server/target/production/release/prexu-relay /usr/local/bin/
+sudo install -d -m 0700 /etc/prexu-relay
+# Key only, no variable name. Typing it avoids shell history: read -rs, then printf.
+sudo bash -c 'umask 077; read -rs KEY; printf "%s\n" "$KEY" > /etc/prexu-relay/tmdb_api_key'
+sudo install -m 0644 relay-server/prexu-relay.service /etc/systemd/system/
+sudoedit /etc/systemd/system/prexu-relay.service   # set RELAY.EXAMPLE
+sudo systemctl daemon-reload && sudo systemctl enable --now prexu-relay
+journalctl -u prexu-relay | grep 'TMDb proxy'      # "key read from $CREDENTIALS_DIRECTORY/tmdb_api_key"
+```
+
+`LoadCredential=tmdb_api_key:/etc/prexu-relay/tmdb_api_key` copies the
+root-only file into a private directory that only the service can read, so the
+key is never in the unit, the process environment, argv or `systemctl show`.
+The relay reads `$CREDENTIALS_DIRECTORY/tmdb_api_key`, trims surrounding
+whitespace, and refuses to start when that file exists but is empty, not
+UTF-8, larger than 16 KiB or not a regular file. With no file it falls back to
+`TMDB_API_KEY`; with neither, the TMDb proxy is disabled and `/tmdb/status`
+answers `503`. systemd fails the unit when a `LoadCredential=` source is
+missing, so delete that line to run without TMDb.
+
+For native TLS instead of a proxy, load the private key the same way and pass
+its credential path, which systemd expands from `%d`:
+
+```ini
+LoadCredential=tls.key:/etc/prexu-relay/tls.key
+ExecStart=/usr/local/bin/prexu-relay --host 0.0.0.0 --port 8443 --public-url wss://relay.example.com:8443/ws --tls-cert /etc/prexu-relay/tls.crt --tls-key %d/tls.key
+```
+
+`RestrictAddressFamilies=` allows `AF_INET`, `AF_INET6` and `AF_UNIX` (glibc
+name lookup through nscd or systemd-resolved). glibc's `AF_NETLINK` probe for
+`AI_ADDRCONFIG` is refused and it falls back to querying both address families.
+`cargo test --test credentials` in `relay-server` checks the key resolution,
+that the proxy sends the credential key upstream, and the unit's hardening
+directives.
 
 ## Desktop configuration
 

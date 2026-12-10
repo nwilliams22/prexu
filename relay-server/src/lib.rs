@@ -1,6 +1,7 @@
 pub mod bind_policy;
 pub mod client_limits;
 pub mod connection;
+pub mod credentials;
 pub mod limits;
 pub mod listener;
 pub mod messages;

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Relay
 
+- Hardened systemd unit: `prexu-relay.service` runs as a `DynamicUser`
+  (not `plex`) on loopback with sandboxing, no capabilities and a syscall
+  filter (`systemd-analyze security` 9.0 UNSAFE -> 1.2 OK). The TMDb key is
+  loaded with `LoadCredential=` and read from
+  `$CREDENTIALS_DIRECTORY/tmdb_api_key`, falling back to `TMDB_API_KEY`; an
+  unusable credential file stops startup.
 - Per-client limits: each client may hold 8 open `/ws` connections, make 30
   `/ws` connection attempts and 30 TMDb requests per minute (HTTP 429 beyond
   that). Behind a loopback proxy or tunnel such as Tailscale Funnel, the client

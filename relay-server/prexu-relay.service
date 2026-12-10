@@ -1,19 +1,65 @@
+# Hardened systemd unit for the Prexu Watch Together relay.
+# Install: see docs/remote-access-setup.md ("Running the relay under systemd").
 [Unit]
 Description=Prexu Watch Together Relay Server
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
-User=plex
-# Add --public-url wss://your-relay.example/ws to enable invitations.
-# Use the real endpoint reachable by all clients, not the bind address.
-# Without --tls-cert/--tls-key the relay only starts on a loopback address,
-# so put a TLS-terminating reverse proxy in front of it, or add --tls-cert and
-# --tls-key with --host 0.0.0.0.
-ExecStart=/usr/local/bin/prexu-relay --host 127.0.0.1 --port 8080
+# Transient unprivileged user; no shared account (not plex), no home, no
+# writable files outside the runtime sandbox.
+DynamicUser=yes
+# Replace RELAY.EXAMPLE with the real endpoint reachable by all clients, not
+# the bind address. Without --public-url invitations are disabled.
+# Without --tls-cert/--tls-key the relay only starts on a loopback address, so
+# put a TLS-terminating reverse proxy (for example Caddy) in front of it.
+ExecStart=/usr/local/bin/prexu-relay --host 127.0.0.1 --port 8080 --public-url wss://RELAY.EXAMPLE/ws
+# Native TLS instead of a proxy: load the key as a credential too and pass the
+# copy systemd places in $CREDENTIALS_DIRECTORY (%d):
+#   LoadCredential=tls.key:/etc/prexu-relay/tls.key
+#   ExecStart=/usr/local/bin/prexu-relay --host 0.0.0.0 --port 8443 --public-url wss://RELAY.EXAMPLE:8443/ws --tls-cert /etc/prexu-relay/tls.crt --tls-key %d/tls.key
+
+# TMDb key: a root-owned 0600 file holding only the key. systemd copies it to
+# $CREDENTIALS_DIRECTORY/tmdb_api_key, readable only by this service; the relay
+# reads it from there. The unit fails to start if the file is missing, so
+# delete this line to run without TMDb features.
+LoadCredential=tmdb_api_key:/etc/prexu-relay/tmdb_api_key
+
+Environment=RUST_LOG=info
 Restart=always
 RestartSec=5
-Environment=RUST_LOG=info
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+# AF_UNIX lets glibc reach systemd-resolved (nss-resolve) for plex.tv/TMDb DNS.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallArchitectures=native
+MemoryMax=512M
+TasksMax=512
+LimitNOFILE=4096
 
 [Install]
 WantedBy=multi-user.target
