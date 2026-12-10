@@ -53,6 +53,7 @@ A spread over 20% (marked *) makes that figure indicative.
 | detail (open show, hold 20 s, back) | 660 (0.2%) | 684 | 19.4 (28%*) | 167 (11%) |
 | downloads (3 movies, ~28 MB each) | 676 (0.5%) | 730 | 6.4 (7%) | 184 (12%) |
 | offline (QA server unreachable) | 586 (0.5%) | 601 | 2.0 (18%) | 15 (13%) |
+| watch-together (host + protocol guest, 10 min, 1 sync event/min) | 865 (0.3%) | 882 | 18.5 (7%) | 322 (12%) |
 
 Findings: RSS is flat in every scenario (no growth over 10 min), so no leak bead from these. Offline uses ~55 MB less
 than online idle. Filters cost about twice the CPU of a scroll soak (72% vs 36%) under software GL; the cause was not
@@ -85,8 +86,11 @@ carousel, timer or polling problem. Raw 25e1799 JSONs were not kept, so treat th
 
 ## Not yet measured
 
-- **Watch Together** with the QA guest account: needs a release relay (built), the release app as host driven through the
-  lobby, and a guest native client; script not written.
+- **Watch Together** is measured (row above, `scripts/perf/scenarios.mjs watch-together`, 3 runs, resource-class gate, steal
+  3.0/4.2/5.6%; wake-ups 122/s, rchar 0.40 MB / wchar 0.86 MB per run, 3 procs). Limits: the guest is a relay-protocol client
+  using the QA guest account (`scripts/perf/wt-guest.mjs`), not a second Prexu app, so only the host is measured; the relay is
+  a local release build, not the production relay; the Xvfb screenshot of the playing host is black, so video rendering was
+  confirmed only by the relay events (invite, join, `session_started`), not visually. RSS is ~220 MB above idle Home (645 MB).
 - **Downloads pause/resume**: QA fixtures finish in seconds; needs a larger QA movie fixture.
 - **2 h session**: BAD-697.
 - Network request count and bytes per endpoint (no counting proxy yet).
