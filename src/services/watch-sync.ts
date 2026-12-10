@@ -138,6 +138,9 @@ const WIRE_TO_EVENT: Record<string, SyncEventType> = {
   pending_content_requests: "pending_content_requests",
 };
 
+/** The relay's single refusal text (relay-server/src/access.rs). */
+export const RELAY_NOT_AUTHORIZED = "You're not authorized";
+
 class wsService {
   private ws: WebSocket | null = null;
   private url = "";
@@ -151,6 +154,7 @@ class wsService {
   private readonly maxReconnectAttempts = 3;
   private shouldReconnect = false;
   private authenticated = false;
+  private authRefusal: string | null = null;
   private pingInterval: ReturnType<typeof setInterval> | null = null;
   private authPayload: {
     plexToken: string;
@@ -176,9 +180,19 @@ class wsService {
     if (sameUrl && this.ws &&
       (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
     this.authenticated = false;
+    this.authRefusal = null;
     this.reconnectAttempts = 0;
     this.reconnectDelay = 1000;
     this.createConnection();
+  }
+
+  /**
+   * The relay's refusal text when it would not let this account in (for
+   * example "You're not authorized"), shown to the user exactly as sent.
+   * Cleared on the next connect or a successful auth.
+   */
+  get refusal(): string | null {
+    return this.authRefusal;
   }
 
   /** A user-requested retry starts a fresh, bounded reconnect cycle. */
@@ -360,9 +374,18 @@ class wsService {
     }
     if (type === "auth_ok") {
       this.authenticated = true;
+      this.authRefusal = null;
       this.reconnectAttempts = 0;
     }
-    if (type === "auth_error") this.authenticated = false;
+    if (type === "auth_error") {
+      this.authenticated = false;
+      if (data.reason === RELAY_NOT_AUTHORIZED) {
+        // Retrying cannot change the answer; wait for an explicit reconnect.
+        this.authRefusal = RELAY_NOT_AUTHORIZED;
+        this.shouldReconnect = false;
+        logger.warn("watch:sync", "Relay refused this account");
+      }
+    }
     const event = WIRE_TO_EVENT[type];
     if (event) this.emit(event, data);
     else logger.warn("watch:sync", "Unknown message type", type);

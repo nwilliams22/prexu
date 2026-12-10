@@ -51,3 +51,15 @@ it("shows the not-set-up state without the relay address and offers a retry", as
   view.unmount();
   Object.defineProperty(watchSync, "isConnected", { value: true, configurable: true });
 });
+
+it("shows the relay's refusal text as sent instead of the not-set-up state", async () => {
+  Object.defineProperty(watchSync, "isConnected", { value: false, configurable: true });
+  Object.defineProperty(watchSync, "refusal", { value: "You're not authorized", configurable: true });
+  const view = render(<MemoryRouter><SessionCreator ratingKey="2" title="QA movie" mediaType="movie" onClose={() => {}} /></MemoryRouter>);
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent("You're not authorized");
+  expect(status).not.toHaveTextContent("isn't set up");
+  view.unmount();
+  Object.defineProperty(watchSync, "refusal", { value: null, configurable: true });
+  Object.defineProperty(watchSync, "isConnected", { value: true, configurable: true });
+});

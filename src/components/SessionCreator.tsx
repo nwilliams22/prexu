@@ -54,7 +54,7 @@ function SessionCreator({
       } catch {
         logger.info("watch:ui", "Relay not connected (no valid relay address)");
       }
-      if (active) setRelayUnavailable(WATCH_TOGETHER_NOT_SET_UP);
+      if (active) setRelayUnavailable(watchSync.refusal ?? WATCH_TOGETHER_NOT_SET_UP);
     };
     void update();
     const offConnected = watchSync.on("connected", () => { setRelayUnavailable(null); });
@@ -119,7 +119,7 @@ function SessionCreator({
 
       // Ensure relay is connected
       if (!watchSync.isConnected) {
-        throw new Error(WATCH_TOGETHER_NOT_SET_UP);
+        throw new Error(watchSync.refusal ?? WATCH_TOGETHER_NOT_SET_UP);
       }
 
       // Wait for session_created confirmation

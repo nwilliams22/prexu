@@ -138,7 +138,10 @@ export function useWatchTogetherSession(
             "watch:session",
             "failed to authenticate with invite relay"
           );
-          if (!cancelled) setSyncStatus("disconnected");
+          if (!cancelled) {
+            if (watchSync.refusal) setSessionError(watchSync.refusal);
+            setSyncStatus("disconnected");
+          }
           return;
         }
       }

@@ -114,10 +114,15 @@ describe("searchTmdbMovies", () => {
   });
 
   it("throws on non-ok response", async () => {
-    mockFetch.mockReturnValue(jsonResponse({}, false, 401));
+    mockFetch.mockReturnValue(jsonResponse({}, false, 502));
     await expect(searchTmdbMovies("Test")).rejects.toThrow(
       "Online details are unavailable right now.",
     );
+  });
+
+  it("shows the relay's refusal as sent when the account is not admitted", async () => {
+    mockFetch.mockReturnValue(jsonResponse({}, false, 401));
+    await expect(searchTmdbMovies("Test")).rejects.toThrow("You're not authorized");
   });
 });
 
@@ -185,6 +190,19 @@ describe("isTmdbAvailable", () => {
 
   it("returns false when relay responds not ok", async () => {
     mockFetch.mockReturnValue(jsonResponse({}, false, 503));
+    expect(await isTmdbAvailable()).toBe(false);
+  });
+
+  it("sends the Plex token, since /tmdb/status is gated too", async () => {
+    mockFetch.mockReturnValue(jsonResponse({}));
+    await isTmdbAvailable();
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(String(url)).toContain("/tmdb/status");
+    expect(init.headers["X-Plex-Token"]).toBeTruthy();
+  });
+
+  it("returns false when the relay refuses the account", async () => {
+    mockFetch.mockReturnValue(jsonResponse({}, false, 401));
     expect(await isTmdbAvailable()).toBe(false);
   });
 

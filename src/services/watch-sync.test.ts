@@ -456,6 +456,33 @@ describe("WatchSyncService", () => {
       expect(mockSockets.length - before).toBe(4);
     });
 
+    it("keeps the relay's refusal and stops reconnecting until an explicit connect", async () => {
+      watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
+      await vi.advanceTimersByTimeAsync(0);
+      const before = mockSockets.length;
+      mockWsInstance!.simulateMessage({ type: "auth_error", reason: "You're not authorized" });
+      mockWsInstance!.simulateClose();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(mockSockets.length).toBe(before);
+      expect(watchSync.refusal).toBe("You're not authorized");
+
+      watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
+      expect(watchSync.refusal).toBeNull();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockSockets.length).toBe(before + 1);
+    });
+
+    it("still reconnects after an auth_error that is not a refusal", async () => {
+      watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
+      await vi.advanceTimersByTimeAsync(0);
+      const before = mockSockets.length;
+      mockWsInstance!.simulateMessage({ type: "auth_error", reason: "Too many authentication attempts; try again later" });
+      mockWsInstance!.simulateClose();
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(mockSockets.length).toBe(before + 1);
+      expect(watchSync.refusal).toBeNull();
+    });
+
     it("does not reconnect after explicit disconnect", async () => {
       watchSync.connect("ws://localhost:9847/ws", "test-plex-token", "testuser", "/thumb");
       await vi.advanceTimersByTimeAsync(0);

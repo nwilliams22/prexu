@@ -16,6 +16,7 @@ import type {
 import { getAuth, getRelayHttpUrl, getServer } from "./storage";
 import { CONNECTIVITY_TIMEOUT_MS, timedFetch } from "./plex-api";
 import { logger, redactUrl } from "./logger";
+import { RELAY_NOT_AUTHORIZED } from "./watch-sync";
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
 
@@ -48,19 +49,24 @@ export class TmdbUnavailableError extends Error {
   }
 }
 
+/**
+ * The relay only serves signed-in Plex users (on a friends-only relay, the
+ * operator's Plex friends) and checks this token against plex.tv on every
+ * `/tmdb/*` route, `/tmdb/status` included. Header, not query string, so it
+ * never lands in a URL.
+ */
+async function relayHeaders(): Promise<Record<string, string>> {
+  const auth = await getAuth();
+  return auth?.authToken ? { "X-Plex-Token": auth.authToken } : {};
+}
+
 /** Fetch JSON from the relay TMDb proxy. */
 async function relayFetch<T>(path: string): Promise<T> {
   const base = await relayBase();
   const url = `${base}${path}`;
-  // The relay only serves signed-in Plex users and validates this token
-  // against plex.tv. Header, not query string, so it never lands in a URL.
-  const auth = await getAuth();
-  const headers: Record<string, string> = {};
-  if (auth?.authToken) headers["X-Plex-Token"] = auth.authToken;
-
   let resp: Response;
   try {
-    resp = await timedFetch(url, { headers });
+    resp = await timedFetch(url, { headers: await relayHeaders() });
   } catch (err) {
     logger.warn("tmdb", "Relay TMDb request failed", {
       url: redactUrl(url),
@@ -75,6 +81,8 @@ async function relayFetch<T>(path: string): Promise<T> {
       url: redactUrl(url),
       status: resp.status,
     });
+    // The relay's one refusal text, shown as sent.
+    if (resp.status === 401) throw new TmdbUnavailableError(RELAY_NOT_AUTHORIZED);
     throw new TmdbUnavailableError();
   }
 
@@ -111,6 +119,7 @@ export async function isTmdbAvailable(): Promise<boolean> {
     try {
       const base = await relayBase();
       const resp = await timedFetch(`${base}/tmdb/status`, {
+        headers: await relayHeaders(),
         timeoutMs: CONNECTIVITY_TIMEOUT_MS,
         retries: 0,
       });
@@ -120,7 +129,11 @@ export async function isTmdbAvailable(): Promise<boolean> {
         statusBackoffMs = STATUS_BACKOFF_MIN_MS;
         return true;
       }
-      logger.info("tmdb", "Relay has no TMDb key", { status: resp.status });
+      logger.info(
+        "tmdb",
+        resp.status === 401 ? "Relay refused this account" : "Relay has no TMDb key",
+        { status: resp.status }
+      );
     } catch (err) {
       logger.info("tmdb", "Relay unreachable; TMDb extras disabled", {
         error: err instanceof Error ? err.message : String(err),
