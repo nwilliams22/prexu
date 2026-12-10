@@ -159,3 +159,38 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Playback speed. appearance: none so WebKitGTK does not paint its native
+   focused combo (white, with the white "1×" unreadable); colours come from the
+   player overlay tokens and the chevron is a Lucide icon. */
+.pc-speed {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.pc-speed-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--player-overlay-solid);
+  color: var(--player-overlay-text);
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: var(--space-1) calc(var(--space-4) + var(--space-1)) var(--space-1) var(--space-2);
+  font: inherit;
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+.pc-speed-select:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+.pc-speed-select option {
+  background: var(--player-overlay-solid);
+  color: var(--player-overlay-text);
+}
+.pc-speed-chevron {
+  position: absolute;
+  right: var(--space-1);
+  pointer-events: none;
+  color: var(--player-overlay-text);
+}

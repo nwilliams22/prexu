@@ -19,7 +19,7 @@
  * component is memoized to avoid.
  */
 
-import { AudioLines, Captions, Ellipsis, ListVideo, Maximize, Minimize, Minimize2, PictureInPicture, PictureInPicture2, SlidersHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
+import { AudioLines, Captions, ChevronDown, Ellipsis, ListVideo, Maximize, Minimize, Minimize2, PictureInPicture, PictureInPicture2, SlidersHorizontal, Volume1, Volume2, VolumeX } from "lucide-react";
 import { memo, useState, useEffect, useRef, useCallback } from "react";
 import type { PlayerChrome } from "../../hooks/usePlayer";
 import type { AudioEnhancementsResult } from "../../hooks/useAudioEnhancements";
@@ -422,7 +422,8 @@ function ControlsBottomBar({
           {/* Right controls */}
           <div style={styles.controlsRight}>
             {syncIndicator}
-            {!compaction.rightOverflow && <select
+            {!compaction.rightOverflow && <span className="pc-speed"><select
+              className="pc-speed-select"
               aria-label="Playback speed"
               value={player.playbackRate}
               onChange={(event) => {
@@ -456,12 +457,11 @@ function ControlsBottomBar({
                 onActivity?.();
               }}
               onBlur={() => setSpeedMenuOpen(false)}
-              style={{ background: "#14141e", color: "white", border: 0, borderRadius: 4, padding: 4 }}
             >
               {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
                 <option key={rate} value={rate}>{rate}×</option>
               ))}
-            </select>}
+            </select><ChevronDown className="pc-speed-chevron" size={14} aria-hidden="true" /></span>}
 
             {/* Subtitle button — opens the full tabbed panel (tracks /
                 search / style) directly. The compact TrackMenu is only the
