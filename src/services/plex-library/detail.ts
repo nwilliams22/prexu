@@ -60,6 +60,31 @@ export async function getItemsMetadata<T extends PlexMediaItem>(
 }
 
 /**
+ * Fetch an item for the File info view: every Media version and Part with
+ * its streams, plus the external guids (`Guid[]`) that identify the match.
+ * Not cached — the point of the view is to show what the server has now.
+ * Path visibility (`Part.file`) is whatever Plex returns to this account.
+ */
+export async function getItemFileInfo<T extends PlexMediaItem>(
+  serverUri: string,
+  serverToken: string,
+  ratingKey: string,
+  signal?: AbortSignal
+): Promise<T> {
+  const data = await fetchJson<PlexMediaContainer<T>>(
+    serverUri,
+    serverToken,
+    `/library/metadata/${ratingKey}?includeGuids=1`,
+    signal
+  );
+  const first = data.MediaContainer.Metadata?.[0];
+  if (!first) {
+    throw new Error(`No metadata found for ratingKey ${ratingKey}`);
+  }
+  return first;
+}
+
+/**
  * Fetch every episode of a show across all seasons.
  * Plex endpoint: /library/metadata/{ratingKey}/allLeaves — same container
  * shape as /children (matches python-plexapi Show.episodes()).

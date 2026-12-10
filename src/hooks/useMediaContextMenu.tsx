@@ -2,7 +2,7 @@
  * Shared hook for poster-card context menus.
  *
  * Encapsulates menu item construction and all overlay state
- * (ContextMenu, SessionCreator, PlaylistPicker, FixMatchDialog)
+ * (ContextMenu, SessionCreator, PlaylistPicker, FixMatchDialog, FileInfoDialog)
  * so each page only needs `openContextMenu` + rendering `{overlays}`.
  */
 
@@ -20,6 +20,7 @@ import type { ContextMenuItem } from "../components/ContextMenu";
 import SessionCreator from "../components/SessionCreator";
 import PlaylistPicker from "../components/PlaylistPicker";
 import FixMatchDialog from "../components/FixMatchDialog";
+import FileInfoDialog from "../components/FileInfoDialog";
 import type { PlexMediaItem, PlexEpisode, PlexSeason } from "../types/library";
 
 // ── Watched-toggle logic ──
@@ -122,6 +123,8 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
     useState<PlaylistPickerState | null>(null);
   const [fixMatchTarget, setFixMatchTarget] =
     useState<FixMatchTarget | null>(null);
+  const [fileInfoTarget, setFileInfoTarget] =
+    useState<{ ratingKey: string; title: string } | null>(null);
 
   /**
    * Open the context menu for a media item.
@@ -269,15 +272,27 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
         });
       }
 
-      // ── Get Info (always last) ──
+      // ── File info + Open details (always last) ──
+      // "Get Info" used to navigate to the details page, which never showed
+      // the file — so the navigation entry says what it does, and File info
+      // (path, streams, match) is its own entry for items backed by files.
       const hasFixMatch =
         isAdmin &&
         (item.type === "movie" ||
           item.type === "show" ||
           item.type === "episode" ||
           item.type === "season");
+      const hasFileInfo = item.type === "movie" || item.type === "episode";
+      if (hasFileInfo) {
+        items.push({
+          label: "File Info",
+          dividerAbove: !hasFixMatch,
+          onClick: () =>
+            setFileInfoTarget({ ratingKey: item.ratingKey, title: item.title }),
+        });
+      }
       items.push({
-        label: "Get Info",
+        label: "Open Details",
         dividerAbove:
           item.type !== "movie" &&
           item.type !== "episode" &&
@@ -316,6 +331,16 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
           ratingKey={playlistPicker.ratingKey}
           title={playlistPicker.title}
           onClose={() => setPlaylistPicker(null)}
+        />
+      )}
+
+      {fileInfoTarget && server && (
+        <FileInfoDialog
+          serverUri={server.uri}
+          serverToken={server.accessToken}
+          ratingKey={fileInfoTarget.ratingKey}
+          title={fileInfoTarget.title}
+          onClose={() => setFileInfoTarget(null)}
         />
       )}
 

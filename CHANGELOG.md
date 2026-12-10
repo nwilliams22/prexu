@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   new `--insecure-behind-proxy` flag when a reverse proxy or tunnel terminates
   TLS. The sample systemd unit now binds to `127.0.0.1`.
 
+### File info
+
+- **File Info** for movies and episodes, from the right-click menu and a button
+  on the details page. It lists every version and part with the full file path
+  (selectable, with a Copy button), file name, size, container, duration and
+  the video, audio and subtitle streams, next to the Plex match (title, year,
+  Plex guid and external ids), so a wrong match shows beside its file name.
+  Path visibility follows what Plex returns to the signed-in account.
+- The right-click entry that opened the details page is now **Open Details**
+  instead of "Get Info", which never showed file information.
+
 ### Look and navigation
 
 - The top bar and sidebar are replaced by a 76 px icon rail on the left

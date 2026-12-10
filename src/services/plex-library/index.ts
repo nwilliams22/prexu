@@ -31,6 +31,7 @@ export { getFilterOptions, getSectionFirstCharacter } from "./filter";
 export type { FirstCharacterBucket } from "./filter";
 export {
   getItemMetadata,
+  getItemFileInfo,
   getItemChildren,
   getItemsMetadata,
   getAllShowEpisodes,

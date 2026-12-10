@@ -8,6 +8,7 @@ import WatchedToggleButton from "../WatchedToggleButton";
 import DownloadButton from "./DownloadButton";
 import HeroPoster from "./HeroPoster";
 import SubtitleSearchPanel from "../player/SubtitleSearchPanel";
+import FileInfoDialog from "../FileInfoDialog";
 import { setSelectedSubtitleStream } from "../../services/subtitle-search";
 import { getItemMetadata } from "../../services/plex-library";
 import { logger } from "../../services/logger";
@@ -86,6 +87,7 @@ function ItemHeroSection({
     paddingTop: "var(--shell-float-clear)",
   };
   const [showSubtitleSearch, setShowSubtitleSearch] = useState(false);
+  const [showFileInfo, setShowFileInfo] = useState(false);
   // Optimistic selection while the subtitle modal is open. refreshItem()
   // remounts the whole detail page (setItem(null)), which would close the
   // modal — so selection is tracked locally and the page refreshes only
@@ -461,6 +463,30 @@ function ItemHeroSection({
                 onToggled={refreshItem}
               />
               <DownloadButton item={movie} />
+              {serverUri && serverToken && (
+                <button
+                  type="button"
+                  onClick={() => setShowFileInfo(true)}
+                  style={styles.fixMatchButton}
+                  title="File path, streams and Plex match"
+                >
+                  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  File Info
+                </button>
+              )}
+              {showFileInfo && serverUri && serverToken && createPortal(
+                <FileInfoDialog
+                  serverUri={serverUri}
+                  serverToken={serverToken}
+                  ratingKey={movie.ratingKey}
+                  title={movie.title}
+                  onClose={() => setShowFileInfo(false)}
+                />,
+                document.body,
+              )}
               {isAdmin && (
                 <button
                   onClick={onFixMatch}
@@ -891,6 +917,30 @@ function ItemHeroSection({
                 onToggled={refreshItem}
               />
               <DownloadButton item={ep} />
+              {serverUri && serverToken && (
+                <button
+                  type="button"
+                  onClick={() => setShowFileInfo(true)}
+                  style={styles.fixMatchButton}
+                  title="File path, streams and Plex match"
+                >
+                  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  File Info
+                </button>
+              )}
+              {showFileInfo && serverUri && serverToken && createPortal(
+                <FileInfoDialog
+                  serverUri={serverUri}
+                  serverToken={serverToken}
+                  ratingKey={ep.ratingKey}
+                  title={ep.title}
+                  onClose={() => setShowFileInfo(false)}
+                />,
+                document.body,
+              )}
             </div>
 
             {mobile ? renderFactsInline(mediaDetails) : !factsBeside && renderFactsPanel(mediaDetails, true)}
