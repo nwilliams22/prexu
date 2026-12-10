@@ -90,3 +90,603 @@ carousel, timer or polling problem. Raw 25e1799 JSONs were not kept, so treat th
 - **Downloads pause/resume**: QA fixtures finish in seconds; needs a larger QA movie fixture.
 - **2 h session**: BAD-697.
 - Network request count and bytes per endpoint (no counting proxy yet).
+
+---
+
+# Static footprint (BAD-642, bead `prexu-wl3b.3`)
+
+Audited 2026-12-07 from `main` @ `22f73c2` (CI run
+[47759153950](https://github.com/nwilliams22/prexu/actions/runs/47759153950), Linux
+bundle artifact `linux-bundles-22f73c2751e29b98cd6dabeb75c81cdfd92a6958`). Build host:
+bd-server, node v26.3.1, cargo 1.94.1. All sizes in bytes unless noted. No application
+code was changed; this is measurement.
+
+## 1. JS/CSS bundle
+
+`npm run build` on the audited commit: 52 files in `dist/assets`,
+1,828,677 B raw (1.74 MiB), 579,089 B gzip (0.55 MiB).
+
+| chunk | raw B | gzip B | share (raw) |
+| --- | ---: | ---: | ---: |
+| `hls-D02re3bK.js` (hls.js, dynamic `import` from `useHlsLoader.ts:43`) | 521,929 | 160,901 | 29% |
+| `index-DeRUMDlf.js` (entry: App shell, routes, shared context/hooks) | 505,188 | 154,916 | 28% |
+| `Player-DBOCGMg_.js` (lazy chunk, loaded via `lazy(() => import("../pages/Player"))` in `src/components/PlayerOverlay.tsx:38`) | 175,581 | 51,115 | 10% |
+| `vendor-react-BD-vx4DW.js` (react + router + query) | 106,631 | 35,982 | 6% |
+| `ItemDetail-BpMByxWx.js` | 60,483 | 17,278 | 3% |
+| `Settings-CvPx_IBV.js` | 55,677 | 17,834 | 3% |
+| `LibraryView-CegsrbKP.js` | 42,721 | 14,283 | 2% |
+| `usePlayAction--6fkQ4pG.js` (shared hook chunk) | 34,001 | 10,300 | 2% |
+| `Dashboard-CTFPBdG6.js` | 32,529 | 10,738 | 2% |
+| `Requests-BO16bDEs.js` | 30,784 | 9,816 | 2% |
+| 42 remaining files (incl. 4 CSS) | 403,690 | 71,190 | 22% |
+
+**Verified chunk placement** (each string literal mapped to the chunk that defines
+it, at the audited commit):
+
+| module | chunk |
+| --- | --- |
+| `src/App.tsx`, `src/components/PlayerOverlay.tsx` | `index` |
+|     `src/hooks/player/useNativePlayer.ts` (47,491 B source), `src/hooks/usePlayer.ts` (30,365 B), `src/pages/Player.tsx` (44,819 B), `src/components/player/ControlsBottomBar.tsx`, `src/services/plex-playback.ts`, `src/services/tauri-loader.ts` (via `useHlsLoader`) | `Player-DBOCGMg_.js` |
+| `src/services/api-cache.ts`, `src/utils/dashboardPrefetch.ts`, `src/services/plex-api.ts`, `src/hooks/usePreferences.ts`, `src/services/logger.ts`, `src/contexts/PlayerContext.tsx` | `index` |
+| `src/hooks/usePlayAction.tsx` (9,172 B source) | own chunk `usePlayAction--6fkQ4pG.js` (34,001 B compiled; Vite auto-split; imported by LibraryView, Dashboard, CollectionDetail, PlaylistDetail, WatchHistory) |
+| `hls.js` | own chunk `hls-D02re3bK.js`, only loaded by `await import("hls.js")` at `src/hooks/player/useHlsLoader.ts:43` |
+| react/react-dom, react-router-dom, @tanstack/react-query | `vendor-react-BD-vx4DW.js` |
+
+Consequently the critical path (`index` 505 KB + `vendor-react` 107 KB) does **not**
+contain the player engine, and hls.js only loads when the HTML5 branch is actually
+used. `usePlayAction.tsx` is already isolated in its own chunk because it is shared
+between the lazy page chunks and the entry.
+
+**Code-split candidates (ordered by saving):**
+
+1. **Split the `Player-DBOCGMg_.js` subgraph into two chunks** —
+    `src/pages/Player.tsx` (44,819 B source) currently ships both the native-mpv engine
+    path and the HTML5 fallback path (`useNativePlayer.ts` 47,491 B source,
+    `usePlayer.ts` 30,365 B source) in one lazy chunk (175,581 B compiled). The HTML5
+   branch is a runtime fallback and never runs on native-capable sessions; putting
+   `useHlsLoader`-dependent code behind a second dynamic import would save
+   ~40–60 KB raw out of the lazy `Player` chunk.
+ 2. **Largest modules in the critical `index` chunk** (verified placement in the
+    table above; largest raw source size first): `src/services/plex-api.ts` (28.5 KB),
+    `src/hooks/useDownloads.ts` (20.6 KB), `src/contexts/PlayerContext.tsx` (18.7 KB),
+    `src/services/api-cache.ts` (7.2 KB), `src/hooks/usePreferences.ts` (1.5 KB).
+    `src/hooks/usePlayAction.tsx` (9,172 B source) is already auto-split into its own chunk
+    and `src/pages/Settings.tsx` into the `Settings` page chunk. A `manualChunks`
+    split of `plex-api.ts` (+ its `api-cache.ts` helper) into a `vendor-plex` chunk
+    would not change first-paint weight but would isolate the largest single API
+    surface from entry churn (cache-stability gain on every plex-api edit).
+ 3. **`zod`** appears in the entry graph (used by `src/types/preferences.ts` and the
+    settings schema). A `manualChunks: { "vendor-zod": ["zod"] }` split would not
+    change the critical-path size but would isolate it from future entry churn.
+ 4. **Not candidates (already optimal):** `hls.js` (521,929 B) loads only via
+    `await import("hls.js")` at `src/hooks/player/useHlsLoader.ts:43` on the HTML5
+    path; the 4 Tauri plugins all use dynamic `import` and land in
+    `vendor-tauri-Dly70u2_.js` (17,484 B);     `usePlayAction.tsx` is already auto-split
+    into its own 34,001 B chunk; react/react-router/react-query are already in
+    `vendor-react-BD-vx4DW.js` (106,631 B).
+
+## 2. Linux installers (CI artifact, commit 22f73c2)
+
+| artifact | size B |
+| --- | ---: |
+| `Prexu_0.9.0_amd64.AppImage` | 118,262,264 |
+| `Prexu_0.9.0_amd64.deb` | 10,430,834 |
+| `Prexu-0.9.0-1.x86_64.rpm` | 10,431,592 |
+| artifact total (incl. `evidence/` + docs) | 153,136,512 |
+
+Windows (NSIS/MSI) and macOS artifacts are not built by the CI run for this commit
+(`release.yml` currently uploads `linux-bundles-*` only); the Windows candidate comes
+from the separate `windows-candidate.yml` workflow — see `docs/windows-candidate.md`.
+
+### AppImage largest contents (uncompressed: 339,811,517 B = 323.6 MiB)
+
+| path | bytes | % of AppImage |
+| --- | ---: | ---: |
+| `usr/lib/libwebkit2gtk-4.1.so.0` | 95,183,864 | 28.0% |
+| `usr/lib/libjavascriptcoregtk-4.1.so.0` | 32,503,928 | 9.6% |
+| `usr/lib/libicudata.so.74` | 30,798,984 | 9.1% |
+| `usr/bin/prexu` | 30,500,752 | 9.0% |
+| `usr/share/doc/prexu/media/ffmpeg.tar.xz` | 11,050,340 | 3.3% |
+| `usr/lib/libavcodec.so.61` | 15,335,008 | 4.5% |
+| `usr/lib/libplacebo.so.338` | 8,849,520 | 2.6% |
+| `usr/lib/libgtk-3.so.0` | 8,349,408 | 2.5% |
+| `usr/lib/librsvg-2.so.2.50.0` (+ `.so.2`, `.so` symlinks) | 6,714,296 × 3 | 6.0% |
+| `usr/lib/libcrypto.so.3` | 5,426,480 | 1.6% |
+| `usr/lib/libmpv.so.2` | 2,272,869 | 0.7% |
+| `usr/share/doc/prexu/media/mpv.tar.gz` | 3,494,313 | 1.0% |
+| `usr/share/doc/prexu/media/*` total | 15,292,177 | 4.5% |
+| `usr/lib` total | 293,442,812 | 86.4% |
+| `usr/share` total | 15,769,081 | 4.6% |
+| `.` (squashfs) | 339,754,771 | 100% |
+
+Bundled libraries (per `BUILD.txt`): LGPL-mode libmpv2 (mpv 2.50 / FFmpeg 7.1.5),
+GTK3, WebKitGTK 4.1, ICU 74, dav1d/libaom/libdav1d decoder stack, glibc-compatible
+libstdc++, libvulkan/va. No proprietary codecs.
+
+**Debug symbols**: the shipped binary is **not stripped**. Measured with
+`strip --strip-all` on a copy: 30,500,752 B → 22,589,896 B, a **saving of
+7,910,856 B (7.54 MiB, 26%)** of symbol/dynamic-table overhead. Bundled shared
+libraries (.so) *are* already stripped (`mpv`, `webkit2gtk`, `avcodec` all report
+`stripped`). See §4 for the release-profile gap.
+
+**Fixed by `fee6bc7` (bead `prexu-wl3b.6`, BAD-702):** `[profile.release] strip =
+"symbols"` in `src-tauri/Cargo.toml`. Release run
+[48101069117](https://github.com/nwilliams22/prexu/actions/runs/48101069117)
+(`workflow_dispatch` on `fee6bc7`) against the previous `main` Release run
+[48053846611](https://github.com/nwilliams22/prexu/actions/runs/48053846611)
+(`29e8d38`, unstripped; `git log 29e8d38..fee6bc7^ -- src-tauri` is empty, so this is the only Rust change between them):
+
+| artifact | `29e8d38` B | `fee6bc7` B | change |
+| --- | ---: | ---: | ---: |
+| `usr/bin/prexu` (AppImage, `file`: *stripped*) | 31,771,104 | 23,849,440 | −7,921,664 (−24.9%) |
+| `usr/bin/prexu` (`.deb`) | — | 23,804,936 | — |
+| `Prexu_0.9.0_amd64.AppImage` | 118,458,872 | 117,221,880 | −1,236,992 (−1.0%) |
+| `Prexu_0.9.0_amd64.deb` | 10,636,352 | 9,213,788 | −1,422,564 (−13.4%) |
+| `Prexu-0.9.0-1.x86_64.rpm` | 10,620,974 | 9,215,612 | −1,405,362 (−13.2%) |
+
+The installed binary shrinks by the predicted ~7.9 MB, but the **AppImage only drops
+~1.2 MB, not the ~8 MB estimated below**: the AppImage, `.deb` and `.rpm` are
+compressed, and symbol tables compress far better than code. The download saving is
+the compressed size of the symbols, not their raw size.
+
+**Dead weight in the AppImage**: `usr/share/doc/prexu/media/` (15,292,177 B
+uncompressed ≈ 15 MB) holds mpv + ffmpeg source tarballs, meson/config logs, and
+LICENSE files. It is not runtime data. The `.deb` (verified: no `usr/share/doc` in its
+file list) does **not** ship this tree, so the saving is AppImage-only — roughly
+13–15 MB of the 118 MB AppImage, the largest single AppImage saving outside the
+95 MB WebKitGTK stack. It is kept in the AppImage for LGPL compliance documentation;
+a license-only README can replace the source tarballs if a smaller AppImage is wanted.
+
+### `.deb` content (10,430,834 B, 17 files)
+
+The `.deb` ships `usr/bin/prexu` (30,478,584 B, same unstripped binary) plus the
+desktop-entry and 6 icon PNGs — 17 file-entries, 10,430,834 B compressed.
+`libmpv`, `libavcodec`, and WebKit are *not* bundled — the deb's `Depends`
+(`libmpv2, libssl3t64, libwebkit2gtk-4.1-0, libgtk-3-0`) resolve to distro
+packages. The AppImage ships the full media stack bundled (339,811,517 B
+uncompressed, dominated by the 95 MB WebKitGTK library), which is why it is
+11× the .deb.
+
+## 3. Dependencies
+
+### npm (`npx depcheck`, commit 22f73c2)
+
+| finding | package | note |
+| --- | --- | --- |
+| unused devDependency | `babel-plugin-react-compiler` | not imported anywhere in `src/`; still on the `@vitejs/plugin-react` babel pipeline config, so it *is* active at build time — depcheck's static-analysis verdict is a false positive. **Leave as-is.** |
+| missing dependency | `playwright` (via `@playwright/test`) | imported by `scripts/real-journeys/relay.mjs`; covered by the `@playwright/test` peer-dep already in devDependencies. False positive. **Leave as-is.** |
+
+Total genuine unused: **0**. 15 production packages, 10 dev packages, 192 node_modules
+tree. No orphan transitive packages at the top level.
+
+### `src-tauri` (21 direct crates at commit 22f73c2)
+
+All 10 `tauri-plugin-*` plugins listed in `Cargo.toml` are referenced from
+`src-tauri/src/` (each appears in at least one source file). `base64 = "0.22"` is
+declared as a dependency but **no source file in `src-tauri/src/` imports it** —
+flag for removal after re-checking the Windows-only `libmpv2`/`libmpv2-sys` paths
+(they resolve base64 internally through their own dep, not this crate).
+
+### `relay-server` (20 direct crates at commit 22f73c2)
+
+| finding | crate | note |
+| --- | --- | --- |
+| unused dependency | `uuid = { version = "1", features = ["v4"] }` | not imported anywhere in `relay-server/src/` or `relay-server/tests/` at the audited commit (grep for `uuid`: 0 hits). **Candidate for removal** — no saving in a shipped binary (relay isn't shipped as a user artifact), it only reduces build deps and supply-chain surface. |
+| used, keep | `urlencoding = "2"` | used 3× in `relay-server/src/tmdb_proxy.rs` (lines 109, 127, 145). Not a candidate. |
+
+Relay builds in CI (`cargo clippy --all-targets -- -D warnings` + `cargo test`) but is
+not shipped as a user artifact.
+
+## 4. Release profile
+
+**Neither Cargo manifest declares a `[profile.release]` section.** `grep -n profile
+src-tauri/Cargo.toml relay-server/Cargo.toml` returns no match; `cargo build --release`
+falls back to the Cargo defaults:
+
+| setting | default | in-repo value today | effect when missing |
+| --- | --- | --- | --- |
+| `opt-level` | `3` | 3 (default) | n/a |
+| `lto` | `false` | **false** | no cross-crate inlining / DCE; binary is 10–30% larger and 5–20% slower for the Tauri + wry + tokio graph |
+| `codegen-units` | `16` | 16 | more, smaller .o outputs; each module inlined independently — larger final binary |
+| `strip` | `false` | **`"symbols"` since `fee6bc7`** (was false) | **7.91 MB (measured: `strip --strip-all` on the shipped 30.5 MB binary §2)** |
+| `panic` | `unwind` | unwind | `panic="abort"` removes unwind tables (~5–10% for tokio-heavy crates); Tauri panics are fatal either way |
+| `overflow-checks` | `false` (release) | off (default) | n/a |
+| `debug` | `false` | `false` for release | CI builds the installer with `cargo build --release` (via `tauri build`), so `cfg(debug_assertions)` dev-only branches are NOT in the shipped binary — confirmed by the app-data dir's `logs/` holding only Info-level output |
+
+**The shipped `usr/bin/prexu` is 30.5 MB and unstripped.** `strip --strip-all` of a
+copy removes 7,910,856 B (7.54 MiB, 26%) — symbol tables plus the non-dynamic
+strtab (measured §2).
+
+**Concrete size-effect estimates of adding `[profile.release]` to `src-tauri/Cargo.toml`:**
+
+| added setting | saving on the 30.5 MB binary | notes |
+| --- | ---: | --- |
+| `strip = "symbols"` | **7.91 MB (measured)** | smallest change, biggest single saving, zero behavioral change |
+| `lto = "thin"` | est. ~1–3 MB | `lto = "fat"` gives slightly more at 2–5× longer link time |
+| `codegen-units = 1` | est. ~0.5–1 MB | only worth enabling together with LTO |
+| `panic = "abort"` | est. ~1–2 MB (unwind tables removed) | review Tauri's panic-handler path first |
+| `opt-level = "z"` | est. ~0.5–1.5 MB, slower runtime | use only if AppImage size matters more than speed |
+
+A strip-only change would take the 30.5 MB binary to **22.6 MB** and the AppImage
+from 118 MB to ~110 MB. Strip + LTO-thin + codegen-units=1 together would
+plausibly reach ~18–20 MB.
+
+**Measured after `strip = "symbols"` landed (`fee6bc7`, §2):** the binary went from
+31.77 MB to 23.85 MB (−7.92 MB, matching the estimate), but the AppImage went from
+118.46 MB to only 117.22 MB (−1.24 MB) — the ~110 MB AppImage estimate above was wrong
+because it subtracted uncompressed bytes from a compressed image. `.deb`/`.rpm` each
+drop ~1.4 MB (−13%). `relay-server` is deliberately left unstripped: it is not a
+user artifact, and keeping symbols preserves function names in server panic
+backtraces. The remaining rows (LTO, codegen-units, panic) are bead `prexu-wl3b.7`.
+
+## 5. Storage growth (real `com.prexu.client` app-data dir on Linux)
+
+App-data root per this install: `~/.local/share/com.prexu.client/`.
+
+| path | size | cap / rotation | bounded? |
+| --- | ---: | --- | --- |
+| `logs/` (tauri-plugin-log) | 20,480 B (1 log + .prev) | `max_file_size(20,000,000)` + `RotationStrategy::KeepOne` (`src-tauri/src/lib.rs:704-716`) | **Yes** — hard 20 MB cap, 1-file rotation |
+| `localstorage/*.localstorage` (Webkit2gtk SQLite KV) | 65,536 B on this install | WebKit SQLite table `kv`; app writes ~20 keys below | **No — key set grows per server / per library section** |
+| `WebKitCache/Version 17/` (blob + record cache) | **15,728,640 B (15 MB)** on this install (audit) | Since prexu-wl3b.9 / BAD-729: WebKit cache model `DocumentViewer` (`src-tauri/src/webkit_stability.rs`), disk capacity 0 | **Yes** — measured 8 B (salt only) after an 8-min browse vs 15.8 MB with WebKit's default model; see below |
+| `CacheStorage/salt` | 8 B | — | n/a (placeholder) |
+| `storage/salt` (plugin-store salt) | 8 B | — | n/a |
+| `secure-store.json` (plugin-store — auth tokens) | 2 B on this install | plugin-store, no size cap | **No — but keys are stable, bounded by login count** |
+| `download-artwork.json` (plugin-store) | not present on this install | per-entry cap 256 KB (`MAX_BYTES`, `src/services/download-artwork.ts:32`); no cap on entry *count* | **No — one entry per (server, ratingKey) pair; grows with the Downloads list** |
+| `hsts-storage.sqlite` | 12,288 B | WebKit-managed | bounded |
+| `mediakeys/v1/` | ~4 KB | CDM-managed | bounded |
+
+### localStorage keys written by this app (per `src/services/storage/backends.ts`)
+
+`STORAGE_KEYS` (non-secure, `localStore`):
+
+| key | purpose | bounded? |
+| --- | --- | --- |
+| `server_data` | remembered Plex server | yes (1 entry) |
+| `client_identifier` | per-user UUID | yes |
+| `prexu_relay_url` | relay URL override | yes |
+| `prexu_preferences` | per-user prefs | yes (stable shape) |
+| **`prexu_preferences_${userId}`** | per-user prefs (one key per user id) | **grows with the count of logged-in user ids** |
+| `prexu_content_requests` | recent request list | **unbounded — append-only list** |
+| `prexu_requests_last_read` | last read timestamp | yes |
+| `prexu_dismissed_recommendations` | dismissed recs | **unbounded — append-only set** |
+| `prexu_recent_searches` | search history | **unbounded — list, no max size** |
+| `prexu_section_last_seen` | last-seen per section id | **unbounded — 1 entry per section id** |
+| `prexu_app_last_launch` | last launch ts | yes |
+| `prexu_parental` | parental controls | yes |
+| **`prexu_downloads`** | **full DownloadItem[] list (artwork excluded)** | **unbounded — one entry per file downloaded, per server** |
+| `prexu_pending_watch_sync` | outstanding watch-state syncs | **unbounded — grows if syncs fail and are not ack'd** |
+| `prexu_invite_notification_volume` | volume | yes |
+| `prexu_invite_notification_sound` | sound setting | yes |
+| **`prexu_library_filters:${sectionId}`** | **playback position / filter state per section** | **unbounded — one entry per library section ever opened** |
+| `prexu_secure_migration_done` | one-shot flag | yes |
+| `prexu.lastNonPlayerRoute` | last non-player route | yes |
+
+`STORAGE_KEYS.AUTH`, `ADMIN_AUTH`, `ACTIVE_USER` are **secure** (in `secure-store.json`)
+per the `SECURE_KEYS` set in the same file.
+
+`prexu_cache:${key}` (from `src/services/api-cache.ts:15` and
+`src/utils/dashboardPrefetch.ts`):
+- **per-server × per-section TTL cache** — `prexu_cache:dashboard:${uri}:${section}`
+  (movies / shows / deck)
+- `prexu_cache:library-sections:${uri}` (30 min TTL)
+- `prexu_cache:item-detail:${uri}:${ratingKey}` (60 min TTL — unbounded across items)
+- `prexu_cache:previews:${uri}:${ratingKey}` (60 min TTL — unbounded)
+
+`prexu_scroll_<route>` (from `src/hooks/useScrollRestoration.ts:4`): one entry per
+distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
+`/library/:id/:section` style paths).
+
+`prexu.volume` / `prexu_volume` (from `src/services/plex-playback.ts:375`): yes, bounded.
+
+`mini-player.rect` (from `src/utils/mini-rect.ts:195`): yes, bounded.
+
+### Unbounded / semi-unbounded stores (concrete list for bead filing)
+
+1. **`WebKitCache/Version 17/`** — **15 MB on this install** (one 13 MB record set
+   `35B92BE3.../Resource/*` holding 984 KB blobs × N + 1.6 MB blob store). HTTP response
+   body cache. **Fixed (prexu-wl3b.9 / BAD-729):** WebKitGTK's default cache model
+   (`WebBrowser`) sizes the network process's disk cache from free disk space, so it had
+   no practical bound. Prexu now sets `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER` on its web
+   context, which sets the disk cache capacity to 0. A smaller explicit cap is not
+   possible: WebKitGTK exposes no disk-cache size setting, only the model. Turning the
+   cache off costs nothing on a cold start (an empty cache is empty). After a restart,
+   posters are fetched again from the Plex server instead of read from disk; metadata
+   is still served from Prexu's own `prexu_cache:*` entries.
+   Measured 2026-12-09, bd-server Xvfb, same debug binary, fresh profile per arm,
+   `PREXU_JOURNEY_MIXED_SESSION=1 PREXU_JOURNEY_MIXED_SECONDS=480
+   PREXU_JOURNEY_MIXED_DETAILS=20` against the Prexu QA Test Server (4 cycles of Home, every
+   library scrolled, 20 + 2 detail pages, QA Pattern play/stop, settings; 0 errors in
+   both): `du -sb <profile>/data/com.prexu.client/WebKitCache` was **15,819,311 B** at
+   the end with `PREXU_WEBKIT_DEFAULT_CACHE_MODEL=1` (WebKit default, the pre-fix
+   behaviour; 10.7 MB after 111 s), and **8 B** throughout with the fix.
+2. **`prexu_downloads`** — the full `DownloadItem[]` array with all fields except
+   `artworkDataUrl`. **Unbounded** — one row per download per server.
+3. **`prexu_cache:item-detail:*`** and **`prexu_cache:previews:*`** — 60-min TTL
+   localStorage entries. **Unbounded in key count** — a 1000-item browse creates 1000
+   entries that expire in 1 h but are *not* proactively deleted on expiry (only on
+    read). `cacheSet` (`src/services/api-cache.ts:95`) writes to localStorage
+    but `cacheInvalidate` is the only delete path.
+4. **`prexu_recent_searches`** — unbounded append-only list.
+5. **`prexu_dismissed_recommendations`** — unbounded append-only set.
+6. **`prexu_library_filters:${sectionId}`** — 1 entry per section id ever opened.
+7. **`prexu_preferences_${userId}`** — 1 entry per user id ever used.
+8. **`prexu_scroll_<route>`** — 1 entry per distinct route.
+9. **`prexu_content_requests`** — unbounded append-only list.
+10. **`prexu_pending_watch_sync`** — unbounded if ack/sync fails silently.
+11. **`download-artwork.json`** (plugin-store) — one base64 data-URL entry per
+    (server, ratingKey). **Unbounded in entry count** — each entry is capped at
+    256 KB by `MAX_BYTES` (`src/services/download-artwork.ts:32`), but nothing
+    evicts stale entries as the Downloads list grows.
+
+Bounded: logs (20 MB cap), `secure-store.json` (bounded by login count), HSTS, mediakeys.
+
+---
+
+# Linux GPU playback, RTX 5090, current main (BAD-673, bead `prexu-wl3b.16`)
+
+Measured 2026-12-08 on the GPU lab PC (RTX 5090). This is the headline table; the v0.9.0
+single-run table further down is kept as the "before" baseline.
+
+**Build under test:** CI AppImage built from `01806c9` (includes the `f585c43` hardware
+decode fix and the `[player:stats]` log line from BAD-685). 3 repeats per scenario, 30 s
+measurement window after a 10 s lead-in. Same fixtures and setup as the baseline below.
+Raw per-run CSV, `[player:stats]` logs, gate readings and driver scripts:
+`docs/perf-data/bad673-2026-12-08/`.
+
+**The GPU was shared.** Another user kept the lab GPU busy with other work in most runs
+(`nvidia-smi` sm about 25-30 % instead of about 4 % when idle; the gate allowed runs
+below the busy threshold). The **GPU sm column is therefore not Prexu alone** and must not
+be compared with the baseline's 3-4 %. CPU, RSS, frame and drop figures are Prexu's own
+process tree. 2 runs that ended busy were discarded and re-run (kept under `x-*-busy/`).
+
+| Scenario (3 runs each) | hwdec-current | CPU avg / peak | RSS | NVDEC % | GPU sm % (shared) | frame interval p50 / p95 | drops / decoder drops / vo-delayed |
+|---|---|---|---|---|---|---|---|
+| H.264 1080p direct play | nvdec x3 | 9.8 / 13 | 936 MB | 0.0 | 20.9 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| AV1 10-bit 1080p direct play | nvdec x3 | 6.4 / 15 | 929 MB | 0.5 | 18.4 | 32.9 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, windowed, overlay shown | nvdec x3 | 9.6 / 16 | 1293 MB | 2.3 | 13.4 | 32.8 / 49.1 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, windowed, overlay hidden | nvdec x3 | 9.8 / 17 | 1264 MB | 2.4 | 19.4 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, paused (30 s window) | not logged (1) | 0.8 / 3 | 1199 MB | 0.0 | 23.2 | n/a | n/a |
+| 4K HEVC Main10, pop-out | nvdec x3 | 5.8 / 12 | 1286 MB | 2.5 | 27.6 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, **fullscreen** | **nvdec x3** | 15.2 / 21 | 1310 MB | 2.4 | 32.3 | 32.8 / 49.0 ms | 0 / 0 / 0 |
+| 4K HEVC Main10, forced transcode (build `29e8d38`) (2) | nvdec x3 | 9.8 / 12 | 1020 MB | 0.7 | 3.9 | 32.7 / 49.4 ms | 0 / 0 / 0 |
+
+Means of the 3 per-run values; CPU = prexu + WebKitWebProcess + WebKitNetworkProcess, % of
+one core, 1 s `/proc` samples. Drops are the per-file totals from the last `[player:stats]`
+line of each run.
+
+1. The stats line is only emitted while frames are rendering, so the paused runs have no
+   `hwdec-current` reading. Hardware decode before the pause is not shown by these runs.
+2. On `01806c9` the QA server returned HTTP 400 on `start.m3u8` in 7 of 8 transcode starts.
+   Cause was the client: it requested `start.m3u8` without first calling the transcode
+   `/decision` endpoint (BAD-690, fixed in `c33f73d`). This row is a separate 3-run
+   measurement of the CI AppImage from `main` `29e8d38` (Release run 48053846611), taken
+   2026-12-08 13:20-13:23 UTC with the same driver (`run.sh hevc-transcode`, BAD-693):
+   3 of 3 starts played. GPU sm read 3.5-4.2 %, consistent with an otherwise idle GPU. Each run still logs about 20 mpv `HTTP error 400` lines on HLS segment
+   requests in the first seconds; mpv reconnects and no frames were dropped (bead
+   `prexu-y2mq`).
+
+Readings:
+
+- **Fullscreen now hardware-decodes in 3 of 3 runs** (baseline: software, 63.4 % CPU,
+  2310 MB). It costs more CPU than windowed (15.2 vs 9.6 %) but is far below the baseline.
+- No dropped, decoder-dropped or vo-delayed frames in any measured run.
+- Frame interval p50 of about 32.8 ms is the render cadence of the app (about 30 frames
+  per second for 24 fps clips), not the display refresh rate and not a decode time.
+- The paused window is 30 s, not the 30 min of the baseline, so the memory-stability
+  finding of the baseline is not re-tested here.
+- CPU figures are comparable to the baseline within run-to-run spread (baseline 8.8, 7.2,
+  9.4, 9.4, 0.4, 4.9 for the same scenarios, single runs).
+
+## Baseline: v0.9.0, single runs (BAD-640, bead `prexu-wl3b.2`)
+
+Measured for BAD-640 / `prexu-wl3b.2` on the GPU lab PC (RTX 5090) on 2026-12-07/08.
+
+**Build under test:** released v0.9.0 `Prexu_0.9.0_amd64.AppImage`,
+SHA-256 `cfaaca4cfa255e574258ac2cf5346d5182d5eb2939947e9247f1c44b73d69b7f`.
+This is the latest *release*, **not** a build of `main` at the time of writing.
+
+**Setup:** hidden 1920x1080 input session, null audio, Prexu QA Test Server fixtures,
+fresh profile. CPU = prexu + WebKitWebProcess + WebKitNetworkProcess, % of one core,
+1 s `/proc` samples. ctx-sw/s = sum of per-thread context switches per second, an
+approximation of wake-ups. GPU = `nvidia-smi dmon` sm. Each row is a **single run**.
+The GPU also served other processes on some runs, so treat figures as indicative.
+
+| Scenario | hwdec-current | CPU avg / peak | ctx-sw/s | RSS | GPU sm avg |
+|---|---|---|---|---|---|
+| H.264 1080p direct play, 42 s | nvdec | 8.8 / 11.5 | ~1377 | 1062 MB | 4 % |
+| AV1 10-bit 1080p direct play, 26 s | nvdec | 7.2 / 14.4 | ~122 | 944 MB | 3 % |
+| 4K HEVC Main10, windowed, 60 s, overlay shown | nvdec | 9.4 / 12.5 | ~1445 | 1331 MB | 4.1 % |
+| 4K HEVC Main10, windowed, overlay hidden | nvdec | 9.4 / 16 | ~1438 | 1320 MB | 4.4 % |
+| 4K HEVC Main10, paused 30 min | nvdec | 0.38-0.45 / 6 | ~142 | 1263 -> 1233 MB | 0.24 % |
+| 4K HEVC Main10, pop-out (480x270), 24 s | nvdec | 4.9 / 6.8 | ~1217 | 1366 MB | 3.3 % |
+| 4K HEVC Main10, forced transcode (Always transcode), 60 s | nvdec | 9.3 / 13.5 | ~1405 | 1114 MB | 3.3 % |
+| 4K HEVC Main10, fullscreen | **no** (software) | 63.4 / 85.9 | - | 2310 MB | - |
+
+Readings:
+
+- Hardware decode engaged in every run except the fullscreen one.
+- Paused: the 60 Hz frame pump costs about 0.4 % of a core and memory stayed flat for
+  30 min. About 140 wake-ups/s remain (`prexu-wl3b.15`).
+- Hiding the overlay changed nothing measurable.
+- Pop-out is cheaper on CPU than the full window. The pop-out window was only 24 s long.
+- Forced transcode costs the client the same as direct play; the transcode itself runs on
+  the QA server and was not measured.
+
+## Not measured / limits (v0.9.0 baseline)
+
+- **Fullscreen with hardware decode** has no valid figure: the only fullscreen run fell
+  back to software (`prexu-wl3b.13`). It needs a re-run.
+- **Frame-time p50/p95, dropped frames and demuxer cache size** were not measured: the
+  app log does not print them.
+- All rows are single runs on a released build, not `main`. Wake-up counts can drift
+  when threads exit.
+
+## Findings filed
+
+- `prexu-wl3b.13` 4K HEVC10 intermittently starts with `hwdec-current=no` (2 of 4 early runs).
+- `prexu-wl3b.14` `mpv error: Raw(-15)` at clip end (2 occurrences).
+- `prexu-wl3b.15` ~140 context switches/s while paused.
+
+# Dropped-frame fallback (BAD-676, bead `prexu-wl3b.19`)
+
+What Prexu does when the machine cannot decode or present a direct-play
+stream fast enough (typically software decode of a codec the GPU does not
+support). Code: `src/hooks/player/starvationPolicy.ts` (rules, unit-tested in
+`starvationPolicy.test.ts`) and `src/hooks/player/useStarvationFallback.ts`
+(lifecycle, `useStarvationFallback.test.ts`).
+
+## Inputs
+
+- Native (Linux/Windows mpv): `player://perf`, at most 1 Hz while playing and
+  visible. Expected frames = `estimatedVfFps × intervalMs / 1000`; dropped =
+  `droppedDelta` (output + decoder drops). Samples without an fps estimate are
+  skipped.
+- HTML5: `video.getVideoPlaybackQuality()` polled at 1 Hz while playing, not
+  seeking and the document is visible. Expected = Δ`totalVideoFrames`,
+  dropped = Δ`droppedVideoFrames`.
+
+## Rule
+
+| Parameter | Value |
+| --- | --- |
+| Trigger | dropped / expected **> 5 %** over the window |
+| Window | sliding **10 s**; must cover **≥ 8 s** of samples before it can trigger |
+| Start grace | samples in the first **5 s** after a source loads are ignored |
+| Seek / resume grace | a seek or resume from pause empties the window and ignores the next **3 s** |
+| Resize / mode change (BAD-719) | a window `resize`, or entering/leaving pop-out or the mini player (`prexu:player-geometry`), skips samples that overlap it or the **1.5 s** after it. The window is **not** emptied |
+| Resize budget | at most **10 s** of samples skipped for resizes in any **30 s**; past that they count, so steady drops during repeated resizes still trigger |
+
+These are the values proposed on the ticket. They are kept after the GPU-lab
+run below: they separated a starved 4K decode (55 %) from clean playback
+(0 %) with a wide margin, and the offer appeared 15 s after Play. They have
+not been tested against real-world content with occasional single-frame drops.
+
+## Behaviour
+
+- Never fires while paused (no samples), during a seek grace, or when the
+  current source is already a transcode at the lowest preset (480p): that case
+  logs `player:perf` INFO once and offers nothing.
+- Next preset: direct play / local file → highest preset strictly below the
+  source height (4K → 1080p, 1080p → 720p; SD → 480p). Transcode at a preset
+  → one rung down (1080p → 720p → 480p).
+- Default: a non-blocking prompt, "Switch to <preset> (server transcode)" /
+  "Keep current quality". Accepting reloads the same item at the current
+  position as a server transcode at that preset (it also overrides the
+  preference for later audio/subtitle switches in that item). "Keep current
+  quality" hides the offer for the rest of the item; the next item starts
+  fresh.
+- Settings → Playback → "Lower quality automatically when playback
+  stutters" (`playback.autoLowerQuality`, default off) skips the prompt.
+- Logging (`player:perf`): WARN on trigger with drop ratio, source kind,
+  preset and offer; INFO on switch (accepted / automatic) and on dismiss.
+
+## Measured tuning
+
+### GPU lab (RTX 5090), software decode under a CPU quota — acceptance run (2026-12-08)
+
+Release build of `89bd2cd` on the GPU lab PC (Ryzen 7 9850X3D, 16 threads,
+RTX 5090 presenting through NVIDIA GL), hidden 1920×1080 KWin session,
+`PREXU_MPV_HWDEC=no`, null audio, QA Test Server, Direct Play = Auto, driven
+through the real UI (search → item → Play) with AT-SPI. Single runs. Drop
+figures are summed from the `[player:perf]` samples.
+
+| App limit | Title | Result |
+| --- | --- | --- |
+| `taskset -c 0-1` | 4K HEVC10 direct | 0 drops in 64 s, no offer (on time, burned-in timecode 00:01:04) |
+| `taskset -c 0` | 4K HEVC10 direct | 0 drops in 65 s, no offer |
+| `CPUQuota=40%`, CPUs 0-3 | 4K HEVC10 direct | **213 / 386 frames dropped (55.2 %)**; offer "Switch to 1080p (server transcode)" 15 s after Play |
+| same | after accepting | `starvation-quality-override` → 1080p transcode resumed at ~12 s; **0 / 630 dropped** over 26 samples; no second offer |
+| same | 1080p H.264 direct (control) | **0 / 1420 dropped** over 58 samples; no offer |
+
+`CPUQuota` is a `systemd-run --user --scope` limit on the app, which stands in
+for the BAD-674 low-end profile until that exists. The QA 4K fixture is a
+low-complexity test pattern: one logical CPU of this machine decodes it in
+software in real time, so only a quota below one core starves it. Evidence
+is attached to BAD-676.
+
+### bd-server, Xvfb, `PREXU_MPV_HWDEC=no` (2026-12-08, debug build, single runs)
+
+`PREXU_JOURNEY_STARVATION=1 node scripts/real-journeys/native.mjs` (see
+`scripts/real-journeys/README.md`). The ratio is the one the policy logged
+when it triggered. Every drop was at the video output (`vo=`, `dec=0`).
+
+| App CPU | 4K HEVC10 direct | after accepting 1080p transcode | 1080p H.264 direct (control) |
+| --- | --- | --- | --- |
+| `taskset -c 0-1` | offer at 48 % | offer again (720p) at 87 % | offer at 84 % |
+| all 12 cores | offer at 84 % | no second offer within 15 s | offer at 56 % |
+
+Not usable for tuning or acceptance. Xvfb has no GPU, so mpv's output and
+WebKit both render on Mesa llvmpipe. Even 1080p H.264 on 12 cores cannot be
+presented at 24 fps there, and a transcode does not help because the
+bottleneck is rendering, not decoding. The journey mode is still useful as a
+smoke test of the offer/accept path.
+
+Known limit: the policy cannot tell decode-bound drops from render-bound drops
+(the Xvfb case). On such a machine the offer steps down the ladder and stops
+at 480p. If this shows up on real hardware, gate the offer on
+`hwdecCurrent === "no"` or on drops improving after the first switch.
+
+## Linux hardware-GL web-process memory, 2200 detailed posters, 3840×2160 (BAD-691)
+
+Single run per build, 2026-12-08, RTX 5090 (`NVIDIA GeForce RTX 5090`, WebKit DMABUF
+renderer), 3840×2160 hidden KWin session, window maximised. QA server section
+`Prexu QA Detail` (key 5, 2200 movies, 1000×1500 noisy JPEG posters from
+`scripts/qa/gen-detailed-poster-library.sh`). Each build: 10 min fast scroll
+(~58k wheel clicks), then 5 min idle, sampled every 5 s by
+`scripts/perf/linux-gpu-detail-soak.sh`. Builds: v0.9.0 release AppImage; `main` 29e8d38
+CI AppImage. Raw series: `docs/perf-data/bad691/`.
+
+| MB | v0.9.0 start / peak / final | main start / peak / final |
+|---|---|---|
+| WebKitWebProcess RSS | 703 / 1547 / 1309 | 589 / 1079 / 848 |
+| WebKitWebProcess PSS | 524 / 1354 / 1115 | 411 / 899 / 667 |
+| Whole tree RSS | 1270 / 2176 / 1900 | 963 / 1453 / 1222 |
+| Whole tree PSS | 853 / 1716 / 1455 | 620 / 1107 / 876 |
+| GPU memory, total | 5519 / 7596 / 6675 | 4935 / 5439 / 5149 |
+| GPU memory, app | 1414 / 3459 / 2602 | 632 / 1233 / 1066 |
+| Idle slope (web RSS, last 5 min) | −3 MB/min | −15 MB/min |
+
+Verdict: **not reproduced as a freeze or ≥1.6 GB.** UI liveness probe (every 30 s) was
+`yes` throughout for both builds; no watchdog hang event. v0.9.0 peaked at 1547 MB web
+RSS, close to the owner's 1.6–1.9 GB, so the detailed-poster/4K combination does
+reproduce most of the gap. `main` peaks about 30 % lower (web RSS) and 64 % lower in
+app GPU memory, and releases memory when idle on both builds. Differences from the
+owner's setup: single 15-minute run, QA library not the owner's Movies library, hidden
+session rather than a real multi-output desktop, relay unreachable (repeated
+`watch:sync` reconnect log lines, unrelated).
+Not measured: `main` with `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`.
+
+## Poster load order after a fast library scroll (BAD-707)
+
+Journey: `PREXU_JOURNEY_GRID_MEMORY=1 PREXU_JOURNEY_POSTER_PRIORITY=1`
+(`scripts/real-journeys/README.md`). Debug app under Xvfb (software
+rendering), 1900x1000 window, 8 columns, 32 cards on screen. Prexu QA Detail
+(2,200 unique posters) behind a run-owned proxy that holds every poster
+request 115 ms (about 120 ms per poster in total). A 240 px-per-frame scroll
+over 1,000 items, then a stop; then 10 s at 20 px per frame. bd-server,
+2026-12-08. "Before" is origin/main `09ea436`; "after" adds the poster load
+scheduler (`src/services/poster-load-scheduler.ts`).
+
+| Profile | Build | Runs | On screen done after stop | Poster requests | Started for items already scrolled past | Off-screen finished before last on-screen | Blank card-frames per 1,000 px (normal scroll) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bd-server | before | 3 | 9.25-10.50 s | 1,166-1,206 | 477-538 | 394-448 | 90-126 |
+| bd-server | after | 3 | 0.90-0.97 s | 230-296 | 1-18 | 0 | 87-96 |
+| BAD-674 low-end scope | before | 2 | 5.46-5.60 s | 1,126-1,136 | 591-683 | 191-207 | 63-72 |
+| BAD-674 low-end scope | after | 2 | 1.03 s | 580-591 | 23-36 | 0 | 65-70 |
+
+- WebKit kept 6 poster requests live (its HTTP/1.1 per-host limit) in every
+  run and aborted none when a card unmounted, so before the change every
+  row passed during the scroll stayed queued, and completed in order.
+- What limits "after": the 32 on-screen posters need at least six rounds of
+  6 connections at about 120 ms (~0.75 s), plus the 100 ms settle after the
+  scroll stops. The low-end scope adds main-thread time on 2 cores.
+- In the low-end scope the slower frame rate makes the measured scroll speed
+  dip under the 2,000 px/s hold threshold more often, so more on-screen
+  cards start during the scroll (580 requests), still nearly none behind the
+  viewport.
+- First-screen time at open was 3.3-4.3 s before and 4.0-4.7 s after on
+  bd-server, 5.1-5.6 s and 4.6-5.3 s in the low-end scope: within run-to-run
+  noise at this sample size, not shown to differ.
+- Not measured: hardware GL, Windows/macOS WebView, the owner's real server
+  (its log showed 12 live requests, so its connection limit may differ from
+  the QA proxy's 6; the cap of 12 cards covers that case).

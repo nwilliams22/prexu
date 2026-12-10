@@ -86,3 +86,24 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+
+  # Relay dependency hygiene: RustSec advisories (cargo-audit) plus advisories,
+  # licenses, bans (ring must stay out; aws-lc-rs is the only TLS provider) and
+  # sources (cargo-deny, policy in relay-server/deny.toml). Fails the run.
+  relay-supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cargo-audit + cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0,cargo-deny@0.21.0
+
+      - name: cargo audit (relay-server)
+        working-directory: relay-server
+        run: cargo audit --deny warnings
+
+      - name: cargo deny check (relay-server)
+        working-directory: relay-server
+        run: cargo deny --locked check

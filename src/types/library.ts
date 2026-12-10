@@ -69,7 +69,10 @@ export interface PlexChapter {
   index: number;
   startTimeOffset: number;
   endTimeOffset: number;
-  tag: string;
+  /** Chapter name. Plex omits it when the file does not name its chapters. */
+  tag?: string;
+  /** Chapter still, `/library/media/{id}/chapterImages/{n}`, when Plex generated one. */
+  thumb?: string;
 }
 
 export interface PlexMediaPart {
@@ -164,6 +167,8 @@ export interface PlexMediaItem {
   Rating?: PlexRating[];
   Media?: PlexMediaInfo[];
   Marker?: PlexMarker[];
+  /** Present on detail responses requested with `includeChapters=1`. */
+  Chapter?: PlexChapter[];
 }
 
 /** Individual rating entry from Plex (returned when includeRatings=1) */

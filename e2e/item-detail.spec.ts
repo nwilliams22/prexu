@@ -314,7 +314,8 @@ test.describe("Item Detail: episode actions", () => {
       const download = page.getByTitle("Download for offline", { exact: true });
       await expect(download).toBeVisible({ timeout: 20000 });
       const actions = download.locator("..").getByRole("button");
-      expect(await actions.count()).toBe(viewOffset ? 6 : 5);
+      // Play/Resume(+Restart), Watch Together, Watched, Download, File Info.
+      expect(await actions.count()).toBe(viewOffset ? 7 : 6);
       const boxes = await actions.evaluateAll(buttons => buttons.map(button => {
         const { x, y, width, height } = button.getBoundingClientRect();
         return { x, y, width, height };
@@ -331,7 +332,7 @@ test.describe("Item Detail: episode actions", () => {
         await expect(actions.nth(index)).toBeFocused();
         if (index + 1 < await actions.count()) await page.keyboard.press("Tab");
       }
-      await expect(download).toBeFocused();
+      await expect(page.getByRole("button", { name: "File Info", exact: true })).toBeFocused();
     });
   }
 });

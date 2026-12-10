@@ -28,9 +28,11 @@ vi.mock("./useServerActivity", () => ({
 }));
 
 const mockGetRecentlyAddedBySection = vi.fn(() => Promise.resolve([]));
+const mockGetRecentlyAddedShows = vi.fn(() => Promise.resolve([]));
 const mockGetOnDeck = vi.fn(() => Promise.resolve([]));
 vi.mock("../services/plex-library", () => ({
   getRecentlyAddedBySection: (...args: unknown[]) => mockGetRecentlyAddedBySection(...args),
+  getRecentlyAddedShows: (...args: unknown[]) => mockGetRecentlyAddedShows(...args),
   getOnDeck: (...args: unknown[]) => mockGetOnDeck(...args),
 }));
 
@@ -55,6 +57,9 @@ vi.mock("../services/api-cache", () => ({
 }));
 
 const now = Date.now();
+// BAD-705: the TV row moved to a v2 key; the old key is only ever dropped.
+const SHOWS_KEY = "dashboard:v2:https://plex.test:shows";
+const LEGACY_SHOWS_KEY = "dashboard:https://plex.test:shows";
 
 function makeMovie(key: string, title: string) {
   return { ratingKey: key, title, type: "movie", addedAt: now };
@@ -71,6 +76,7 @@ describe("useDashboard", () => {
     mockCacheGet.mockReturnValue(null);
     mockCacheGetAge.mockReturnValue(null);
     mockGetRecentlyAddedBySection.mockResolvedValue([]);
+    mockGetRecentlyAddedShows.mockResolvedValue([]);
     mockGetOnDeck.mockResolvedValue([]);
     mockGroupRecentlyAdded.mockImplementation((items: unknown[]) => items);
     __clearOffsetFloorsForTests();
@@ -78,6 +84,7 @@ describe("useDashboard", () => {
 
   it("starts with all sections loading on mount", () => {
     mockGetRecentlyAddedBySection.mockReturnValue(new Promise(() => {}));
+    mockGetRecentlyAddedShows.mockReturnValue(new Promise(() => {}));
     mockGetOnDeck.mockReturnValue(new Promise(() => {}));
 
     const { result } = renderHook(() => useDashboard());
@@ -101,16 +108,19 @@ describe("useDashboard", () => {
       [{ key: "1", title: "Movies", type: "movie", updatedAt: 0 }],
       30,
     );
-    expect(mockGetRecentlyAddedBySection).toHaveBeenCalledWith(
+    expect(mockGetRecentlyAddedBySection).toHaveBeenCalledTimes(1);
+    expect(mockGetRecentlyAddedShows).toHaveBeenCalledWith(
       "https://plex.test", "token",
       [{ key: "2", title: "TV Shows", type: "show", updatedAt: 0 }],
-      30, expect.any(Function),
+      expect.any(Function),
     );
     expect(mockGetOnDeck).toHaveBeenCalledWith("https://plex.test", "token");
-    for (const section of ["movies", "shows", "deck"]) {
-      expect(mockCacheSet).toHaveBeenCalledWith(
-        `dashboard:https://plex.test:${section}`, [], 60 * 60 * 1000, true,
-      );
+    for (const key of [
+      "dashboard:https://plex.test:movies",
+      SHOWS_KEY,
+      "dashboard:https://plex.test:deck",
+    ]) {
+      expect(mockCacheSet).toHaveBeenCalledWith(key, [], 60 * 60 * 1000, true);
     }
   });
 
@@ -135,14 +145,7 @@ describe("useDashboard", () => {
   });
 
   it("groups TV items via groupRecentlyAdded", async () => {
-    mockGetRecentlyAddedBySection.mockImplementation(
-      (_uri: unknown, _token: unknown, sections: { type: string }[]) => {
-        if (sections[0]?.type === "show") {
-          return Promise.resolve([makeTvItem("2", "Episode B")]);
-        }
-        return Promise.resolve([]);
-      },
-    );
+    mockGetRecentlyAddedShows.mockResolvedValue([makeTvItem("2", "Episode B")]);
     mockGroupRecentlyAdded.mockReturnValue([{ grouped: true }]);
 
     const { result } = renderHook(() => useDashboard());
@@ -153,6 +156,35 @@ describe("useDashboard", () => {
 
     expect(mockGroupRecentlyAdded).toHaveBeenCalled();
     expect(result.current.recentShows).toEqual([{ grouped: true }]);
+  });
+
+  // BAD-705: the hub already orders the list. A re-sort by addedAt would
+  // move a bulk-added show (whose `show` item carries the show's own
+  // addedAt) away from where Plex put it.
+  it("keeps the TV hub order when grouping", async () => {
+    const hubOrder = [
+      { ratingKey: "s1", type: "show", title: "Bulk Show", addedAt: 100 },
+      { ratingKey: "e1", type: "episode", title: "Ep", addedAt: 200 },
+    ];
+    mockGetRecentlyAddedShows.mockResolvedValue(hubOrder);
+
+    const { result } = renderHook(() => useDashboard());
+    await waitFor(() => { expect(result.current.loading.shows).toBe(false); });
+
+    expect(mockGroupRecentlyAdded).toHaveBeenLastCalledWith(hubOrder);
+  });
+
+  it("drops the pre-BAD-705 TV row and never reads it", async () => {
+    mockCacheGet.mockImplementation((key: string) =>
+      key === LEGACY_SHOWS_KEY ? [{ grouped: "old five" }] : null,
+    );
+
+    const { result } = renderHook(() => useDashboard());
+
+    expect(result.current.recentShows).toEqual([]);
+    await waitFor(() => { expect(result.current.loading.shows).toBe(false); });
+    expect(mockCacheInvalidate).toHaveBeenCalledWith(LEGACY_SHOWS_KEY);
+    expect(mockCacheGet).not.toHaveBeenCalledWith(LEGACY_SHOWS_KEY);
   });
 
   it("shows cached movies immediately without loading flag", () => {
@@ -218,7 +250,7 @@ describe("useDashboard", () => {
     act(() => { result.current.refresh(); });
 
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:movies");
-    expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:shows");
+    expect(mockCacheInvalidate).toHaveBeenCalledWith(SHOWS_KEY);
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:deck");
   });
 
@@ -226,12 +258,13 @@ describe("useDashboard", () => {
     const { result } = renderHook(() => useDashboard());
 
     await waitFor(() => { expect(result.current.loading.deck).toBe(false); });
+    mockCacheInvalidate.mockClear();
 
     act(() => { result.current.refresh("deck"); });
 
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:deck");
     expect(mockCacheInvalidate).not.toHaveBeenCalledWith("dashboard:https://plex.test:movies");
-    expect(mockCacheInvalidate).not.toHaveBeenCalledWith("dashboard:https://plex.test:shows");
+    expect(mockCacheInvalidate).not.toHaveBeenCalledWith(SHOWS_KEY);
   });
 
   it("returns empty arrays with no server", () => {
@@ -263,7 +296,7 @@ describe("useDashboard", () => {
     await waitFor(() => {
       expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:movies");
     });
-    expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:shows");
+    expect(mockCacheInvalidate).toHaveBeenCalledWith(SHOWS_KEY);
     expect(mockCacheInvalidate).toHaveBeenCalledWith("dashboard:https://plex.test:deck");
   });
 
@@ -279,6 +312,105 @@ describe("useDashboard", () => {
     rerender();
 
     expect(mockCacheInvalidate).not.toHaveBeenCalled();
+  });
+
+  // BAD-708: emptying the Plex trash sent a burst of library notifications and
+  // Home refetched the same rows ~7 times at once. A burst must now cause at
+  // most one refresh in flight plus one trailing refresh, and the final state
+  // must still come from the last response.
+  describe("library notification burst (BAD-708)", () => {
+    type Deferred = { resolve: (v: unknown[]) => void };
+    function deferredQueue(mock: ReturnType<typeof vi.fn>) {
+      const pending: Deferred[] = [];
+      mock.mockImplementation(
+        () => new Promise((resolve) => { pending.push({ resolve: resolve as Deferred["resolve"] }); }),
+      );
+      return pending;
+    }
+    function callCounts() {
+      return {
+        movies: mockGetRecentlyAddedBySection.mock.calls.length,
+        shows: mockGetRecentlyAddedShows.mock.calls.length,
+        deck: mockGetOnDeck.mock.calls.length,
+      };
+    }
+
+    it("50 notifications during a refresh cause one trailing refresh, not 50", async () => {
+      const movies = deferredQueue(mockGetRecentlyAddedBySection);
+      const shows = deferredQueue(mockGetRecentlyAddedShows);
+      const deck = deferredQueue(mockGetOnDeck);
+      const { result, rerender } = renderHook(() => useDashboard());
+      expect(callCounts()).toEqual({ movies: 1, shows: 1, deck: 1 });
+
+      // Initial load is in flight; the burst arrives (50 notifications in 1 s).
+      for (let i = 0; i < 50; i += 1) {
+        mockCompletionCounter += 1;
+        await act(async () => { rerender(); });
+      }
+      expect(callCounts()).toEqual({ movies: 1, shows: 1, deck: 1 });
+
+      // Initial fetches settle -> exactly one trailing refresh.
+      await act(async () => {
+        movies.shift()!.resolve([makeMovie("1", "Old")]);
+        shows.shift()!.resolve([]);
+        deck.shift()!.resolve([]);
+      });
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 2, shows: 2, deck: 2 }));
+
+      // The trailing refresh lands; nothing else was pending, so no more fetches.
+      await act(async () => {
+        movies.shift()!.resolve([makeMovie("2", "New")]);
+        shows.shift()!.resolve([]);
+        deck.shift()!.resolve([]);
+      });
+      await waitFor(() => expect(result.current.recentMovies.map((m) => m.title)).toEqual(["New"]));
+      expect(callCounts()).toEqual({ movies: 2, shows: 2, deck: 2 });
+    });
+
+    it("a notification with nothing in flight refreshes at once", async () => {
+      const { result, rerender } = renderHook(() => useDashboard());
+      await waitFor(() => expect(result.current.loading.movies).toBe(false));
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 1, shows: 1, deck: 1 }));
+
+      mockCompletionCounter += 1;
+      await act(async () => { rerender(); });
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 2, shows: 2, deck: 2 }));
+
+      // Settled again: the next notification refreshes immediately too.
+      mockCompletionCounter += 1;
+      await act(async () => { rerender(); });
+      await waitFor(() => expect(callCounts()).toEqual({ movies: 3, shows: 3, deck: 3 }));
+    });
+
+    it("a long scan refreshes at most once per in-flight round", async () => {
+      const movies = deferredQueue(mockGetRecentlyAddedBySection);
+      const shows = deferredQueue(mockGetRecentlyAddedShows);
+      const deck = deferredQueue(mockGetOnDeck);
+      const { rerender } = renderHook(() => useDashboard());
+
+      for (let round = 1; round <= 3; round += 1) {
+        for (let i = 0; i < 20; i += 1) {
+          mockCompletionCounter += 1;
+          await act(async () => { rerender(); });
+        }
+        expect(callCounts()).toEqual({ movies: round, shows: round, deck: round });
+        await act(async () => {
+          movies.shift()!.resolve([]);
+          shows.shift()!.resolve([]);
+          deck.shift()!.resolve([]);
+        });
+        await waitFor(() =>
+          expect(callCounts()).toEqual({ movies: round + 1, shows: round + 1, deck: round + 1 }),
+        );
+      }
+      // Last trailing round settles with no new notifications -> quiet.
+      await act(async () => {
+        movies.shift()!.resolve([]);
+        shows.shift()!.resolve([]);
+        deck.shift()!.resolve([]);
+      });
+      expect(callCounts()).toEqual({ movies: 4, shows: 4, deck: 4 });
+    });
   });
 
   // prexu-6qi5.3: Dashboard re-entry from a LIBRARY view was taking 5+ seconds

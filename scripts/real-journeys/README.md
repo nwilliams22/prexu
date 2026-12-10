@@ -69,6 +69,37 @@ slice reports as well as the required-row verdict. Attach it to the task;
   page, although the DOM checks still pass. QA
   fixtures carry no cast tags, so the role-tag `actor=` filter is not
   exercised with a real person here.
+- `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_DETAIL_TIMING=1 node scripts/real-journeys/native.mjs`
+  (driver `detail-timing-driver.js`, BAD-712): cold first-visit timings in a
+  fresh app process for an on-server actor from the cast fixture ("Ada
+  Fixture", run `seed-cast-fixture.py` first), a person Plex knows
+  ("Jermaine Fowler"), the QA Pattern movie and "Prexu QA Seasons". Each
+  value is milliseconds from the route change to first content, photo,
+  server titles, related row and fully loaded, plus request starts and ends
+  from resource timing (`-1` = never). They land in the report as
+  `timingMetrics`. The relay address is derived from the server unless
+  `PREXU_JOURNEY_TIMING_RELAY` overrides it (`ws://127.0.0.1:1/ws` refuses at
+  once). Set `PREXU_JOURNEY_DIST` to a `vite build` output: under the dev
+  server the first visit to each route also pays its on-demand compile
+  (measured at 5-6 s), which a shipped build does not.
+- `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_SEASON_CAST=1 node scripts/real-journeys/native.mjs`
+  (driver `season-cast-driver.js`): season pages against the cast fixture
+  written by `python3 -I scripts/qa/seed-cast-fixture.py` (run it first; it
+  only edits the QA server's "Prexu QA Seasons" and "Prexu QA Show"). With
+  "Skip seasons page" on, the one-season show opens on its season page with
+  the show's title, year, rating, genres, summary, full cast with photos and
+  character names, and studio; Back leaves the show. Anthology seasons 2 and 3
+  list only their own people, and a person with no photo shows initials. With
+  the setting turned off in Settings, the show page stays and its season page
+  still carries the show's information. The fixture has no ratings or extras, so
+  those are not checked here.
+- `PREXU_JOURNEY_UP_NEXT=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
+  (driver `up-next-driver.js`, BAD-718): plays "Prexu QA Seasons" S01E01
+  from its detail page (the automatic episode queue is built and shown in Up
+  Next), restarts the app (the queue is restored from localStorage), then
+  plays "Prexu QA Pattern". Up Next must be empty with no count and no Now
+  Playing row, and Shift+N / Shift+P must not load another item. S01E01's
+  resume point is put back afterwards (`upnext-episode-state-restored`).
 - `relay.mjs`: an isolated browser host and a real PIN-authenticated Tauri guest use
   the two identities and a fresh loopback production relay. Plain browser
   playback invokes native APIs, so the guest uses the supported native path. Session creation and invite dispatch use
@@ -76,8 +107,12 @@ slice reports as well as the required-row verdict. Attach it to the task;
   controls exercise UI reception, joining and leaving. The service-only browser
   host creates a protocol-v2 lobby and sends the production Start now message
   after the guest enters; two-native-client all-ready behavior is covered by
-  `lobby.mjs`. Relay events and health
-  counts provide bounded independent comparisons. Explicit service disconnect,
+  `lobby.mjs`. Relay events and session/connection counts provide bounded
+  independent comparisons. Public `/health` returns only `OK`, so the counts
+  come from the relay's own `[relay:health] probe sessions=N connections=M`
+  debug line, read from the relay's stdout by `relay-health.mjs` (`lobby.mjs`
+  uses the same helper). The browser host loads `http://localhost:1420`, the
+  only Vite origin the relay's `/ws` Origin allowlist admits. Explicit service disconnect,
   reload/reconnect, relay process failure and restart are checked against both
   app connection state and visible Settings connection status. Relay restart
   destroys the old session; the check proves authenticated reconnection, not
@@ -196,6 +231,21 @@ both fixtures is put back (`starvation-restore`). Screenshots
 samples; `PREXU_JOURNEY_PERF_LOG` keeps `[player:perf]`, `sourceDecision`,
 `transcodeDecision`, mpv `HTTP error` and hwdec lines.
 
+`PREXU_JOURNEY_POPOUT_RESIZE=1` (BAD-719) plays `/play/3?offset=0` (QA
+Surround) in the player UI on a 1920x1080 Xvfb, clicks "Pop out floating
+player", waits 6 s (quiet window), then posts `/popout-resize` twice, 10 s
+apart: the launcher resizes the window with `xdotool windowsize` (no WM) from
+805x545 to 1878x1088 in 12 steps 40 ms apart, like the owner's one-second drag
+in the BAD-719 log, and straight back, so it rests at 805x545 between bursts.
+`PREXU_JOURNEY_POPOUT_FIXTURE`
+picks another ratingKey (QA Pattern, `2`, has a clean software-GL baseline).
+`perfReport.windows` holds
+dropped/expected frames for the quiet window, inside the bursts (a sample
+counts as in a burst if it overlaps it or the 1.5 s after) and outside them,
+plus `promptSeen` for the lower-quality offer. `PREXU_JOURNEY_PERF_LOG` keeps
+the GLArea resize, margin write and perf lines. Software GL: compare two builds
+on the same machine; the numbers are not GPU numbers.
+
 The offer needs a starved software decoder: run the app through a wrapper set
 as `PREXU_JOURNEY_APP` that pins it to two cores and turns hardware decoding
 off, `PREXU_MPV_HWDEC=no exec taskset -c 0-1 /path/to/debug/prexu "$@"`.
@@ -245,6 +295,45 @@ default 180000) and after 20 s idle. `scrollMetrics` holds the samples.
 - Run-to-run noise on retained RSS is about ±40 MB; compare several runs before
   calling a smaller change.
 
+### Home during a burst of library notifications
+
+`PREXU_JOURNEY_HOME_BURST=1` (with `PREXU_JOURNEY_SCREENSHOTS`) signs in, lets
+Home settle, then asks the QA server for a scan and an empty-trash of every
+section five times (80 admin calls in about 3 s) and watches Home for 45 s
+(BAD-708). It counts the dashboard's own `refetch triggered` / `fetch complete`
+debug lines per row. `native-home-burst` passes when each row had at most one
+request in flight at a time, every request completed, and both Recently Added
+rows still show cards. A scan of unchanged files and an empty trash change no
+metadata. Measured on 2026-12-09: 44 notifications gave about 40 requests per
+row with up to 14 started in one second before the fix, 12 per row with one in
+flight after it.
+
+### Poster load order after a fast scroll
+
+`PREXU_JOURNEY_GRID_MEMORY=1 PREXU_JOURNEY_POSTER_PRIORITY=1` (with
+`PREXU_JOURNEY_SCREENSHOTS`) measures poster loading on **Prexu QA Detail**
+(2,200 unique posters, `scripts/qa/gen-detailed-poster-library.sh`) in a
+1900x1000 window (BAD-707). After sign-in the driver points the selected
+server at the runner's proxy, which holds every `/photo/` request
+`PREXU_JOURNEY_POSTER_DELAY_MS` (default 115) before forwarding it, so the
+LAN-fast QA server answers at about 120 ms per poster. The proxy logs each
+poster request's start, end or abort by rating key only. The driver then:
+
+1. opens the library and times the first screen (`openVisibleMs`);
+2. scrolls 240 px per frame until 1,000 items have passed, stops, and times
+   until every card on screen shows its poster (`visibleCompleteMs`);
+3. scrolls 20 px per frame for 10 s and counts on-screen cards without a
+   poster each frame (`blankCardFrames`, `framesWithBlank`, `maxBlank`).
+
+`posterSummary` in the report compares the proxy log with the screen:
+`fast.startedWhere` splits the requests started during the scroll into items
+already scrolled past (`behind`), on screen and ahead, and
+`afterStop.endedOffScreenBeforeLastVisible` counts requests for off-screen
+items that finished before the last on-screen poster. Build the debug app with
+a free `PREXU_JOURNEY_PORT` (see below). For the BAD-674 low-end profile, wrap
+the runner in the `systemd-run` scope described under visual effects. Nothing
+is written to the server.
+
 ## Watch Together lobby
 
 `node scripts/real-journeys/lobby.mjs` runs two isolated native app clients with
@@ -260,6 +349,13 @@ participant removal and Start now with a no-show. It records stopped preparation
 for three seconds, advancing playback on both clients, and restores each QA
 account's fixture progress. It does not establish macOS acceptance or replace
 Downloads coverage. Missing prerequisites or interrupted checks are NOT_VERIFIED.
+
+For design evidence (BAD-720), set `PREXU_JOURNEY_LOBBY_SIZE` to `1280x800`
+(default) or `1920x1080` and `PREXU_JOURNEY_LOBBY_EFFECTS` to `full` or
+`reduced`. Both clients then run on a screen of that size with that Visual
+effects level, and the screenshots are prefixed `<size>-<level>-`. The run adds
+`host-session-creator`, `guest-invite-notification`, `host-participant-overlay`
+and `host-manage-session` to the usual captures.
 
 ## Downloads storage warning
 
@@ -310,7 +406,7 @@ requires a separate real-app run in the Mac VM.
 For copyable links and pending invites, set `PREXU_JOURNEY_WATCH_INVITES=1` on
 `lobby.mjs`. This closes the guest popup with Later, joins from the pending list,
 then creates another session, copies its link through the host UI, reads the real
-X11 clipboard, and pastes it into the guest's Pending invites form. Capture and
+X11 clipboard, and pastes it into the guest's Watch Together invite form. Capture and
 attach the screenshots and report. This covers pasted-link joining in the Linux
 app; OS scheme delivery and macOS installation still need separate verification.
 
@@ -554,6 +650,209 @@ the BAD-674 low-end profile, wrap the runner with `systemd-run --user --scope -p
 AllowedCPUs=0-3 -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G`. When the
 shell has no user bus, export `XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
 
+For the app shell (BAD-662), run `PREXU_JOURNEY_SHELL=1` with
+`PREXU_JOURNEY_SCREENSHOTS` set and `PREXU_JOURNEY_EFFECTS_SIZE` set to
+`1920x1080` or `1280x800`. The driver (`shell-driver.js`) captures the sign-in
+screen, signs in, picks Dark in Settings, and checks the 76 px rail with no top
+bar, back/forward top-left and search top-right (no backdrop blur), the expanded
+rail, the account menu and activity panel (each closed with a real Escape), the
+Downloads empty state and an unknown item's error state in Full and Reduced. It
+then presses real Tab keys from the top of the page, recording each focused
+control's name and focus ring, presses Return on Playlists, opens the first
+library (`shell-library`: the active rail entry must be in view, all 27 A–Z
+letters on screen and the bar clear of the floating pills; an overflowing
+rail list must show its "more below" chevron), and finally signs
+out through the account menu and captures the sign-in screen in Full and
+Reduced. Set `GTK_THEME=Adwaita:dark` to give WebKit a dark system preference:
+signed-out screens follow the system theme, not the signed-in user's choice.
+`PREXU_JOURNEY_EFFECTS_SIZE=800x600` is also accepted in shell mode for the
+small-window pass.
+
+For the Cinema Home and Library (BAD-663), run `PREXU_JOURNEY_SHELL=1
+PREXU_JOURNEY_HOME=1` with `PREXU_JOURNEY_SCREENSHOTS` and
+`PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080` or `1280x800`). The driver
+(`home-driver.js`) signs in, picks Dark, and captures in Full and Reduced:
+Home (hero, Continue Watching row) and Home scrolled to the poster rows, the
+Movies library, a real mouse hover on the first library card (the lift is
+recorded in px), the library at Settings › Poster Size Small and Large (the
+column count must fall as the size grows; Medium is put back), Collections, Playlists and History. It also captures a
+Continue card hovered and its More menu when the QA account has items on
+deck. The report records hero geometry and cross-fade duration, Continue
+card art size, poster path and text (BAD-717), library column count and card size, and any element inside
+the scrolling page with a `backdrop-filter` (BAD-639). It changes nothing on
+the server.
+
+For the Cinema details pages (BAD-664), run `PREXU_JOURNEY_SHELL=1
+PREXU_JOURNEY_DETAILS=1` with `PREXU_JOURNEY_SCREENSHOTS` and
+`PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080`, `1280x800` or `2560x1080`). The
+driver (`details-driver.js`) captures movie, chapter-still movie, multi- and
+single-season show, season, episode and actor pages in Full, Reduced and
+scrolled. Then it covers the dialogs and states: the Fix Match dialog with a
+real match search (never applied), both subtitle panel tabs (nothing is
+downloaded), the rated item (DT-05), the cold-load skeleton, the error state
+and Retry, Discover with the
+relay down, and the restricted-item toast. For the restricted toast, parental
+controls are set to G for the active user across one reload and are then put
+back. For the full Discover page, set `PREXU_JOURNEY_ACTOR_RELAY_URL` to a
+relay that has `TMDB_API_KEY`. The relay's CORS allows only the packaged
+app's `tauri://localhost` origin, and the journey serves the frontend from
+Vite on `http://localhost:1420`, so you need a local forwarding proxy that
+adds CORS in front of the relay. The chapters check compares the page with
+the stills the server actually serves. The QA server can lose a generated
+still, and the page then shows the numbered tile.
+
+`details-rated` uses the owner-approved spare movie "Prexu QA Rated (2026)"
+(a copy of the MP4 H.264 AC3 fixture, ratingKey 6449 when it was added). If
+it has no ratings yet, the driver matches it to *Night of the Living Dead*
+(1968) through the app's own Fix Match dialog and waits for Plex to fetch the
+ratings; later runs only read it. The driver finds the movie by its file
+path, because after the match it carries the film's title. That is the journey's one write to the
+server. Without that movie it falls back to the first rated QA item and is
+NOT_RUN when there is none. `details-skeleton` holds the item request of one
+not-yet-visited QA movie until the loading skeleton has been captured in
+Full and Reduced (at most 30 s), then checks the page still loads.
+
+For the split post-play screen (BAD-665), run `PREXU_JOURNEY_SHELL=1
+PREXU_JOURNEY_POSTPLAY=1` with `PREXU_JOURNEY_SCREENSHOTS` and
+`PREXU_JOURNEY_EFFECTS_SIZE` (`1920x1080`, `1280x800`, `2560x1080` or
+`3440x1440`). The driver (`postplay-driver.js`) signs in, picks Dark, plays
+"Prexu QA Seasons" S01E01 from its detail page (building the automatic episode
+queue), seeks to 94 % and waits for "Playing next". It unticks AUTO PLAY ON
+with a real click so nothing starts during the captures, waits for the season
+rows and related posters, and captures post-play in Full, Reduced, and Full
+with `data-theme="light"` set on `<html>` (post-play must stay dark). The
+report records the grid columns, the side panel's `backdrop-filter` (must be
+`none`, BAD-639), season rows and the highlighted next episode, related tiles,
+and the pill's `backdrop-filter` in Full and Reduced. AUTO PLAY ON is ticked
+again and post-play is left with Stop. Playback updates the QA account's watch
+state for S01E01, as any play does.
+
+For the player's feature-inventory pass (BAD-649 items PC, PM, PK and MP), run
+`PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_PLAYERCHROME=1
+PREXU_JOURNEY_PLAYER_INVENTORY=1` with the same screenshot and size variables
+(driver `player-inventory-driver.js`). On "Prexu QA Seasons" S01E02 it uses
+every bar control with real clicks: seek, play/pause, ±10 s, ±30 s, mute,
+the volume slider on hover, speed through the native select, fullscreen,
+previous and next episode, the subtitle panel tabs, audio, enhancements, queue,
+More, minimize (mini chrome, its pause and +10 s, Restore) and pop-out. It also
+presses every shortcut as a real key. The report holds one fact per inventory id
+under `effectsReport.items`. Chapter navigation needs a QA movie with two or
+more chapters, and the skip pill needs a QA Seasons episode with an intro or
+credits marker. Without them those facts fail with the reason. Xvfb has no
+window manager, so xdotool cannot reach a fullscreen window: the driver leaves
+fullscreen with a DOM click, and "Esc exits fullscreen" goes under
+`notVerified`.
+
+For Settings, search, Downloads and Requests (BAD-666), run
+`PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_SCREENS=1` with the same screenshot and
+size variables (driver `screens-driver.js`). Journey `screens-settings-controls`
+drives the Settings controls through real input. It checks the category nav,
+which is the side list or the narrow-window select (`settings-narrow-nav`, at
+`800x600`). It runs a settings search for "subtitle" and clears it with Escape.
+It toggles Show Skip Intro until the row reads "Saved" and then puts it back.
+It opens the subtitle colour picker and cancels it. It also edits the custom
+relay URL and leaves the page, which must raise "Discard unsaved changes?";
+the run picks Keep editing and then Cancel. Journey `screens-parental` (ST-40)
+needs the QA account's managed Home user "QA Kid" (BAD-731). It opens Edit,
+enables restrictions, picks a rating with the keyboard, cancels, picks again
+and saves, then disables restrictions and saves again, so the user ends on
+"No restrictions". The restrictions live in the app's own profile on this
+device; nothing is written to plex.tv. Without a relay it only opens the
+request form. For the request form end to end (RQ-02, BAD-721), also set
+`PREXU_JOURNEY_ACTOR_RELAY_URL` to a loopback relay that has `TMDB_API_KEY`,
+reached through `relay-cors-proxy.mjs` (it adds CORS for loopback origins and
+passes `/ws` through):
+
+```sh
+TMDB_API_KEY="$PREXU_QA_TMDB_API_KEY" RUST_LOG=warn \
+  /path/to/prexu-relay --host 127.0.0.1 --port 18790 --public-url ws://127.0.0.1:18790/ws &
+node scripts/real-journeys/relay-cors-proxy.mjs 18791 18790 &
+PREXU_JOURNEY_ACTOR_RELAY_URL=ws://127.0.0.1:18791/ws ...
+```
+
+The driver points the app at that relay, connects Watch Together, searches TMDb
+for "Fight Club", picks the result, confirms, submits, and requires
+"Request Submitted!" and the request in the Requests list, capturing
+`requests-{results,confirm,submitted,listed}` in Full and Reduced (journey
+`screens-request-submit`). Only the TMDb search goes past loopback. Never pass
+the key to the runner itself, only to the relay process.
+
+Add `PREXU_JOURNEY_HOME_INVENTORY=1` for the feature-inventory pass of those
+screens (`home-inventory-driver.js`, BAD-649 items CD, HM, LB, CO, PL, HI,
+ST-23/25). It uses real X input (clicks, right-clicks, arrow keys, typing)
+and records `{ ok, detail }` per inventory id under `effectsReport.inventory`,
+with one screenshot per state (`shell-<size>-inv-*.png`, and
+`inv-diag-<id>.png` for a failed item). It needs the QA fixtures from BAD-710
+(sections "Prexu QA Continue" and "Prexu QA Continue Shows", items on deck)
+and the collection "Prexu QA Continue Pair" (5156) in section 6. Unlike the
+read-only pass it writes to the QA server: it creates, reorders, renames and
+deletes a playlist "Prexu QA BAD663 Temp", marks one Recently Added movie
+watched and back, and plays the Continue items for a few seconds (Play All
+and Shuffle), which moves their resume points. Put the resume points back
+afterwards (`/:/timeline` with `state=stopped` for 4952 at 120000, 4953 at
+330000 and 4957 at 200000). The Settings changes stay in the run's
+throwaway profile. Parental filtering, the restricted-item lock and the
+per-section error card are not exercised: the QA server has no managed user
+and no way to fail one dashboard request.
+
+Add `PREXU_JOURNEY_SHELL_EXTRA=1` for the shell rows the main pass does not
+reach (BAD-699, driver `shell-extra-driver.js`). The runner holds the first
+sign-in PIN, so nobody signs in: the driver clicks Copy sign-in link (the
+runner compares the X clipboard with the held URL and reports only whether it
+matched) and then Cancel, and checks that no token is stored. The second
+attempt signs in. A real right-click (X button 3) on a rail library entry must
+open the section menu on screen; Escape closes it. The selected server address
+is then switched to the runner's throttled proxy in front of the QA server, a
+real click starts a QA Seasons episode download, and the rail Downloads badge
+must show 1. The runner then closes the proxy mid-download: the offline banner
+must appear without any other action, and the driver records how long it took,
+the route, and the recovery when discovery re-resolves the server's real
+address. Set `PREXU_JOURNEY_EXPECT_UPDATE=1` with a binary built at an older
+version (`TAURI_CONFIG='{"version":"0.8.2",...}'`) to also require the rail
+update badge from the real release feed. The QA episode's watch state must be
+unchanged at the end.
+
+For floating-pill readability and search activation (BAD-706), add
+`PREXU_JOURNEY_SHELL_SEARCH=1` to `PREXU_JOURNEY_SHELL=1` (driver
+`shell-search-driver.js`; sizes 800x600, 1280x800 or 1920x1080). After the
+real PIN sign-in and Dark theme, the driver replaces the Home hero's image
+with a generated near-white image (a bright window) and then a near-black one,
+and captures the idle pills and the field after a real click on the rail's
+Search entry, in Full and Reduced. Every activation must focus the field and
+set the active state on the field, the rail entry and the page dim; a real
+Escape must return focus to the rail entry. Then, with real keys: Shift+Tab
+from Watch Together into the field and Escape back, Ctrl+K from a hero control
+and Escape back, typing `qa` straight after a rail click, a second rail click
+that keeps focus and text, and Escape after typing. Measure the screenshots
+with
+`node scripts/real-journeys/measure-shell-contrast.mjs REPORT.json SHOTS_DIR`:
+text and placeholder need 4.5:1, enabled icons and pill edges 3:1 (disabled
+Back/Forward are listed separately). Add `PREXU_JOURNEY_SHELL_SEARCH_BASELINE=1`
+to record an older build without failing its checks. The last stage
+(`shell-search-results`, BAD-726) types `qa` on Home with real keys (the
+suggestions list must open and the page must stay on Home), presses Return
+(the results page must open with the list closed), then types ` sea` and
+Down there (the page must follow the query, the list must stay closed) and
+presses Escape; it captures `home-suggestions`, `results` and `results-typed`.
+
+For the rail Activity ring (BAD-722), add `PREXU_JOURNEY_SHELL_ACTIVITY=1` to
+`PREXU_JOURNEY_SHELL=1` (driver `activity-ring-driver.js`). After the real PIN
+sign-in the driver clears leftover butler tasks on the QA server and keeps the
+`DeepMediaAnalysis` butler task running (a "Butler tasks" activity), then
+checks the ring with the panel closed, with the pointer resting on the
+Activity button (BAD-727), opened by a real click, closed by a
+second real click, opened again and closed with a real Escape, after an X
+unmap/map of the window (what the pop-out tile-break does), and with Reduced
+effects. Each check is 40 readings 50 ms apart (one ring element and one
+animation the whole time, a rising clock, the computed angle within 15° of
+the clock; Reduced: `fx-pulse` with changing opacity) plus four ring crops
+taken straight from the X screen with no paint nudge, which must differ. The
+QA library is small, so the task really ends and restarts about every 10 s;
+each check retries up to four windows, which the old fault (a remount every
+~150 ms) fails every time. The butler task is stopped at the end and the ring
+must disappear. Minimise/restore needs a window manager, so it is not covered
+under Xvfb.
+
 `PREXU_JOURNEY_PORT` (default 1420) moves the runner's Vite server. The debug
 binary must load the same port, so build it with
 `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}' cargo build`.
@@ -588,6 +887,16 @@ directory, and rejects missing, duplicate, or non-PASS required rows.
   byte counts (at least one partial file must be nonempty), completion, TV
   show/season grouping and collapse/expand, delete-confirmation cancellation,
   file deletion, and concurrency Settings values 2, 3 and 1.
+  Add `PREXU_JOURNEY_DOWNLOAD_SCREENS=1` with `PREXU_JOURNEY_EFFECTS_SIZE`
+  (`1920x1080` or `1280x800`) to run the same journey at that size and capture
+  `dl-<size>-<state>-{full,reduced}.png` for the empty page, paused queue, live
+  download, completed grouped list, delete dialog, a real failed download (the
+  run-owned proxy answers media parts with HTTP 500) and its Retry; this adds the
+  `download-screens-*`, `download-failed` and `download-retry` rows. The proxy
+  throttles to 60 ms per 64 KiB so progress is visible. The debug binary's dev
+  URL must match `PREXU_JOURNEY_PORT` (`dev-url-port` row); build with
+  `TAURI_CONFIG='{"build":{"devUrl":"http://localhost:<port>"}}'` to use a port
+  other than 1420.
 - `PREXU_JOURNEY_DOWNLOAD_STORAGE=1`: storage summary and bulk-season warning
   cancellation. Uses the existing debug-only 1-byte free-space override; this
   exercises the warning path, not a physically full disk.
@@ -647,3 +956,44 @@ are separated into `attempt-1` and `attempt-2`. A retry is visible in progress
 output and must be disclosed with acceptance evidence. Cold-link sign-in is itself
 a scenario and is never retried. Scenario, relay-auth, missing-report, and cleanup
 failures are never retried; a second startup failure fails the gate normally.
+
+For the mixed-session leak run (BAD-698), `PREXU_JOURNEY_MIXED_SESSION=1` with
+`PREXU_JOURNEY_MIXED_SECONDS` loops home, libraries, detail, a short QA Pattern
+play/stop, settings and idle without page reloads, writes the app's root pid to
+`PREXU_JOURNEY_PIDFILE` after sign-in and appends in-page counters to
+`PREXU_JOURNEY_STATS`. Use `scripts/perf/mixed-session.sh`; see `scripts/perf/README.md`.
+`PREXU_JOURNEY_MIXED_DETAILS=<n>` (BAD-729, default 0) also opens the first `n`
+library items' detail pages every cycle; the WebKitCache measurement used 20.
+
+For offline watched sync, search failure states and Settings save failures
+(BAD-732), run `PREXU_JOURNEY_OFFLINE_SYNC=1` with `PREXU_JOURNEY_SCREENSHOTS`.
+The fixture is QA Pattern; the runner unscrobbles it first when it is watched
+and puts its watched flag back in cleanup (`service-state-restored`). After sign-in
+the profile's server address becomes the run-owned proxy with a client identifier
+discovery cannot match, so the app cannot switch to the direct route on its own.
+That alone is not enough: with only the proxy closed, the server still saw a
+Prexu session playing the download, from this host. So the app is also started
+with `http(s)_proxy` set to a run-owned forward proxy (`network-gate.mjs`;
+loopback exempt) that the cut closes too, and it reaches nothing off-host until
+the restore. The report's `networkGate` counts connections passed and refused
+during the cut, by kind (plex.tv, plex.direct, address, other; never the host).
+The journey downloads QA Pattern and captures a no-match search. It then cuts the
+route by closing the proxy and the gate and plays the download to EOF. It checks the pending
+watched sync is queued and the server still reports unwatched, then captures the
+search error. It reopens the proxy on the same port and the gate, presses Retry, and waits 45 s
+to see whether the watched state reaches the server while the session keeps
+running (`syncedWhileRunning` in the report; recorded, not enforced). Settings
+"Not saved", Retry and Revert come from a real WebKit localStorage quota
+exhaustion with run-owned filler keys, which are removed afterwards. The quality
+preference ends where it started. After an app restart the server must report
+QA Pattern watched. A failed preference *read* cannot be produced for real in
+WebKit's localStorage; `e2e/settings-page.spec.ts` remains its only evidence.
+The report's `proxyLog` lists times and digit-masked pathnames (never queries)
+of the app's timeline, status and metadata requests through the proxy, with the
+cut, restore, play and EOF marks, for diagnosing a session the server sees.
+When `service-state-restored` fails, `restoreCheck` says what the server still
+reported (offset and watched flag only) or which request failed.
+
+With `PREXU_JOURNEY_DOWNLOAD_SCREENS=1`, the queue journey also downloads QA
+Pattern after Retry and captures the Movies section (`dl-<size>-movie-*`) before
+deleting it.

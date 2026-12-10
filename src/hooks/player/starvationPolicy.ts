@@ -24,6 +24,20 @@ export const STARVATION_POLICY = {
   startGraceMs: 5_000,
   /** Ignore samples this long after a seek or a resume from pause. */
   settleGraceMs: 3_000,
+  /**
+   * After a window resize or a pop-out / mini player / fullscreen change,
+   * samples that overlap the change or this long after it are left out of
+   * the window (BAD-719). They are skipped, not reset, so the rest of the
+   * window still counts.
+   */
+  disturbanceGraceMs: 1_500,
+  /**
+   * At most this much sample time may be skipped for disturbances in any
+   * `disturbanceBudgetWindowMs` span. Past it, samples count again, so a
+   * stream of small resizes cannot hide real starvation for good.
+   */
+  disturbanceBudgetMs: 10_000,
+  disturbanceBudgetWindowMs: 30_000,
 } as const;
 
 export interface FrameSample {
@@ -42,6 +56,12 @@ export interface StarvationDetector {
   noteStart(atMs: number): void;
   /** A seek or resume happened. Resets the window and starts the settle grace. */
   noteSettle(atMs: number): void;
+  /**
+   * The video surface changed size or mode (resize, pop-out, mini player,
+   * fullscreen). Samples overlapping it, plus a short grace, are skipped
+   * within a bounded budget. Does not reset the window.
+   */
+  noteDisturbance(atMs: number): void;
   /** Feed one sample. Returns the window drop ratio when it crosses the threshold, else null. */
   feed(sample: FrameSample): number | null;
   /** Current window ratio (for logging); null if the window is empty. */
@@ -53,6 +73,8 @@ export function createStarvationDetector(
 ): StarvationDetector {
   let window: FrameSample[] = [];
   let ignoreUntil = Number.POSITIVE_INFINITY; // nothing counts before noteStart
+  let disturbedUntil = Number.NEGATIVE_INFINITY;
+  let skipped: { atMs: number; intervalMs: number }[] = [];
 
   const totals = () => {
     let dropped = 0;
@@ -69,15 +91,31 @@ export function createStarvationDetector(
   return {
     noteStart(atMs) {
       window = [];
+      skipped = [];
+      disturbedUntil = Number.NEGATIVE_INFINITY;
       ignoreUntil = atMs + policy.startGraceMs;
     },
     noteSettle(atMs) {
       window = [];
       ignoreUntil = Math.max(ignoreUntil, atMs + policy.settleGraceMs);
     },
+    noteDisturbance(atMs) {
+      disturbedUntil = Math.max(disturbedUntil, atMs + policy.disturbanceGraceMs);
+    },
     feed(sample) {
       if (sample.atMs < ignoreUntil) return null;
       if (!(sample.expected > 0) || sample.intervalMs <= 0) return null;
+      // A sample covers (atMs - intervalMs, atMs]; skip it when that span
+      // starts before the disturbance grace ends and the budget allows.
+      if (sample.atMs - sample.intervalMs < disturbedUntil) {
+        const since = sample.atMs - policy.disturbanceBudgetWindowMs;
+        skipped = skipped.filter((s) => s.atMs > since);
+        const used = skipped.reduce((sum, s) => sum + s.intervalMs, 0);
+        if (used + sample.intervalMs <= policy.disturbanceBudgetMs) {
+          skipped.push({ atMs: sample.atMs, intervalMs: sample.intervalMs });
+          return null;
+        }
+      }
       window.push(sample);
       const cutoff = sample.atMs - policy.windowMs;
       window = window.filter((s) => s.atMs - s.intervalMs >= cutoff - 1);

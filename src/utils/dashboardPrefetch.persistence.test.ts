@@ -1,6 +1,7 @@
 vi.mock("../services/plex-library", () => ({
   getLibrarySections: vi.fn().mockResolvedValue([]),
   getRecentlyAddedBySection: vi.fn().mockResolvedValue([]),
+  getRecentlyAddedShows: vi.fn().mockResolvedValue([]),
   getOnDeck: vi.fn().mockResolvedValue([]),
 }));
 
@@ -11,8 +12,9 @@ it("persists all dashboard lists across a fresh module session", async () => {
   const server = { uri: "https://plex.test", accessToken: "fixture-token", name: "Fixture", clientIdentifier: "fixture" };
   const handle = prefetchDashboardData(server);
   await Promise.all([handle.movies, handle.shows, handle.deck]);
-  const stored = ["movies", "shows", "deck"].map((section) => {
-    const key = `dashboard:${server.uri}:${section}`;
+  const { dashboardCacheKey } = await import("./dashboardCacheKeys");
+  const stored = (["movies", "shows", "deck"] as const).map((section) => {
+    const key = dashboardCacheKey(server.uri, section);
     const raw = localStorage.getItem(`prexu_cache:${key}`);
     expect(raw).not.toBeNull();
     return { key, raw };

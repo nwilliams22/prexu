@@ -441,6 +441,11 @@ struct Compositor {
     /// The composited webview widget (`None` under PREXU_NO_WEBVIEW). Held for
     /// the overlay wake/sleep opaque-region policy (prexu-ertt Phase 1).
     webview: Option<gtk::Widget>,
+    /// Margin ratios last written to the attached mpv by `apply_margin_ratios`
+    /// (BAD-719). The GLArea resize handler skips the six property writes when
+    /// the recomputed ratios equal these — the pop-out's bottom-ratio margin
+    /// is the same at every size. Cleared on mpv attach/detach.
+    applied_margins: Cell<Option<(f64, f64, f64, f64)>>,
 }
 
 // ── Public entry points ────────────────────────────────────────────────────────
@@ -641,6 +646,7 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         gl_fns: Cell::new(None),
         pump_source: RefCell::new(None),
         webview: webview_composited.then(|| webview_widget.clone()),
+        applied_margins: Cell::new(None),
     });
     wire_gl_area(&comp);
     COMPOSITOR.with(|c| *c.borrow_mut() = Some(comp));
@@ -664,6 +670,13 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
         let win = gtk_window.clone();
         let mut checks = 0;
         let mut attempted = false;
+        // BAD-725: the monitor work-area fit waits until this guard is done.
+        crate::window_fit::LINUX_BOOT_GUARD_ACTIVE
+            .store(true, std::sync::atomic::Ordering::Release);
+        let guard_done = || {
+            crate::window_fit::LINUX_BOOT_GUARD_ACTIVE
+                .store(false, std::sync::atomic::Ordering::Release);
+        };
         glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
             checks += 1;
             let (w, h) = win.size();
@@ -717,15 +730,18 @@ pub fn install(window: &WebviewWindow, app: AppHandle) {
                     CONFIGURED.0, CONFIGURED.1
                 );
                 win.resize(CONFIGURED.0, CONFIGURED.1);
+                guard_done();
                 return glib::ControlFlow::Break;
             }
             if !below_min && (attempted || checks >= 10) {
                 log::info!(
                     "[player:linux] boot size guard settled: {w}x{h} (gtk-restore-attempted={attempted})"
                 );
+                guard_done();
                 return glib::ControlFlow::Break;
             }
             if checks >= 12 {
+                guard_done();
                 return glib::ControlFlow::Break;
             }
             glib::ControlFlow::Continue
@@ -744,6 +760,7 @@ pub fn attach_mpv(app: &AppHandle, mpv: Arc<Mpv>) {
         let comp = COMPOSITOR.with(|c| c.try_borrow().ok().and_then(|g| g.clone()));
         match comp {
             Some(comp) => {
+                comp.applied_margins.set(None);
                 match comp.mpv.try_borrow_mut() {
                     Ok(mut g) => *g = Some(mpv),
                     Err(e) => {
@@ -907,6 +924,7 @@ pub fn detach_mpv(app: &AppHandle) {
             if let Ok(mut g) = comp.mpv.try_borrow_mut() {
                 let _ = g.take();
             }
+            comp.applied_margins.set(None);
             // Teardown backstop (prexu-ertt Phase 1): the idle-active=true
             // edge may never arrive from an mpv that is being destroyed —
             // force the overlay quiescent here. Edge-guarded: a no-op when
@@ -960,6 +978,7 @@ fn apply_margin_ratios(comp: &Compositor, ratios: (f64, f64, f64, f64)) {
         log::debug!("[player:linux] apply_margin_ratios: mpv not attached, skipped");
         return;
     };
+    let started = std::time::Instant::now();
     let (left, right, top, bottom) = ratios;
     for (name, value) in [
         ("video-margin-ratio-left", left),
@@ -983,9 +1002,14 @@ fn apply_margin_ratios(comp: &Compositor, ratios: (f64, f64, f64, f64)) {
     if let Err(e) = mpv.set_property("sub-use-margins", use_margins) {
         log::error!("[player:linux] set_property(sub-use-margins, {use_margins}) failed: {e:?}");
     }
+    comp.applied_margins.set(Some(ratios));
+    let elapsed_us = started.elapsed().as_micros();
     log::debug!(
-        "[player:linux] video-margin-ratio applied left={left:.4} right={right:.4} top={top:.4} bottom={bottom:.4} sub-scale={sub_scale:.4} sub-use-margins={use_margins}"
+        "[player:linux] video-margin-ratio applied left={left:.4} right={right:.4} top={top:.4} bottom={bottom:.4} sub-scale={sub_scale:.4} sub-use-margins={use_margins} in {elapsed_us} us"
     );
+    if elapsed_us > 16_000 {
+        log::warn!("[player:linux] margin/sub property writes blocked the main thread for {elapsed_us} us");
+    }
 }
 
 /// Recompute margins from the current `PlayerState::margin_ratios()` (either
@@ -1197,6 +1221,13 @@ fn wire_gl_area(comp: &Rc<Compositor>) {
             area.queue_render();
             let Some(c) = weak.upgrade() else { return };
             if let Some(ratios) = c.app.state::<PlayerState>().margin_ratios(w, h) {
+                // BAD-719: unchanged ratios (always the case for the pop-out's
+                // bottom-ratio margin) need no mpv writes; each write takes
+                // mpv's core lock on this, the render, thread.
+                if c.applied_margins.get() == Some(ratios) {
+                    log::trace!("[player:linux] resize while margin active — ratios unchanged, no writes");
+                    return;
+                }
                 log::debug!(
                     "[player:linux] resize while margin active — recomputed ratios={:?}",
                     ratios

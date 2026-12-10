@@ -247,7 +247,7 @@ function useSegments(
 
   const fromChapters: SegmentRange[] = chapters
     .map((ch) => {
-      const tag = ch.tag.toLowerCase();
+      const tag = (ch.tag ?? "").toLowerCase();
       const isIntro = tag.includes("intro") || tag.includes("opening");
       const isCredits =
         tag.includes("credits") ||

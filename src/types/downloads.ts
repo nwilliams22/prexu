@@ -29,6 +29,8 @@ export interface DownloadItem {
   statusMessage?: string | null;
   /** Epoch ms when download completed */
   completedAt?: number;
+  /** Epoch ms when the user cancelled; drives storage retention. */
+  cancelledAt?: number;
   // Episode metadata
   grandparentTitle?: string;
   parentIndex?: number;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { useSearchSuggestions } from "../hooks/useSearchSuggestions";
 import type { SearchSuggestion } from "../hooks/useSearchSuggestions";
@@ -9,6 +9,13 @@ import {
   removeRecentSearch,
 } from "../services/storage";
 import SearchDropdown, { DROPDOWN_ID, getDropdownItemCount } from "./SearchDropdown";
+import {
+  clearSearchOrigin,
+  rememberSearchOrigin,
+  setShellSearchOpen,
+  takeSearchOrigin,
+  useShellSearchOpen,
+} from "../hooks/useShellSearch";
 
 const DEBOUNCE_MS = 300;
 
@@ -20,9 +27,16 @@ function SearchBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [dropdownWanted, setDropdownWanted] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
+
+  // The results page is itself the live result of the query, so the quick
+  // suggestions dropdown never opens there and its request never runs
+  // (BAD-726). Everywhere else typing shows suggestions; Enter or
+  // "Search all" opens the results page.
+  const onResultsPage = useLocation().pathname === "/search";
+  const isDropdownOpen = dropdownWanted && !onResultsPage;
 
   const { suggestions, isLoading } = useSearchSuggestions(value, isDropdownOpen);
 
@@ -37,7 +51,32 @@ function SearchBar() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+      setShellSearchOpen(false);
+      clearSearchOrigin();
     };
+  }, []);
+
+  // Ctrl/Cmd+K focuses search from anywhere in the shell (BAD-706). Skipped
+  // while a modal dialog is up or the shell is hidden behind the player.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "k") return;
+      const input = inputRef.current;
+      if (!input) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (typeof input.checkVisibility === "function" &&
+          !input.checkVisibility({ visibilityProperty: true } as CheckVisibilityOptions)) {
+        return;
+      }
+      e.preventDefault();
+      if (document.activeElement !== input) {
+        rememberSearchOrigin(document.activeElement);
+        input.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const loadRecents = useCallback(async () => {
@@ -46,7 +85,7 @@ function SearchBar() {
   }, []);
 
   const closeDropdown = useCallback(() => {
-    setIsDropdownOpen(false);
+    setDropdownWanted(false);
     setActiveIndex(-1);
   }, []);
 
@@ -76,26 +115,46 @@ function SearchBar() {
     [navigate, closeDropdown]
   );
 
-  const handleFocus = () => {
+  const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
     if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
-    setIsDropdownOpen(true);
+    rememberSearchOrigin(e.relatedTarget, true);
+    setShellSearchOpen(true);
+    setDropdownWanted(true);
     loadRecents();
   };
 
   const handleBlur = () => {
     blurTimeoutRef.current = setTimeout(() => {
       closeDropdown();
+      setShellSearchOpen(false);
+      clearSearchOrigin();
     }, 150);
+  };
+
+  // Escape leaves search: close the dropdown and give focus back to where
+  // it came from (the rail entry, or whatever was focused before). The typed
+  // text stays so re-opening search picks up where the user left off.
+  const dismiss = () => {
+    if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+    closeDropdown();
+    const origin = takeSearchOrigin();
+    setShellSearchOpen(false);
+    if (origin) origin.focus();
+    else inputRef.current?.blur();
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const q = e.target.value;
     setValue(q);
     setActiveIndex(-1);
-    setIsDropdownOpen(true);
+    setDropdownWanted(true);
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
+    // Only the results page follows the typed text live. Elsewhere the
+    // dropdown is the preview, and navigating would put the results page
+    // underneath it showing the same items twice.
+    if (!onResultsPage) return;
     debounceRef.current = setTimeout(() => {
       if (q.trim()) {
         navigate(`/search?q=${encodeURIComponent(q.trim())}`, { replace: true });
@@ -115,19 +174,19 @@ function SearchBar() {
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
-      if (isDropdownOpen) {
-        closeDropdown();
-        e.preventDefault();
-      } else {
-        handleClear();
-      }
+      e.preventDefault();
+      dismiss();
       return;
     }
+
+    // With no dropdown on the results page, arrows keep their normal
+    // caret behaviour and Enter just commits the query immediately.
+    if (onResultsPage && (e.key === "ArrowDown" || e.key === "ArrowUp")) return;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (!isDropdownOpen) {
-        setIsDropdownOpen(true);
+        setDropdownWanted(true);
         loadRecents();
       }
       setActiveIndex((prev) => (prev + 1) % itemCount);
@@ -137,7 +196,7 @@ function SearchBar() {
     if (e.key === "ArrowUp") {
       e.preventDefault();
       if (!isDropdownOpen) {
-        setIsDropdownOpen(true);
+        setDropdownWanted(true);
         loadRecents();
       }
       setActiveIndex((prev) => (prev <= 0 ? itemCount - 1 : prev - 1));
@@ -200,20 +259,25 @@ function SearchBar() {
   const activeOptionId =
     activeIndex >= 0 ? `search-option-${activeIndex}` : undefined;
 
+  const searchOpen = useShellSearchOpen();
+
   return (
     <div
       role="search"
+      className="shell-search shell-pill"
+      data-shell-search
+      data-active={searchOpen ? "true" : "false"}
       style={{
         ...styles.container,
-        ...(mobile ? { margin: "0 0.5rem", maxWidth: "none" } : {}),
+        ...(mobile ? { width: "auto", flex: 1 } : {}),
       }}
     >
       {/* Magnifying glass icon */}
       <svg
         aria-hidden="true"
         style={styles.icon}
-        width={16}
-        height={16}
+        width={18}
+        height={18}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -240,6 +304,7 @@ function SearchBar() {
         aria-autocomplete="list"
         aria-controls={isDropdownOpen ? DROPDOWN_ID : undefined}
         aria-activedescendant={activeOptionId}
+        className="shell-search-input"
         style={styles.input}
         spellCheck={false}
       />
@@ -247,7 +312,9 @@ function SearchBar() {
       {/* Clear button */}
       {value && (
         <button
+          type="button"
           onClick={handleClear}
+          className="shell-search-clear"
           style={styles.clearButton}
           aria-label="Clear search"
         >
@@ -289,28 +356,24 @@ const styles: Record<string, React.CSSProperties> = {
   container: {
     display: "flex",
     alignItems: "center",
-    flex: 1,
-    maxWidth: "400px",
-    margin: "0 1.5rem",
-    background: "var(--bg-primary)",
-    borderRadius: "8px",
-    border: "1px solid var(--border)",
-    padding: "0 0.5rem",
-    height: "34px",
+    minWidth: 0,
+    padding: "0 0.5rem 0 1rem",
+    height: "44px",
     position: "relative",
   },
   icon: {
-    color: "var(--text-secondary)",
     flexShrink: 0,
   },
   input: {
     flex: 1,
     background: "transparent",
     border: "none",
+    // The focus indicator is the whole pill (.shell-search[data-active]
+    // in Rail.css): accent border, ring, solid surface (BAD-706).
     outline: "none",
-    color: "var(--text-primary)",
-    fontSize: "0.85rem",
+    fontSize: "var(--fs-body)",
     padding: "0 0.5rem",
+    minWidth: 0,
     height: "100%",
   },
   clearButton: {
@@ -318,7 +381,6 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     background: "transparent",
-    color: "var(--text-secondary)",
     padding: "2px",
     borderRadius: "4px",
     flexShrink: 0,

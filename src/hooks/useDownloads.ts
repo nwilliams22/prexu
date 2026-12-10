@@ -15,6 +15,7 @@ import {
 } from "../services/downloads";
 import { confirmDownloadCapacity } from "../services/download-capacity";
 import { getDownloadItems, saveDownloadItems } from "../services/storage";
+import { evictStaleDownloadRows } from "../services/storage/downloads";
 import { artworkKey, loadDownloadArtwork, deleteDownloadArtwork, pruneDownloadArtwork } from "../services/download-artwork";
 import { logger } from "../services/logger";
 import type { DownloadItem, DownloadProgressEvent } from "../types/downloads";
@@ -123,7 +124,22 @@ export function useDownloadsState(
 
   // Load saved download metadata on mount
   useEffect(() => {
-    getDownloadItems().then(async (saved) => {
+    getDownloadItems().then(async (stored) => {
+      // Drop cancelled rows past retention (prexu-wl3b.10). Clear any partial
+      // a paused-then-cancelled item left behind, unless a kept row shares
+      // its on-disk directory (keyed by ratingKey).
+      const { kept: saved, evicted, changed } = evictStaleDownloadRows(stored, Date.now());
+      if (changed) {
+        // The persist effect below writes `saved` on the first loaded render.
+        if (evicted.length) logger.info("downloads", `Evicted ${evicted.length} stale cancelled row(s)`);
+        const keptKeys = new Set(saved.map((d) => d.ratingKey));
+        for (const item of evicted) {
+          if (keptKeys.has(item.ratingKey)) continue;
+          void deleteDownloadService(item.ratingKey).catch(() => {
+            logger.warn("downloads", "Evicted row cleanup failed");
+          });
+        }
+      }
       await pruneDownloadArtwork(saved).catch(() => {
         logger.warn("downloads", "Artwork cache cleanup unavailable");
       });
@@ -401,7 +417,7 @@ export function useDownloadsState(
     setDownloads((prev) =>
       prev.map((d) =>
         d.ratingKey === ratingKey
-          ? { ...d, status: "cancelled" as const }
+          ? { ...d, status: "cancelled" as const, cancelledAt: Date.now() }
           : d,
       ),
     );

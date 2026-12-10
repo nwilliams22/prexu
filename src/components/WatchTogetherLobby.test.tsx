@@ -50,7 +50,8 @@ describe("WatchTogetherLobby", () => {
     await user.click(screen.getByRole("button", { name: "Remove joining" }));
     expect(p.onRemoveParticipant).toHaveBeenNthCalledWith(1, "missing");
     expect(p.onRemoveParticipant).toHaveBeenNthCalledWith(2, "joining");
-    const hostRow = screen.getByText("host (Host)").closest("li")!;
+    const hostRow = screen.getByText("Host").closest("li")!;
+    expect(within(hostRow).getByText("host")).toBeInTheDocument();
     expect(within(hostRow).queryByRole("button")).not.toBeInTheDocument();
   });
 

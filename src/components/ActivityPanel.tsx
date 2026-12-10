@@ -11,9 +11,14 @@ import type { PlexActivity, PlexSession } from "../services/plex-activity";
 
 interface ActivityPanelProps {
   onClose: () => void;
+  /** Placement override (the rail opens it fixed, beside the button). */
+  style?: React.CSSProperties;
+  /** The button that toggles the panel. A press on it is not an outside
+   *  click: it would close the panel and the same click would reopen it. */
+  anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
-function ActivityPanel({ onClose }: ActivityPanelProps) {
+function ActivityPanel({ onClose, style, anchorRef }: ActivityPanelProps) {
   const { activities, sessions } = useServerActivity();
   const { server } = useAuth();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -21,7 +26,9 @@ function ActivityPanel({ onClose }: ActivityPanelProps) {
   // Close on outside click
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (anchorRef?.current?.contains(target)) return;
+      if (panelRef.current && !panelRef.current.contains(target)) {
         onClose();
       }
     };
@@ -33,7 +40,7 @@ function ActivityPanel({ onClose }: ActivityPanelProps) {
       clearTimeout(timer);
       document.removeEventListener("mousedown", handleClick);
     };
-  }, [onClose]);
+  }, [onClose, anchorRef]);
 
   // Close on Escape
   useEffect(() => {
@@ -47,7 +54,7 @@ function ActivityPanel({ onClose }: ActivityPanelProps) {
   const isEmpty = activities.length === 0 && sessions.length === 0;
 
   return (
-    <div ref={panelRef} style={styles.panel} role="dialog" aria-label="Server activity">
+    <div ref={panelRef} style={{ ...styles.panel, ...style }} role="dialog" aria-label="Server activity">
       <h3 style={styles.heading}>Activity</h3>
 
       {isEmpty && (

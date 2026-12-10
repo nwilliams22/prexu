@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "./useAuth";
 import { useLibrary } from "./useLibrary";
 import { useCompletionCounter } from "./useServerActivity";
-import { getRecentlyAddedBySection, getOnDeck } from "../services/plex-library";
+import { getRecentlyAddedBySection, getRecentlyAddedShows, getOnDeck } from "../services/plex-library";
 import { cacheGet, cacheGetAge, cacheSet, cacheInvalidate } from "../services/api-cache";
 import { onWatchStateChangedDetail } from "../services/watch-state-events";
 import { applyOffsetFloors, DECK_INVALIDATION_DELAY_MS } from "../services/cache-invalidators";
 import { groupRecentlyAdded } from "../utils/groupRecentlyAdded";
+import { dashboardCacheKey, dropLegacyShowsCache } from "../utils/dashboardCacheKeys";
 import { logger } from "../services/logger";
 import type { PlexMediaItem, GroupedRecentItem, LibrarySection } from "../types/library";
 
@@ -31,9 +32,9 @@ const CACHE_TTL = 60 * 60 * 1000;
 // existing visibilitychange handler already treats as "still fresh".
 const STALE_THRESHOLD = 2 * 60 * 1000;
 
-function moviesKey(uri: string) { return `dashboard:${uri}:movies`; }
-function showsKey(uri: string) { return `dashboard:${uri}:shows`; }
-function deckKey(uri: string) { return `dashboard:${uri}:deck`; }
+function moviesKey(uri: string) { return dashboardCacheKey(uri, "movies"); }
+function showsKey(uri: string) { return dashboardCacheKey(uri, "shows"); }
+function deckKey(uri: string) { return dashboardCacheKey(uri, "deck"); }
 
 /**
  * Whether a cache entry aged `ageMs` is fresh enough to skip a mount-time
@@ -171,13 +172,15 @@ export function useDashboard(): UseDashboardResult {
     async (cancel: { cancelled: boolean }, tvSections: LibrarySection[], uri: string, token: string) => {
       const startedAt = performance.now();
       try {
-        const items = await getRecentlyAddedBySection(uri, token, tvSections, 30, (partial) => {
+        // BAD-705: the Home hub is grouped by Plex, so one bulk-added
+        // series no longer uses up the whole row. Keep the order it returns.
+        const items = await getRecentlyAddedShows(uri, token, tvSections, (partial) => {
           if (cancel.cancelled || partial.length === 0) return;
           setRecentShowsIfChanged(groupRecentlyAdded(partial));
           setLoading(prev => prev.shows ? { ...prev, shows: false } : prev);
         });
         if (cancel.cancelled) return;
-        const grouped = groupRecentlyAdded(items.sort((a, b) => b.addedAt - a.addedAt));
+        const grouped = groupRecentlyAdded(items);
         setRecentShowsIfChanged(grouped);
         setErrors((prev) => (prev.shows === null ? prev : { ...prev, shows: null }));
         cacheSet(showsKey(uri), grouped, CACHE_TTL, true);
@@ -232,6 +235,37 @@ export function useDashboard(): UseDashboardResult {
   const serverUri = server?.uri;
   const serverToken = server?.accessToken;
 
+  // BAD-708: coalesce library-notification refreshes. Emptying the Plex trash
+  // (or any scan) sends a burst of activity/timeline notifications, and each
+  // one used to call refresh() on its own. Every refresh re-ran the fetch
+  // effects; the cleanup only discarded the earlier response, so the earlier
+  // request still went to the server — 7 identical recentlyAdded requests
+  // landed in the same second in the owner's log. Now a notification starts a
+  // refresh only when no dashboard fetch is in flight. Otherwise it marks one
+  // trailing refresh, which starts when the in-flight fetches settle, so the
+  // final state still reflects everything the burst changed.
+  const inFlightRef = useRef(0);
+  const libraryRefreshQueuedRef = useRef(false);
+  const libraryRefreshPendingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const refreshRef = useRef<(section?: DashboardSection) => void>(() => {});
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const trackFetch = useCallback((section: DashboardSection, run: Promise<void>) => {
+    inFlightRef.current += 1;
+    void run.finally(() => {
+      inFlightRef.current -= 1;
+      if (inFlightRef.current > 0 || !libraryRefreshPendingRef.current || !mountedRef.current) return;
+      libraryRefreshPendingRef.current = false;
+      logger.debug("dashboard", "trailing refresh after library notifications", { lastSection: section });
+      libraryRefreshQueuedRef.current = true;
+      refreshRef.current();
+    });
+  }, []);
+
   // Movies effect — stale-while-revalidate (prexu-6qi5.3): a fresh cache
   // entry (aged <= STALE_THRESHOLD) is rendered and the refetch is skipped
   // entirely, so re-entering Dashboard shortly after leaving it paints from
@@ -253,14 +287,15 @@ export function useDashboard(): UseDashboardResult {
       return () => { cancel.cancelled = true; };
     }
     logger.debug("api", "dashboard movies refetch triggered", { ageMs, hadCache: !!cached });
-    fetchMovies(cancel, movieSections, serverUri, serverToken);
+    trackFetch("movies", fetchMovies(cancel, movieSections, serverUri, serverToken));
     return () => { cancel.cancelled = true; };
-  }, [serverUri, serverToken, sectionsKey, movieSections, refreshTriggers.movies, fetchMovies, setRecentMoviesIfChanged]);
+  }, [serverUri, serverToken, sectionsKey, movieSections, refreshTriggers.movies, fetchMovies, setRecentMoviesIfChanged, trackFetch]);
 
   // Shows effect — same fresh-cache-skips-refetch policy as movies above.
   useEffect(() => {
     if (!serverUri || !serverToken || sectionsKey === "") return;
     const cancel = { cancelled: false };
+    dropLegacyShowsCache(serverUri);
     const key = showsKey(serverUri);
     const cached = cacheGet<GroupedRecentItem[]>(key);
     const ageMs = cacheGetAge(key);
@@ -273,9 +308,9 @@ export function useDashboard(): UseDashboardResult {
       return () => { cancel.cancelled = true; };
     }
     logger.debug("api", "dashboard shows refetch triggered", { ageMs, hadCache: !!cached });
-    fetchShows(cancel, tvSections, serverUri, serverToken);
+    trackFetch("shows", fetchShows(cancel, tvSections, serverUri, serverToken));
     return () => { cancel.cancelled = true; };
-  }, [serverUri, serverToken, sectionsKey, tvSections, refreshTriggers.shows, fetchShows, setRecentShowsIfChanged]);
+  }, [serverUri, serverToken, sectionsKey, tvSections, refreshTriggers.shows, fetchShows, setRecentShowsIfChanged, trackFetch]);
 
   // Deck effect — same policy. Composes with cache-invalidators.ts (PR #50):
   // an invalidated deck entry is simply absent, so cacheGetAge returns null,
@@ -296,9 +331,15 @@ export function useDashboard(): UseDashboardResult {
       return () => { cancel.cancelled = true; };
     }
     logger.debug("api", "dashboard deck refetch triggered", { ageMs, hadCache: !!cached });
-    fetchDeck(cancel, serverUri, serverToken);
+    trackFetch("deck", fetchDeck(cancel, serverUri, serverToken));
     return () => { cancel.cancelled = true; };
-  }, [serverUri, serverToken, sectionsKey, refreshTriggers.deck, fetchDeck, setOnDeckIfChanged]);
+  }, [serverUri, serverToken, sectionsKey, refreshTriggers.deck, fetchDeck, setOnDeckIfChanged, trackFetch]);
+
+  // Runs after the three fetch effects above in the same commit, so any fetch
+  // a queued refresh started is already counted in inFlightRef.
+  useEffect(() => {
+    libraryRefreshQueuedRef.current = false;
+  }, [refreshTriggers]);
 
   const refresh = useCallback(
     (section?: DashboardSection) => {
@@ -314,6 +355,7 @@ export function useDashboard(): UseDashboardResult {
     },
     [serverUri],
   );
+  refreshRef.current = refresh;
 
   // Refresh Continue Watching when playback stops (resume offset cleared on an
   // early stop, or a new offset recorded). The player overlay never remounts
@@ -376,14 +418,28 @@ export function useDashboard(): UseDashboardResult {
     };
   }, [refresh, patchDeckOffset]);
 
-  // Auto-refresh on server activity completion
+  // Auto-refresh on server activity completion, coalesced (BAD-708): at most
+  // one refresh in flight plus one trailing refresh, however many
+  // notifications arrive. `libraryRefreshQueuedRef` covers the gap between
+  // calling refresh() and the fetch effects starting.
   const prevCompletion = useRef(completionCounter);
   useEffect(() => {
     if (completionCounter > prevCompletion.current) {
       prevCompletion.current = completionCounter;
+      if (inFlightRef.current > 0 || libraryRefreshQueuedRef.current) {
+        if (!libraryRefreshPendingRef.current) {
+          logger.debug("dashboard", "library notification during refresh, trailing refresh queued", {
+            inFlight: inFlightRef.current,
+          });
+        }
+        libraryRefreshPendingRef.current = true;
+        return;
+      }
+      logger.debug("dashboard", "refresh after library notification", { completionCounter });
+      libraryRefreshQueuedRef.current = !!serverUri;
       refresh();
     }
-  }, [completionCounter, refresh]);
+  }, [completionCounter, refresh, serverUri]);
 
   // Stale-on-visibility refresh
   const lastFetchTime = useRef(Date.now());

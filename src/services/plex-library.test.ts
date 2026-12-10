@@ -5,6 +5,7 @@ import {
   searchLibrary,
   markAsWatched,
   markAsUnwatched,
+  getItemsMetadata,
 } from "./plex-library";
 
 // Mock plex-api module
@@ -447,5 +448,34 @@ describe("plex-library — async functions", () => {
         markAsUnwatched("https://server:32400", "token", "123")
       ).rejects.toThrow("Failed to mark as unwatched");
     });
+  });
+});
+
+// BAD-711: the season page's full cast comes from batched episode metadata.
+describe("getItemsMetadata", () => {
+  beforeEach(() => {
+    mockServerFetch.mockReset();
+    cacheClear();
+  });
+
+  it("fetches a 25-episode season in one batched request", async () => {
+    const keys = Array.from({ length: 25 }, (_, i) => String(100 + i));
+    mockServerFetch.mockResolvedValue(
+      jsonResponse({ MediaContainer: { Metadata: keys.map((ratingKey) => ({ ratingKey })) } }),
+    );
+    const items = await getItemsMetadata("https://plex.test", "tok", keys);
+    expect(mockServerFetch).toHaveBeenCalledTimes(1);
+    expect(mockServerFetch.mock.calls[0]!.map(String).join(" ")).toContain(`/library/metadata/${keys.join(",")}`);
+    expect(items).toHaveLength(25);
+  });
+
+  it("splits long seasons into batches of 50", async () => {
+    const keys = Array.from({ length: 120 }, (_, i) => String(i + 1));
+    mockServerFetch.mockImplementation(() =>
+      Promise.resolve(jsonResponse({ MediaContainer: { Metadata: [{ ratingKey: "x" }] } })),
+    );
+    const items = await getItemsMetadata("https://plex.test", "tok", keys);
+    expect(mockServerFetch).toHaveBeenCalledTimes(3);
+    expect(items).toHaveLength(3);
   });
 });

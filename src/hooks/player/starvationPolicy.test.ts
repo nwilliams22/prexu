@@ -70,6 +70,64 @@ describe("createStarvationDetector", () => {
     expect(out.findIndex((r) => r !== null)).toBe(9);
   });
 
+  // BAD-719: the owner's pop-out resize — 12 then 1 dropped frames in the
+  // two samples around a one-second resize of an otherwise clean 4K play.
+  function ownerResizeBurst(d: ReturnType<typeof createStarvationDetector>, resize: boolean) {
+    d.noteStart(0);
+    const clean = run(d, 0, 15, 0); // t=1..15 s
+    if (resize) {
+      for (let t = 15_000; t <= 16_100; t += 100) d.noteDisturbance(t);
+    }
+    return [
+      ...clean,
+      d.feed({ atMs: 16_000, dropped: 12, expected: 24, intervalMs: 1000 }),
+      d.feed({ atMs: 17_000, dropped: 1, expected: 24, intervalMs: 1000 }),
+      ...run(d, 17_000, 10, 0),
+    ];
+  }
+
+  it("the owner's resize burst crosses 5% when nothing marks it", () => {
+    const out = ownerResizeBurst(createStarvationDetector(), false);
+    expect(out.find((r) => r !== null)).toBeCloseTo(13 / 240);
+  });
+
+  it("a resize burst does not raise the offer", () => {
+    const out = ownerResizeBurst(createStarvationDetector(), true);
+    expect(out.every((r) => r === null)).toBe(true);
+  });
+
+  it("a disturbance does not reset the window", () => {
+    const d = createStarvationDetector();
+    d.noteStart(0);
+    run(d, 0, 12, 6); // t=5..12 counted: 8 s at 25 %
+    d.noteDisturbance(12_200);
+    // t=13 and t=14 overlap the grace (until 13.7 s) and are skipped; t=15
+    // counts and the window still holds the earlier drops.
+    expect(d.feed({ atMs: 13_000, dropped: 6, expected: 24, intervalMs: 1000 })).toBeNull();
+    expect(d.feed({ atMs: 14_000, dropped: 6, expected: 24, intervalMs: 1000 })).toBeNull();
+    expect(d.feed({ atMs: 15_000, dropped: 6, expected: 24, intervalMs: 1000 })).toBeCloseTo(0.25);
+  });
+
+  it("steady drops with no resize still raise the offer", () => {
+    const d = createStarvationDetector();
+    d.noteStart(0);
+    const out = run(d, 0, 30, 2); // 8.3 %
+    expect(out.some((r) => r !== null)).toBe(true);
+  });
+
+  it("repeated small resizes cannot hide steady drops for good", () => {
+    const d = createStarvationDetector();
+    d.noteStart(0);
+    let fired: number | null = null;
+    // A resize every 1.5 s, forever, while 25 % of frames drop.
+    for (let i = 1; i <= 60 && fired === null; i++) {
+      const t = i * 1000;
+      if (t % 1500 === 0 || (t - 500) % 1500 === 0) d.noteDisturbance(t - 200);
+      fired = d.feed({ atMs: t, dropped: 6, expected: 24, intervalMs: 1000 });
+    }
+    expect(fired).not.toBeNull();
+  });
+
   it("skips samples with no expected frames", () => {
     const d = createStarvationDetector();
     d.noteStart(0);
@@ -83,6 +141,9 @@ describe("createStarvationDetector", () => {
       windowMs: 10_000,
       startGraceMs: 5_000,
       settleGraceMs: 3_000,
+      disturbanceGraceMs: 1_500,
+      disturbanceBudgetMs: 10_000,
+      disturbanceBudgetWindowMs: 30_000,
     });
   });
 });

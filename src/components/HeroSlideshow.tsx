@@ -131,7 +131,9 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
 
   const slide = slides[activeIndex];
   if (!slide) return null;
-  const heroHeight = mobile ? 380 : tablet ? 500 : 620;
+  // Full-bleed Cinema hero (BAD-663): tall enough to read as the page's
+  // art, short enough that the Continue row shows at 1280x800.
+  const heroHeight = mobile ? 380 : tablet ? 500 : "clamp(440px, 60vh, 680px)";
 
   const goTo = (idx: number) => {
     setActiveIndex(idx);
@@ -179,6 +181,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             decoding="async"
             loading={i === activeIndex ? "eager" : "lazy"}
             data-testid="hero-backdrop"
+            className="hero-backdrop"
             onLoad={i === 0 ? handleFirstBackdropLoad : undefined}
             style={{
               ...styles.backdrop,
@@ -196,34 +199,14 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
       <div
         style={{
           ...styles.content,
-          padding: mobile ? "1rem 1rem 2.5rem" : "2rem 3rem 3rem",
+          padding: mobile
+            ? "1rem 1rem 2.5rem"
+            : "var(--space-6) var(--page-gutter) var(--space-7)",
         }}
       >
         {slide.category && (
           <div style={styles.categoryRow}>
             <span style={styles.category}>{slide.category}</span>
-            {slide.category === "Recommended for You" && onDismiss && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  // Advance to next slide before removing
-                  if (slides.length > 1) {
-                    setActiveIndex((prev) =>
-                      prev >= slides.length - 1 ? 0 : prev,
-                    );
-                  }
-                  onDismiss(slide.ratingKey);
-                }}
-                style={styles.dismissButton}
-                aria-label="Dismiss recommendation"
-              >
-                <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-                <span>Not interested</span>
-              </button>
-            )}
           </div>
         )}
 
@@ -236,7 +219,11 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
           <h2
             style={{
               ...styles.title,
-              fontSize: mobile ? "1.5rem" : tablet ? "2rem" : "2.5rem",
+              fontSize: mobile
+                ? "var(--fs-section)"
+                : tablet
+                  ? "var(--fs-title)"
+                  : "clamp(var(--fs-title), 3.75vw, var(--fs-display-xl))",
             }}
           >
             {slide.title}
@@ -250,7 +237,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             <p
               style={{
                 ...styles.summary,
-                maxWidth: mobile ? "100%" : "50%",
+                maxWidth: mobile ? "100%" : "min(620px, 50%)",
               }}
             >
               {summary}
@@ -280,6 +267,30 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             </svg>
             <span>{slide.progress ? "Continue" : "Play"}</span>
           </button>
+
+          {/* "Not interested" (Recommended slides only; saved) */}
+          {slide.category === "Recommended for You" && onDismiss && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                // Advance to next slide before removing
+                if (slides.length > 1) {
+                  setActiveIndex((prev) =>
+                    prev >= slides.length - 1 ? 0 : prev,
+                  );
+                }
+                onDismiss(slide.ratingKey);
+              }}
+              style={styles.dismissButton}
+              aria-label="Dismiss recommendation"
+            >
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+              <span>Not interested</span>
+            </button>
+          )}
 
           {/* Rating */}
           {slide.rating !== undefined && slide.rating > 0 && (
@@ -380,8 +391,7 @@ const styles: Record<string, React.CSSProperties> = {
     position: "relative",
     width: "100%",
     overflow: "hidden",
-    borderRadius: "12px",
-    marginBottom: "1.5rem",
+    marginBottom: "var(--space-5)",
   },
   backdrop: {
     position: "absolute",
@@ -395,8 +405,10 @@ const styles: Record<string, React.CSSProperties> = {
   gradient: {
     position: "absolute",
     inset: 0,
+    // Art fades into the page at the bottom and darkens behind the text on
+    // the left, so text-1 stays AA on any backdrop.
     background:
-      "linear-gradient(to top, var(--bg-primary) 0%, rgba(0,0,0,0.3) 40%, transparent 70%)",
+      "linear-gradient(to top, var(--bg-0) 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 30%, transparent 62%), linear-gradient(to right, color-mix(in srgb, var(--bg-0) 80%, transparent) 0%, color-mix(in srgb, var(--bg-0) 35%, transparent) 45%, transparent 70%)",
   },
   content: {
     position: "absolute",
@@ -414,44 +426,44 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "0.75rem",
   },
   category: {
-    fontSize: "0.8rem",
-    fontWeight: 600,
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
     textTransform: "uppercase",
-    letterSpacing: "0.08em",
-    color: "var(--accent)",
-    textShadow: "0 1px 4px rgba(0,0,0,0.5)",
+    letterSpacing: "0.14em",
+    color: "var(--accent-2)",
   },
   dismissButton: {
     display: "inline-flex",
     alignItems: "center",
     gap: "0.35rem",
-    padding: "0.2rem 0.6rem",
-    borderRadius: "4px",
-    background: "rgba(255,255,255,0.12)",
-    color: "rgba(255,255,255,0.7)",
-    fontSize: "0.75rem",
-    fontWeight: 500,
-    border: "none",
+    // Solid, no blur: the hero scrolls with the page (BAD-639).
+    padding: "0.6rem 1.1rem",
+    borderRadius: "var(--r-btn)",
+    background: "var(--bg-2)",
+    color: "var(--text-1)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
+    border: "1px solid var(--border)",
     cursor: "pointer",
-    backdropFilter: "blur(4px)",
     transition: "background 0.15s ease, color 0.15s ease",
   },
   title: {
-    fontWeight: 700,
-    color: "#fff",
-    textShadow: "0 2px 8px rgba(0,0,0,0.6)",
+    fontFamily: "var(--font-display)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.02em",
+    color: "var(--text-1)",
     margin: 0,
-    lineHeight: 1.15,
+    lineHeight: 1.05,
   },
   subtitle: {
-    fontSize: "1rem",
-    color: "rgba(255,255,255,0.8)",
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
     margin: 0,
   },
   summary: {
-    fontSize: "0.9rem",
-    color: "rgba(255,255,255,0.7)",
-    lineHeight: 1.5,
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
+    lineHeight: 1.6,
     margin: 0,
   },
   clickableArea: {
@@ -463,19 +475,19 @@ const styles: Record<string, React.CSSProperties> = {
   actions: {
     display: "flex",
     alignItems: "center",
-    gap: "1rem",
-    marginTop: "0.25rem",
+    gap: "var(--space-3)",
+    marginTop: "var(--space-3)",
   },
   playButton: {
     display: "inline-flex",
     alignItems: "center",
     gap: "0.5rem",
     padding: "0.6rem 1.5rem",
-    borderRadius: "8px",
-    background: "var(--accent)",
+    borderRadius: "var(--r-btn)",
+    background: "var(--accent-grad)",
     color: "var(--on-accent)",
-    fontWeight: 600,
-    fontSize: "0.95rem",
+    fontWeight: 700,
+    fontSize: "var(--fs-body)",
     border: "none",
     cursor: "pointer",
   },
@@ -504,17 +516,16 @@ const styles: Record<string, React.CSSProperties> = {
     width: "48px",
     height: "48px",
     borderRadius: "50%",
-    background: "rgba(0,0,0,0.6)",
-    color: "#fff",
+    background: "var(--bg-2)",
+    color: "var(--text-1)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     padding: 0,
-    border: "none",
+    border: "1px solid var(--border)",
     cursor: "pointer",
     transition: "opacity 0.2s ease",
     zIndex: 3,
-    backdropFilter: "blur(4px)",
   },
   arrowLeft: {
     left: "12px",

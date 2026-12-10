@@ -47,7 +47,9 @@ vi.mock("../services/plex-library", () => ({
   getPlaceholderUrl: vi.fn(() => "http://img.test/placeholder.jpg"),
   getImageSrcSet: vi.fn(() => ""),
   getAllShowEpisodes: vi.fn(() => Promise.resolve([])),
+  getItemsMetadata: (...args: unknown[]) => mockGetItemsMetadata(...args),
 }));
+const mockGetItemsMetadata = vi.hoisted(() => vi.fn(() => Promise.resolve([] as unknown[])));
 
 vi.mock("../components/detail/BulkDownloadButton", () => ({
   default: () => <div data-testid="bulk-download-button" />,
@@ -103,7 +105,15 @@ vi.mock("../components/detail/EpisodeListSection", () => ({
 }));
 
 vi.mock("../components/detail/CastSection", () => ({
-  default: () => <div data-testid="cast-section" />,
+  default: ({ roles, studio }: { roles?: { tag: string; role?: string; thumb?: string }[]; studio?: string }) => (
+    <div data-testid="cast-section" data-studio={studio ?? ""}>
+      {(roles ?? []).map((r) => (
+        <span key={r.tag} data-testid="cast-person" data-thumb={r.thumb ?? ""}>
+          {r.tag}|{r.role ?? ""}
+        </span>
+      ))}
+    </div>
+  ),
 }));
 
 vi.mock("../components/detail/AdminActionsBar", () => ({
@@ -138,6 +148,9 @@ const makeAuth = (overrides: Partial<{ server: typeof testServer | null }> = {})
 const makeDetailData = (
   overrides: Partial<{
     item: Record<string, unknown> | null;
+    episodes: Record<string, unknown>[];
+    parentShow: Record<string, unknown> | null;
+    siblingSeasons: Record<string, unknown>[];
     isLoading: boolean;
     error: string | null;
     refreshItem: () => void;
@@ -146,6 +159,7 @@ const makeDetailData = (
     moreWithActors: { name: string; items: Record<string, unknown>[] }[];
     collectionItems: { collection: Record<string, unknown>; items: Record<string, unknown>[] } | null;
     shelvesLoading: boolean;
+    relatedLoading: boolean;
     collectionLoading: boolean;
     setShowFixMatch: (v: boolean) => void;
   }> = {}
@@ -174,6 +188,9 @@ const makeDetailData = (
   setIsLoading: vi.fn(),
   setEpisodes: vi.fn(),
   ...overrides,
+  // The related row tracks its own flag (BAD-712); unless a test sets it,
+  // it follows the shared shelf flag as it did before the split.
+  relatedLoading: overrides.relatedLoading ?? overrides.shelvesLoading ?? false,
 });
 
 const movieItem = {
@@ -464,6 +481,92 @@ describe("ItemDetail", () => {
       const containerAfter = screen.getByTestId("hero-section").parentElement as HTMLElement;
       expect(containerAfter.style.opacity).toBe("");
       expect(containerAfter.getAttribute("style")).toBe(styleAttrBefore);
+    });
+  });
+  // BAD-711: season pages, with the episode list trimmed like Plex's /children.
+  describe("season page (BAD-711)", () => {
+    const show = {
+      ratingKey: "1",
+      type: "show",
+      title: "Agent Kim Reactivated",
+      year: 2023,
+      studio: "QA Studio",
+      Role: [
+        { tag: "Hana", role: "Signal Keeper", thumb: "/hana.jpg" },
+        { tag: "Ivo", role: "Ferryman", thumb: "/ivo.jpg" },
+        { tag: "June", role: "Clerk", thumb: "/june.jpg" },
+        { tag: "Kit", role: "Radio Voice", thumb: "/kit.jpg" },
+      ],
+    };
+    const season = (key: string, index: number) => ({
+      ratingKey: key, type: "season", title: `Season ${index}`, index, parentRatingKey: "1",
+      leafCount: 1, viewedLeafCount: 0,
+    });
+    const trimmedEpisodes = [
+      { ratingKey: "e1", type: "episode", title: "Ep 1", Role: [{ tag: "Ivo" }, { tag: "Hana" }, { tag: "June" }] },
+    ];
+
+    it("single season: leads with the show's information and shelves, full cast with photos", () => {
+      mockUseItemDetailData.mockReturnValue(
+        makeDetailData({
+          item: season("s1", 1),
+          episodes: trimmedEpisodes,
+          parentShow: show,
+          siblingSeasons: [season("s1", 1)],
+          related: [{ ratingKey: "r1", title: "Related One", thumb: "/r" }],
+          extras: [{ ratingKey: "x1", title: "Trailer", thumb: "/x" }],
+          moreWithActors: [{ name: "Hana", items: [{ ratingKey: "m1", title: "Other Film", thumb: "/m" }] }],
+        }),
+      );
+      renderItemDetail();
+
+      const heroProps = heroSectionCalls.props.at(-1)!;
+      expect(heroProps.singleSeason).toBe(true);
+      expect(heroProps.parentShow).toBe(show);
+      expect(screen.getByTestId("ratings-section")).toBeInTheDocument();
+
+      const people = screen.getAllByTestId("cast-person");
+      expect(people.map((p) => p.textContent)).toEqual([
+        "Hana|Signal Keeper", "Ivo|Ferryman", "June|Clerk", "Kit|Radio Voice",
+      ]);
+      expect(people.every((p) => p.getAttribute("data-thumb"))).toBe(true);
+      expect(screen.getByTestId("cast-section").getAttribute("data-studio")).toBe("QA Studio");
+      expect(mockGetItemsMetadata).not.toHaveBeenCalled();
+
+      expect(screen.getByTestId("row-Extras")).toBeInTheDocument();
+      expect(screen.getByTestId("row-Related Shows")).toBeInTheDocument();
+      expect(screen.getByTestId("row-More with Hana")).toBeInTheDocument();
+      expect(screen.getByTestId("episode-list-section")).toBeInTheDocument();
+    });
+
+    it("several seasons: focused page with the fixed cast and no show shelves", async () => {
+      mockGetItemsMetadata.mockResolvedValueOnce([
+        { ratingKey: "e1", Role: [{ tag: "Ivo", role: "Ferryman", thumb: "/ivo.jpg" }] },
+      ]);
+      mockUseItemDetailData.mockReturnValue(
+        makeDetailData({
+          item: season("s2", 2),
+          episodes: [{ ratingKey: "e1", type: "episode", title: "Ep 1", Role: [{ tag: "Ivo" }] }],
+          parentShow: show,
+          siblingSeasons: [season("s1", 1), season("s2", 2)],
+          related: [{ ratingKey: "r1", title: "Related One", thumb: "/r" }],
+          extras: [{ ratingKey: "x1", title: "Trailer", thumb: "/x" }],
+        }),
+      );
+      renderItemDetail();
+
+      expect(heroSectionCalls.props.at(-1)!.singleSeason).toBe(false);
+      expect(screen.queryByTestId("ratings-section")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("row-Extras")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("row-Related Shows")).not.toBeInTheDocument();
+      expect(screen.getByTestId("cast-section").getAttribute("data-studio")).toBe("");
+
+      // At once: the show's cast with this season's person first, never bare initials.
+      expect(screen.getAllByTestId("cast-person")[0]!.textContent).toBe("Ivo|Ferryman");
+      // Then refined to this season's people from one batched request.
+      expect(mockGetItemsMetadata).toHaveBeenCalledTimes(1);
+      await screen.findByText("Ivo|Ferryman");
+      await vi.waitFor(() => expect(screen.getAllByTestId("cast-person")).toHaveLength(1));
     });
   });
 });

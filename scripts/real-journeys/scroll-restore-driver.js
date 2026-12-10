@@ -68,14 +68,14 @@ async function run() {
     stage = 'native-library-back-anchor';
     // Fresh entry from the sidebar: the first library section listed.
     metrics.step = 0;
-    await until(() => nav() && [...nav().querySelectorAll('button[title]')].some(el => !NON_LIBRARY.has(el.title)));
+    await until(() => nav() && [...nav().querySelectorAll('button[data-section-key]')].some(el => !NON_LIBRARY.has(el.dataset.tip)));
     metrics.step = 1;
-    const candidates = [...nav().querySelectorAll('button[title]')].filter(el => !NON_LIBRARY.has(el.title));
+    const candidates = [...nav().querySelectorAll('button[data-section-key]')].filter(el => !NON_LIBRARY.has(el.dataset.tip));
     metrics.sidebarCandidates = candidates.length;
     // PREXU_JOURNEY_SCROLL_SECTION picks the section (default: Movies).
     const wanted = new RegExp(__SCROLL_SECTION__, 'i');
-    const section = candidates.find(el => wanted.test(el.title)) || candidates[0];
-    const sectionTitle = section.title;
+    const section = candidates.find(el => wanted.test(el.dataset.tip)) || candidates[0];
+    const sectionTitle = section.dataset.tip;
     section.click();
     await until(() => location.pathname.startsWith('/library/'));
     metrics.step = 2;
@@ -161,10 +161,10 @@ async function run() {
 
     stage = 'native-library-fresh-top';
     // Leave via the sidebar and come back via the sidebar: a fresh visit.
-    nav().querySelector('[title="Home"]').click();
+    nav().querySelector('[data-tip="Home"]').click();
     await until(() => location.pathname === '/');
     await sleep(1000);
-    [...nav().querySelectorAll('[title]')].find(el => el.title === sectionTitle).click();
+    [...nav().querySelectorAll('[data-tip]')].find(el => el.dataset.tip === sectionTitle).click();
     await until(() => location.pathname === sectionPath && document.querySelector('[data-grid-index]'));
     await sleep(2000);
     metrics.reentryScrollTop = main().scrollTop;

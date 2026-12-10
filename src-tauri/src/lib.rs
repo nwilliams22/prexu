@@ -1,3 +1,4 @@
+mod window_fit;
 #[cfg(target_os = "windows")]
 mod window_work_area;
 mod downloads;
@@ -734,6 +735,9 @@ pub fn run() {
             );
             builder.build()
         })
+        // After window-state: corrects a tiled/pop-out/fullscreen size the
+        // plugin just saved on exit (BAD-725). Order matters.
+        .plugin(window_fit::exit_plugin())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::default().build());
 
@@ -887,6 +891,11 @@ pub fn run() {
 
                 #[cfg(target_os = "windows")]
                 window_work_area::fit(&window);
+                // BAD-725: keep the restored size inside the monitor the
+                // window opens on, and never save a tiled/pop-out size.
+                #[cfg(target_os = "macos")]
+                window_fit::fit_macos(&window);
+                window_fit::track_main_window(&window);
 
                 // Window is `visible: false` in tauri.conf.json. We do NOT
                 // call window.show() here — the frontend invokes
@@ -958,6 +967,10 @@ pub fn run() {
                     // page and reloads it to Home when it stops answering.
                     // After the compositor install so it sees the final view.
                     webview_watchdog::install(&window);
+
+                    // BAD-725: after the compositor install so it can wait
+                    // for the prexu-jlqt boot size guard to finish.
+                    window_fit::install_linux_boot_fit(&window);
 
                     // Close-time Plex timeline report (prexu-50f), same as the
                     // Windows path: on window close mid-playback the JS unmount

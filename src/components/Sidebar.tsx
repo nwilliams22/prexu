@@ -1,21 +1,43 @@
-import { useState, memo } from "react";
+/**
+ * The app's navigation rail (A · Cinema, BAD-662).
+ *
+ * 76 px of icons with tooltips when collapsed, icons plus labels when
+ * expanded (Settings › Appearance › Sidebar default). Every former sidebar and
+ * top-bar destination lives here: Home, Playlists, Downloads (active count),
+ * Requests (unread count), Search, the library sections (type icon, "new"
+ * dot, right-click / ⋯ menu), and a footer with the activity, update,
+ * settings, expand and account controls passed in by AppLayout.
+ */
+import { useEffect, useRef, useState, memo, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import {
+  ChevronDown,
+  ChevronsLeft,
+  ChevronsRight,
+  Download,
+  Ellipsis,
+  House,
+  Inbox,
+  ListVideo,
+  Search,
+  Settings,
+} from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { useLibrary } from "../hooks/useLibrary";
+import { rememberSearchOrigin, useShellSearchOpen } from "../hooks/useShellSearch";
 import { useDownloads } from "../hooks/useDownloads";
-import { useBreakpoint, isTabletOrBelow } from "../hooks/useBreakpoint";
-import { useServerHealth } from "../hooks/useServerHealth";
+import { useContentRequests } from "../hooks/useContentRequests";
 import {
   scanLibrary,
   refreshLibraryMetadata,
   emptyLibraryTrash,
 } from "../services/plex-library";
+import BrandMark from "./BrandMark";
 import LibraryIcon from "./LibraryIcon";
 import ContextMenu from "./ContextMenu";
 import UpdateNotification from "./UpdateNotification";
-import ServerHealthBadge from "./ServerHealthBadge";
-import NewBadge from "./NewBadge";
 import type { ContextMenuItem } from "./ContextMenu";
+import "./Rail.css";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -23,6 +45,10 @@ interface SidebarProps {
   onNavigate?: () => void;
   newSections?: Set<string>;
   onMarkSectionSeen?: (sectionKey: string) => void;
+  /** Account / activity controls rendered at the foot of the rail. */
+  footer?: ReactNode;
+  /** Hide the expand/collapse toggle (the narrow-window overlay is always expanded). */
+  hideToggle?: boolean;
 }
 
 interface SectionMenuState {
@@ -30,12 +56,17 @@ interface SectionMenuState {
   sectionKey: string;
 }
 
+const ICON = 22;
+
+/** Selector the rail's Search entry focuses (SearchBar's input). */
+export const SHELL_SEARCH_INPUT = '[data-shell-search] input';
+
 /**
  * Isolated downloads badge (prexu-9f4s.1).
  *
  * The badge only needs a COUNT, but download progress mutates the downloads
  * array many times a second (per-byte ticks). Consuming that context in
- * Sidebar itself re-ran the entire Sidebar — including its library-section
+ * Sidebar itself re-ran the entire rail — including its library-section
  * list — on every tick. Subscribing here instead confines those re-renders
  * to this tiny node; when the count is unchanged the rendered number is
  * identical, so the DOM diff is a no-op.
@@ -46,39 +77,169 @@ const DownloadCountBadge = memo(function DownloadCountBadge() {
     (d) => d.status === "downloading" || d.status === "queued",
   ).length;
   if (activeDownloadCount === 0) return null;
-  return <span style={styles.downloadBadge}>{activeDownloadCount}</span>;
+  return (
+    <span className="rail-badge" aria-hidden="true">
+      {activeDownloadCount}
+    </span>
+  );
 });
 
-function Sidebar({ collapsed, onToggle, onNavigate, newSections, onMarkSectionSeen }: SidebarProps) {
+/** Unread content-request count (the former header bell, SH-16). */
+const RequestUnreadBadge = memo(function RequestUnreadBadge() {
+  const { unreadCount } = useContentRequests();
+  if (unreadCount <= 0) return null;
+  return (
+    <span className="rail-badge" aria-hidden="true" data-testid="request-unread-badge">
+      {unreadCount > 99 ? "99+" : unreadCount}
+    </span>
+  );
+});
+
+function RequestsLabel({ children }: { children: (label: string) => ReactNode }) {
+  const { unreadCount } = useContentRequests();
+  return <>{children(unreadCount > 0 ? `Requests, ${unreadCount} unread` : "Requests")}</>;
+}
+
+/**
+ * One tooltip for the whole collapsed rail. It listens for pointer and focus
+ * events on the rail and reads the hovered entry's `data-tip`, so showing a
+ * tooltip re-renders only this node. Fixed-positioned beside the rail, so the
+ * scrolling section list does not clip it.
+ */
+function RailTooltip({ railRef, enabled }: { railRef: React.RefObject<HTMLElement | null>; enabled: boolean }) {
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail || !enabled) {
+      setTip(null);
+      return;
+    }
+    const show = (e: Event) => {
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-tip]");
+      if (!el || !rail.contains(el)) return;
+      // Keyboard focus shows the tooltip only for keyboard users; a mouse
+      // click should not leave a tooltip parked on the clicked item.
+      if (e.type === "focusin" && !el.matches(":focus-visible")) return;
+      const r = el.getBoundingClientRect();
+      setTip({ text: el.dataset.tip ?? "", top: r.top + r.height / 2 });
+    };
+    const hide = () => setTip(null);
+    rail.addEventListener("pointerover", show);
+    rail.addEventListener("focusin", show);
+    rail.addEventListener("pointerleave", hide);
+    rail.addEventListener("focusout", hide);
+    rail.addEventListener("click", hide);
+    rail.addEventListener("scroll", hide, true);
+    return () => {
+      rail.removeEventListener("pointerover", show);
+      rail.removeEventListener("focusin", show);
+      rail.removeEventListener("pointerleave", hide);
+      rail.removeEventListener("focusout", hide);
+      rail.removeEventListener("click", hide);
+      rail.removeEventListener("scroll", hide, true);
+    };
+  }, [railRef, enabled]);
+  if (!tip || !tip.text) return null;
+  return (
+    <div className="rail-tooltip" role="presentation" aria-hidden="true" style={{ top: tip.top }}>
+      {tip.text}
+    </div>
+  );
+}
+
+function Sidebar({
+  collapsed,
+  onToggle,
+  onNavigate,
+  newSections,
+  onMarkSectionSeen,
+  footer,
+  hideToggle = false,
+}: SidebarProps) {
   const { server } = useAuth();
   const { sections, isLoading } = useLibrary();
-  const health = useServerHealth(server);
-  const bp = useBreakpoint();
-  const touchMode = isTabletOrBelow(bp);
   const navigate = useNavigate();
   const location = useLocation();
-  const [hoveredSection, setHoveredSection] = useState<string | null>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<SectionMenuState | null>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
 
-  const isActive = (path: string) => location.pathname === path || (path === "/settings" && location.pathname.startsWith("/settings/"));
+  const isActive = (path: string) =>
+    location.pathname === path ||
+    (path !== "/" && location.pathname.startsWith(`${path}/`));
+
+  // Short windows: the middle list scrolls. Mark which edges have more
+  // entries past them so the CSS can fade that edge (BAD-700).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const above = el.scrollTop > 1;
+      const below = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      el.dataset.moreAbove = above ? "true" : "false";
+      el.dataset.moreBelow = below ? "true" : "false";
+      setMoreBelow(below);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, [sections.length, isLoading]);
+
+  // Keep the active entry in view when the route changes, e.g. opening a
+  // library that sits below the fold of a short rail.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const active = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!el || !active) return;
+    const box = el.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    // Leave room for the edge fade so the entry is not drawn under it.
+    const margin = 28;
+    if (item.top < box.top + margin) {
+      el.scrollTop -= box.top + margin - item.top;
+    } else if (item.bottom > box.bottom - margin) {
+      el.scrollTop += item.bottom - (box.bottom - margin);
+    }
+  }, [location.pathname, sections.length]);
 
   const navigateTo = (path: string) => {
     navigate(path);
     onNavigate?.();
   };
 
-  const iconSize = collapsed ? 24 : 20;
+  const searchOpen = useShellSearchOpen();
 
-  const navItemStyle: React.CSSProperties = {
-    ...styles.navItem,
-    ...(touchMode ? { minHeight: "44px", padding: "0.75rem 1rem" } : {}),
-    ...(collapsed ? { justifyContent: "center", padding: "0.6rem 0", gap: 0 } : {}),
+  // Clicking Search hands focus to the floating field; Escape there returns
+  // it to this entry. Clicking again while search is open keeps the field
+  // focused and its text (the mousedown never takes focus away).
+  const focusSearch = (e: React.MouseEvent<HTMLButtonElement>) => {
+    onNavigate?.();
+    const input = document.querySelector<HTMLInputElement>(SHELL_SEARCH_INPUT);
+    if (!input) {
+      navigate("/search");
+      return;
+    }
+    rememberSearchOrigin(e.currentTarget);
+    input.focus();
   };
 
   const openSectionMenu = (e: React.MouseEvent, sectionKey: string) => {
     e.preventDefault();
     e.stopPropagation();
-    setContextMenu({ position: { x: e.clientX, y: e.clientY }, sectionKey });
+    let { clientX: x, clientY: y } = e;
+    // Keyboard-activated ⋯ has no pointer position; anchor to the button.
+    if (x === 0 && y === 0) {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      x = r.right;
+      y = r.bottom;
+    }
+    setContextMenu({ position: { x, y }, sectionKey });
   };
 
   const buildSectionMenuItems = (sectionKey: string): ContextMenuItem[] => {
@@ -117,245 +278,173 @@ function Sidebar({ collapsed, onToggle, onNavigate, newSections, onMarkSectionSe
     ];
   };
 
+  const expanded = !collapsed;
+
+  const item = (
+    path: string,
+    label: string,
+    icon: ReactNode,
+    opts: { ariaLabel?: string; badge?: ReactNode } = {},
+  ) => (
+    <button
+      type="button"
+      className="rail-item"
+      onClick={() => navigateTo(path)}
+      aria-label={opts.ariaLabel ?? label}
+      aria-current={isActive(path) ? "page" : undefined}
+      data-tip={label}
+    >
+      <span className="rail-icon">
+        {icon}
+        {opts.badge}
+      </span>
+      <span className="rail-label" aria-hidden="true">{label}</span>
+    </button>
+  );
+
   return (
-    <nav aria-label="Main navigation" style={{ ...styles.sidebar, width: collapsed ? 60 : 220 }}>
-      <div style={styles.sectionList}>
-        {/* Home */}
-        <button
-          onClick={() => navigateTo("/")}
-          style={{
-            ...navItemStyle,
-            ...(isActive("/") ? styles.navItemActive : {}),
-          }}
-          title="Home"
-          aria-current={isActive("/") ? "page" : undefined}
-        >
-          <svg
-            aria-hidden="true"
-            width={iconSize}
-            height={iconSize}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            <polyline points="9 22 9 12 15 12 15 22" />
-          </svg>
-          <span style={{
-            ...styles.navLabel,
-            opacity: collapsed ? 0 : 1,
-            width: collapsed ? 0 : "auto",
-          }}>Home</span>
-        </button>
+    <nav
+      ref={railRef}
+      aria-label="Main navigation"
+      className="rail"
+      data-expanded={expanded ? "true" : "false"}
+      data-search-open={searchOpen ? "true" : undefined}
+    >
+      <button
+        type="button"
+        className="rail-logo"
+        onClick={() => navigateTo("/")}
+        aria-label="Prexu home"
+        data-tip="Prexu home"
+      >
+        <BrandMark height={26} />
+        {expanded && <span aria-hidden="true">Prexu</span>}
+      </button>
 
-        {/* Playlists */}
+      <div className="rail-scroll" ref={scrollRef}>
+        {item("/", "Home", <House size={ICON} strokeWidth={2} aria-hidden="true" />)}
         <button
-          onClick={() => navigateTo("/playlists")}
-          style={{
-            ...navItemStyle,
-            ...(isActive("/playlists") ? styles.navItemActive : {}),
+          type="button"
+          className="rail-item"
+          onClick={focusSearch}
+          onMouseDown={(e) => {
+            if (searchOpen) e.preventDefault();
           }}
-          title="Playlists"
-          aria-current={isActive("/playlists") ? "page" : undefined}
+          aria-label="Search"
+          aria-current={isActive("/search") ? "page" : undefined}
+          data-search-entry
+          data-active={searchOpen ? "true" : undefined}
+          data-tip="Search"
         >
-          <svg
-            aria-hidden="true"
-            width={iconSize}
-            height={iconSize}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <line x1={8} y1={6} x2={21} y2={6} />
-            <line x1={8} y1={12} x2={21} y2={12} />
-            <line x1={8} y1={18} x2={21} y2={18} />
-            <line x1={3} y1={6} x2={3.01} y2={6} />
-            <line x1={3} y1={12} x2={3.01} y2={12} />
-            <line x1={3} y1={18} x2={3.01} y2={18} />
-          </svg>
-          <span style={{
-            ...styles.navLabel,
-            opacity: collapsed ? 0 : 1,
-            width: collapsed ? 0 : "auto",
-          }}>Playlists</span>
-        </button>
-
-        {/* Downloads */}
-        <button
-          onClick={() => navigateTo("/downloads")}
-          style={{
-            ...navItemStyle,
-            ...(isActive("/downloads") ? styles.navItemActive : {}),
-          }}
-          title="Downloads"
-          aria-current={isActive("/downloads") ? "page" : undefined}
-        >
-          <span style={{ position: "relative", display: "inline-flex" }}>
-            <svg
-              aria-hidden="true"
-              width={iconSize}
-              height={iconSize}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1={12} y1={15} x2={12} y2={3} />
-            </svg>
-            <DownloadCountBadge />
+          <span className="rail-icon">
+            <Search size={ICON} strokeWidth={2} aria-hidden="true" />
           </span>
-          <span style={{
-            ...styles.navLabel,
-            opacity: collapsed ? 0 : 1,
-            width: collapsed ? 0 : "auto",
-          }}>Downloads</span>
+          <span className="rail-label" aria-hidden="true">Search</span>
         </button>
+        {item("/playlists", "Playlists", <ListVideo size={ICON} strokeWidth={2} aria-hidden="true" />)}
+        {item("/downloads", "Downloads", <Download size={ICON} strokeWidth={2} aria-hidden="true" />, {
+          badge: <DownloadCountBadge />,
+        })}
+        <RequestsLabel>
+          {(requestsLabel) =>
+            item("/requests", "Requests", <Inbox size={ICON} strokeWidth={2} aria-hidden="true" />, {
+              ariaLabel: requestsLabel,
+              badge: <RequestUnreadBadge />,
+            })
+          }
+        </RequestsLabel>
 
-        {/* Requests */}
-        <button
-          onClick={() => navigateTo("/requests")}
-          style={{
-            ...navItemStyle,
-            ...(isActive("/requests") ? styles.navItemActive : {}),
-          }}
-          title="Requests"
-          aria-current={isActive("/requests") ? "page" : undefined}
-        >
-          <svg
-            aria-hidden="true"
-            width={iconSize}
-            height={iconSize}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
-            <path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z" />
-          </svg>
-          <span style={{
-            ...styles.navLabel,
-            opacity: collapsed ? 0 : 1,
-            width: collapsed ? 0 : "auto",
-          }}>Requests</span>
-        </button>
+        <div className="rail-divider" role="separator" />
 
-        {/* Divider */}
-        <div style={styles.divider} />
-
-        {/* Library sections */}
         {isLoading &&
-          !collapsed &&
-          [1, 2, 3].map((i) => (
-            <div key={i} style={styles.skeletonItem} />
-          ))}
+          sections.length === 0 &&
+          [1, 2, 3].map((i) => <div key={i} className="rail-skeleton" aria-hidden="true" />)}
 
         {sections.map((section) => {
           const path = `/library/${section.key}`;
-          const isHovered = hoveredSection === section.key;
+          const isNew = newSections?.has(section.key) ?? false;
           return (
-            <div
-              key={section.key}
-              style={styles.sectionWrapper}
-              onMouseEnter={() => setHoveredSection(section.key)}
-              onMouseLeave={() => setHoveredSection(null)}
-            >
+            <div key={section.key} className="rail-section">
               <button
+                type="button"
+                className="rail-item"
                 onClick={() => {
                   navigateTo(path);
                   onMarkSectionSeen?.(section.key);
                 }}
                 onContextMenu={(e) => openSectionMenu(e, section.key)}
-                style={{
-                  ...navItemStyle,
-                  ...(isActive(path) ? styles.navItemActive : {}),
-                }}
-                title={section.title}
+                aria-label={isNew ? `${section.title}, new content` : section.title}
                 aria-current={isActive(path) ? "page" : undefined}
+                data-tip={section.title}
+                data-section-key={section.key}
               >
-                <LibraryIcon type={section.type} size={iconSize} />
-                <span style={{
-                  ...styles.navLabel,
-                  opacity: collapsed ? 0 : 1,
-                  width: collapsed ? 0 : "auto",
-                }}>{section.title}</span>
-                {!collapsed && (
-                  <NewBadge visible={newSections?.has(section.key) ?? false} />
-                )}
+                <span className="rail-icon">
+                  <LibraryIcon type={section.type} size={ICON} />
+                  {isNew && <span className="rail-dot" data-testid="rail-new-dot" />}
+                </span>
+                <span className="rail-label" aria-hidden="true">{section.title}</span>
               </button>
-              {/* Three-dot menu button (non-collapsed, hovered) */}
-              {!collapsed && (
+              {expanded && (
                 <button
+                  type="button"
+                  className="rail-more"
                   onClick={(e) => openSectionMenu(e, section.key)}
-                  style={{
-                    ...styles.sectionMoreBtn,
-                    opacity: isHovered ? 1 : 0,
-                    pointerEvents: isHovered ? "auto" : "none",
-                  }}
-                  aria-label="Library options"
+                  aria-label={`${section.title} options`}
                 >
-                  <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
-                    <circle cx="12" cy="5" r="2" />
-                    <circle cx="12" cy="12" r="2" />
-                    <circle cx="12" cy="19" r="2" />
-                  </svg>
+                  <Ellipsis size={16} strokeWidth={2} aria-hidden="true" />
                 </button>
               )}
             </div>
           );
         })}
       </div>
-
-      {/* Server health indicator */}
-      {server && (
-        <div style={{
-          ...styles.healthRow,
-          justifyContent: collapsed ? "center" : "flex-start",
-          padding: collapsed ? "0.5rem 0" : "0.5rem 0.75rem",
-        }}>
-          <ServerHealthBadge status={health.status} latencyMs={health.latencyMs} />
-          {!collapsed && (
-            <span style={styles.healthLabel}>{server.name ?? "Server"}</span>
-          )}
-        </div>
+      {moreBelow && (
+        // A visible "more below" cue: WebKitGTK hides overlay scrollbars at
+        // rest, so a short window otherwise gives no hint (BAD-700). Keyboard
+        // users reach the entries with Tab, so it stays out of the tab order.
+        <button
+          type="button"
+          className="rail-scroll-more"
+          tabIndex={-1}
+          aria-label="Scroll the rail down"
+          onClick={() =>
+            scrollRef.current?.scrollBy({
+              top: scrollRef.current.clientHeight * 0.75,
+              behavior: "smooth",
+            })
+          }
+        >
+          <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
       )}
 
-      {/* Update notification */}
-      <UpdateNotification collapsed={collapsed} />
+      <div className="rail-footer">
+        <UpdateNotification collapsed={collapsed} />
+        {footer}
+        {item("/settings", "Settings", <Settings size={ICON} strokeWidth={2} aria-hidden="true" />)}
+        {!hideToggle && (
+          <button
+            type="button"
+            className="rail-item"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={expanded}
+            data-tip={collapsed ? "Expand navigation" : "Collapse navigation"}
+          >
+            <span className="rail-icon">
+              {collapsed ? (
+                <ChevronsRight size={ICON} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <ChevronsLeft size={ICON} strokeWidth={2} aria-hidden="true" />
+              )}
+            </span>
+            <span className="rail-label" aria-hidden="true">Collapse</span>
+          </button>
+        )}
+      </div>
 
-      {/* Collapse toggle */}
-      <button onClick={onToggle} style={styles.collapseButton} title="Toggle sidebar">
-        <svg
-          width={18}
-          height={18}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{
-            transform: collapsed ? "rotate(180deg)" : "none",
-            transition: "transform 0.2s",
-          }}
-        >
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-      </button>
+      <RailTooltip railRef={railRef} enabled={collapsed} />
 
-      {/* Section context menu */}
       {contextMenu && (
         <ContextMenu
           items={buildSectionMenuItems(contextMenu.sectionKey)}
@@ -367,127 +456,7 @@ function Sidebar({ collapsed, onToggle, onNavigate, newSections, onMarkSectionSe
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
-  sidebar: {
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-    background: "var(--bg-secondary)",
-    borderRight: "1px solid var(--border)",
-    transition: "width 0.2s ease",
-    overflow: "hidden",
-    flexShrink: 0,
-  },
-  sectionList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-    padding: "0.75rem 0.5rem",
-    overflowY: "auto",
-    flex: 1,
-  },
-  navItem: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.75rem",
-    padding: "0.6rem 0.75rem",
-    borderRadius: "6px",
-    background: "transparent",
-    color: "var(--text-secondary)",
-    fontSize: "0.9rem",
-    whiteSpace: "nowrap" as const,
-    transition: "background 0.15s, color 0.15s",
-    width: "100%",
-    textAlign: "left" as const,
-    minHeight: "38px",
-  },
-  navItemActive: {
-    background: "rgb(var(--accent-rgb) / 0.12)",
-    color: "var(--accent)",
-  },
-  navLabel: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap" as const,
-    transition: "opacity 0.15s ease",
-  },
-  downloadBadge: {
-    position: "absolute",
-    top: -4,
-    right: -6,
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontSize: "0.55rem",
-    fontWeight: 700,
-    minWidth: 14,
-    height: 14,
-    borderRadius: 7,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "0 3px",
-    lineHeight: 1,
-  },
-  divider: {
-    height: "1px",
-    background: "var(--border)",
-    margin: "0.5rem 0.75rem",
-  },
-  skeletonItem: {
-    height: "38px",
-    borderRadius: "6px",
-    background: "var(--border)",
-    opacity: 0.3,
-    margin: "2px 0",
-  },
-  sectionWrapper: {
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-  },
-  sectionMoreBtn: {
-    position: "absolute",
-    right: "6px",
-    width: "24px",
-    height: "24px",
-    borderRadius: "4px",
-    background: "rgba(255, 255, 255, 0.08)",
-    color: "var(--text-secondary)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 0,
-    border: "none",
-    cursor: "pointer",
-    zIndex: 1,
-    transition: "opacity 0.15s ease",
-  },
-  healthRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.5rem",
-    margin: "0 0.5rem",
-    borderTop: "1px solid var(--border)",
-  },
-  healthLabel: {
-    fontSize: "0.78rem",
-    color: "var(--text-secondary)",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap" as const,
-  },
-  collapseButton: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "0.75rem",
-    background: "transparent",
-    color: "var(--text-secondary)",
-    borderTop: "1px solid var(--border)",
-  },
-};
-
 // Memoized so an AppLayout re-render with unchanged props doesn't re-render
-// the whole sidebar (prexu-9f4s.1). Download-progress churn is handled by the
+// the whole rail (prexu-9f4s.1). Download-progress churn is handled by the
 // isolated DownloadCountBadge above, so Sidebar no longer subscribes to it.
 export default memo(Sidebar);

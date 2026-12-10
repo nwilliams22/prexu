@@ -1,5 +1,45 @@
 use serde::Deserialize;
-use tracing::{info, warn};
+use tracing::{debug, warn};
+
+use crate::client_limits::ClientKey;
+use crate::state::AppState;
+
+/// Why `authenticate` refused a token.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AuthFailure {
+    /// plex.tv rejected the token, or could not be reached in time.
+    Invalid,
+    /// This client has used up its plex.tv validations for the window.
+    RateLimited,
+}
+
+/// Validate a Plex token, reusing a recent successful validation when there
+/// is one. Only cache misses reach plex.tv, and those are limited per client
+/// key so the relay cannot be used to amplify traffic onto plex.tv.
+pub async fn authenticate(
+    state: &AppState,
+    token: &str,
+    client: &ClientKey,
+) -> Result<PlexIdentity, AuthFailure> {
+    if token.is_empty() || token.len() > 512 {
+        return Err(AuthFailure::Invalid);
+    }
+    if let Some(identity) = state.plex_auth_cache.get(&token.to_string()) {
+        debug!("Plex token validation served from cache");
+        return Ok(identity);
+    }
+    if !state.plex_auth_limit.check(&client.addr) {
+        warn!(client = %client, "[relay:auth] plex.tv validation limit exceeded");
+        return Err(AuthFailure::RateLimited);
+    }
+    let identity = validate_plex_token(token, &state.http)
+        .await
+        .ok_or(AuthFailure::Invalid)?;
+    state
+        .plex_auth_cache
+        .insert(token.to_string(), identity.clone());
+    Ok(identity)
+}
 
 /// Response from the Plex user API.
 #[derive(Debug, Deserialize)]
@@ -10,6 +50,7 @@ struct PlexUserResponse {
 }
 
 /// Validated Plex user identity.
+#[derive(Clone)]
 pub struct PlexIdentity {
     pub username: String,
     pub thumb: String,
@@ -47,7 +88,7 @@ pub async fn validate_plex_token(token: &str, client: &reqwest::Client) -> Optio
     match resp {
         Ok(r) if r.status().is_success() => match r.json::<PlexUserResponse>().await {
             Ok(user) => {
-                info!(user = %user.username, "Plex token validated");
+                debug!(user = %user.username, "Plex token validated");
                 Some(PlexIdentity {
                     username: user.username,
                     thumb: user.thumb,

@@ -3,7 +3,7 @@ import { nativeClient } from './native-client.mjs';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { createServer as socketServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawnRelay } from './relay-health.mjs';
 import { writeFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 const required = ['relay-guest-login', 'relay-production-auth', 'relay-identities', 'relay-auth', 'relay-invite', 'relay-join', 'relay-leave', 'relay-disconnect', 'relay-reconnect', 'relay-network-failure'];
 const rows = [];
 const accounts = [];
-let browser, vite, relay, origin, relayUrl, port;
+let browser, vite, relay, relayProbe, origin, relayUrl, port;
 let guestPlaybackStarted = false, nativeGuest;
 const cacheDir = resolve(`.journey-cache/node_modules/.vite-${randomUUID()}`);
 let stage = 'prerequisites', operation = 'setup';
@@ -33,14 +33,12 @@ async function freePort() {
   const p = s.address().port; await new Promise(ok => s.close(ok)); return p;
 }
 async function health(sessions, connections) {
-  try { const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) }); return await r.text() === `OK — ${sessions} sessions, ${connections} connections`; } catch { return false; }
+  try { const c = await relayProbe(port); return c !== null && c.sessions === sessions && c.connections === connections; } catch { return false; }
 }
 async function startRelay() {
-  // Explicit allowlist: never pass protected credentials to the subprocess environment.
-  const env = { PATH: process.env.PATH, RUST_LOG: 'off' };
-  relay = spawn(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host','127.0.0.1','--port',String(port),'--public-url',relayUrl], { env, stdio: 'ignore' });
+  ({ child: relay, probe: relayProbe } = spawnRelay(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host','127.0.0.1','--port',String(port),'--public-url',relayUrl]));
   let failed = false; relay.on('error', () => { failed = true; });
-  await until(async () => { check(!failed && relay.exitCode === null); try { const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) }); return r.ok && /^OK — \d+ sessions, \d+ connections$/.test(await r.text()); } catch { return false; } });
+  await until(async () => { check(!failed && relay.exitCode === null); try { return await relayProbe(port) !== null; } catch { return false; } });
 }
 async function rejectsInvalidCredential() {
   const socket = new WebSocket(relayUrl);
@@ -118,7 +116,8 @@ try {
   await until(() => health(0, 0));
   nativeGuest = nativeClient(accounts[1].token, relayUrl);
   vite = await createServer({ logLevel: 'silent', cacheDir, plugins: [nativeGuest.plugin], server: { host: '127.0.0.1', port: 1420, strictPort: true, open: false } });
-  await vite.listen(); origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+  await vite.listen(); // The relay's Origin allowlist admits the Vite dev origin only as localhost:1420.
+  origin = `http://localhost:${vite.httpServer.address().port}`;
   browser = await chromium.launch({ headless: true });
   stage = 'relay-auth';
   operation = 'seed-host'; await seed(accounts[0]);

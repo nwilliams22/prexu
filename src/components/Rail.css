@@ -1,0 +1,427 @@
+/* App shell: the A · Cinema icon rail and the floating controls over the art
+   (BAD-662). Tokens only — colours, radii, type and motion come from
+   styles.css. No blur anywhere here: the floating pills sit over scrolling
+   content (BAD-639), so they use a translucent solid panel instead. */
+
+.rail {
+  --rail-w: 76px;
+  --rail-w-expanded: 232px;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-w);
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--bg-0);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  transition: width 0.2s ease;
+}
+.rail[data-expanded="true"] {
+  width: var(--rail-w-expanded);
+}
+
+.rail-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 72px;
+  padding: 0 var(--space-5);
+  flex-shrink: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-weight: var(--fw-display);
+  font-size: var(--fs-subsection);
+  border-radius: 0;
+}
+
+.rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  /* Thin, quiet scrollbar so a short window still shows that the list
+     scrolls (BAD-700). */
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-3) transparent;
+}
+.rail-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.rail-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rail-scroll::-webkit-scrollbar-thumb {
+  background: var(--bg-3);
+  border-radius: 2px;
+}
+/* Fade the top edge once entries have scrolled past it. The bottom edge is
+   not faded: the next entry peeking out is itself part of the cue, and the
+   .rail-scroll-more chevron below carries the rest (BAD-700). */
+.rail-scroll[data-more-above="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+}
+
+.rail-scroll-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 20px;
+  margin: 0 var(--space-3);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.rail-scroll-more:hover {
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+
+.rail-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.rail-divider {
+  height: 1px;
+  background: var(--border);
+  margin: var(--space-2) var(--space-2);
+  flex-shrink: 0;
+}
+
+/* One rail entry: a 52 x 48 icon target when collapsed, icon + label when
+   expanded. */
+.rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: 0 15px;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.rail-item:hover {
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+.rail-item[aria-current="page"] {
+  background: var(--bg-3);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.6),
+    0 0 18px rgb(var(--accent-rgb) / 0.18);
+}
+.rail-item[aria-current="page"] .rail-icon {
+  color: var(--accent);
+}
+/* While search is open the Search entry is the active one, and the page's
+   own entry steps back so only one thing is lit (BAD-706). */
+.rail-item[data-search-entry][data-active="true"] {
+  background: var(--bg-3);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.6),
+    0 0 18px rgb(var(--accent-rgb) / 0.18);
+}
+.rail-item[data-search-entry][data-active="true"] .rail-icon {
+  color: var(--accent);
+}
+.rail[data-search-open="true"] .rail-item[aria-current="page"]:not([data-search-entry]) {
+  background: transparent;
+  color: var(--text-2);
+  box-shadow: none;
+}
+.rail[data-search-open="true"] .rail-item[aria-current="page"]:not([data-search-entry]) .rail-icon {
+  color: inherit;
+}
+.rail-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rail-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.rail-icon {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+/* Spinning ring around the Activity icon while a server task runs; the
+   rotation comes from .spin-forever (styles.css) on this HTML wrapper, which
+   animates the `rotate` property (see the note there, BAD-727). */
+.activity-ring {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 32px;
+  height: 32px;
+  pointer-events: none;
+}
+.activity-ring > svg {
+  display: block;
+}
+
+.rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.rail:not([data-expanded="true"]) .rail-label {
+  /* Labels stay in the DOM for the expanded state; the accessible name comes
+     from aria-label, so hiding them collapsed loses nothing. */
+  display: none;
+}
+
+/* Count badge on an icon (downloads, request inbox, active streams). */
+.rail-badge {
+  position: absolute;
+  top: -6px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* "New content" dot on a library icon. */
+.rail-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 0 2px var(--bg-0);
+  pointer-events: none;
+}
+
+.rail-section {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rail-more {
+  position: absolute;
+  right: var(--space-2);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.rail[data-expanded="true"] .rail-section:hover .rail-more,
+.rail[data-expanded="true"] .rail-section:focus-within .rail-more {
+  display: inline-flex;
+}
+
+.rail-skeleton {
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  flex-shrink: 0;
+}
+
+/* Tooltip for the collapsed rail. Rendered once, fixed, beside the rail so
+   the scrolling list does not clip it. */
+.rail-tooltip {
+  position: fixed;
+  left: calc(var(--rail-w, 76px) + 6px);
+  z-index: 1300;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  animation: fadeIn 0.12s ease-out;
+}
+
+/* Floating controls over the art (no top bar).
+ * --shell-float-clear is the height page content must leave free at the top
+ * so nothing (poster, title) sits under the floating pills: 16 px offset +
+ * 44 px pill + 16 px breathing room. */
+:root {
+  --shell-float-clear: 76px;
+}
+.shell-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.shell-float {
+  position: absolute;
+  top: var(--space-4);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.shell-float > * {
+  pointer-events: auto;
+}
+.shell-float-left {
+  left: var(--space-4);
+}
+.shell-float-right {
+  right: var(--space-5);
+  max-width: calc(100% - 160px);
+}
+/* The pills sit over arbitrary artwork, so they must read over near-white,
+   near-black and busy images alike (BAD-706): a near-opaque surface in the
+   theme's base colour, a light-on-dark (dark-on-light in the light theme)
+   inner edge, and an outer ring in the opposite tone, so one of the two edges
+   always contrasts with whatever is behind. No backdrop blur: it is off in
+   Reduced and costly on low-end machines. */
+.shell-pill {
+  background: color-mix(in srgb, var(--bg-1) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-1) 72%, transparent);
+  border-radius: 999px;
+  color: var(--text-1);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-1) 75%, transparent),
+    0 6px 20px rgb(0 0 0 / 0.35);
+}
+:root[data-fx-blur="off"] .shell-pill {
+  background: var(--bg-1);
+}
+
+/* Floating search field. Idle it matches the other pills; whenever it has
+   focus (rail, Ctrl/Cmd+K, click, Tab) it widens and takes an accent edge,
+   ring and solid surface. The state reads without the width change. */
+.shell-search {
+  width: min(320px, 40vw);
+  color: var(--text-2);
+  transition: width 0.18s ease-out, background-color 0.15s,
+    border-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.shell-search-input {
+  color: var(--text-1);
+  font-family: inherit;
+}
+.shell-search-input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+.shell-search-clear {
+  color: var(--text-2);
+}
+.shell-search-clear:hover {
+  color: var(--text-1);
+}
+.shell-search[data-active="true"],
+.shell-search:focus-within {
+  width: min(480px, 46vw);
+  background: var(--bg-1);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.5),
+    0 12px 32px rgb(0 0 0 / 0.45);
+}
+.shell-search[data-active="true"] .shell-search-input::placeholder,
+.shell-search:focus-within .shell-search-input::placeholder {
+  color: var(--text-1);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-search {
+    transition-property: background-color, border-color, box-shadow, color;
+  }
+}
+
+/* Dims the page behind the field while search is open, so the eye goes from
+   the rail to the field. Not shown on the results page itself. Opacity only:
+   reads the same with animations off. */
+.shell-search-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  background: rgb(6 5 14 / 0.78);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease-out;
+}
+.shell-search-dim[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+:root[data-theme="light"] .shell-search-dim {
+  background: rgb(22 19 43 / 0.3);
+}
+.shell-float-left.shell-pill {
+  padding: 3px;
+  gap: 0;
+}
+
+/* Pages without full-bleed art start below the floating controls. */
+.shell-page[data-inset="true"] {
+  padding-top: var(--shell-float-clear);
+}
+
+/* Pending Watch Together invites as a floating pill. */
+.shell-float .pending-invites summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-4);
+  list-style: none;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.shell-float .pending-invites summary::-webkit-details-marker {
+  display: none;
+}
+.shell-float .pending-invites summary:hover {
+  color: var(--text-1);
+}

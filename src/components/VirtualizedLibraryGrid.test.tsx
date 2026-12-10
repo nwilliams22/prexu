@@ -104,6 +104,37 @@ beforeEach(() => {
   );
 });
 
+describe("VirtualizedLibraryGrid — expansion in a small library (BAD-663)", () => {
+  it("renders the expansion panel after the expanded item's row when not virtualized", () => {
+    // 6 items, cols defaults to 4 in jsdom: rows are [0..3] and [4,5].
+    const items: Item[] = Array.from({ length: 6 }, (_, i) => makeItem(i));
+    const { container } = render(
+      <VirtualizedLibraryGrid
+        items={items}
+        renderItem={renderItem}
+        getKey={getKey}
+        expandedKey={getKey(items[1]!, 1)}
+        renderExpansion={(item) => <div data-testid="panel">panel {getKey(item, 0)}</div>}
+      />,
+    );
+    const panel = screen.getByTestId("panel");
+    expect(panel.textContent).toBe(`panel ${getKey(items[1]!, 1)}`);
+    const cells = [...container.querySelectorAll("[data-grid-index]")];
+    // The panel sits between the last cell of row 1 (index 3) and index 4.
+    expect(cells[3]!.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cells[4]!.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect((panel.parentElement as HTMLElement).style.gridColumn).toBe("1 / -1");
+  });
+
+  it("renders no panel when nothing is expanded", () => {
+    const items: Item[] = Array.from({ length: 6 }, (_, i) => makeItem(i));
+    render(
+      <VirtualizedLibraryGrid items={items} renderItem={renderItem} getKey={getKey} expandedKey={null} renderExpansion={() => <div data-testid="panel" />} />,
+    );
+    expect(screen.queryByTestId("panel")).toBeNull();
+  });
+});
+
 describe("VirtualizedLibraryGrid — fixed geometry / sparse items (prexu-6qi5.1)", () => {
 
   it("derives the virtualizer row count from itemCount, not items.length", () => {
@@ -314,6 +345,37 @@ describe("VirtualizedLibraryGrid — fixed geometry / sparse items (prexu-6qi5.1
 
     // cols = 8 -> row = floor(2020 / 8) = 252.
     expect(fakeScrollToIndex).toHaveBeenCalledWith(252, expect.objectContaining({ align: "start" }));
+
+    // @ts-expect-error -- restoring jsdom's own (unconfigurable-by-default) descriptor
+    delete HTMLElement.prototype.clientWidth;
+  });
+
+  it("minItemWidth overrides the breakpoint column width (library Poster Size, BAD-663)", () => {
+    // (1600 + 12) / (230 + 12) = 6.66 -> 6 columns instead of the default 8.
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      value: 1600,
+    });
+
+    const ref = createRef<LibraryGridHandle>();
+    render(
+      <VirtualizedLibraryGrid
+        ref={ref}
+        items={[]}
+        itemCount={5000}
+        minItemWidth={230}
+        renderItem={renderItem}
+        getKey={getKey}
+        virtualizeThreshold={100}
+      />,
+    );
+
+    act(() => {
+      ref.current?.scrollToIndex(2020);
+    });
+
+    // cols = 6 -> row = floor(2020 / 6) = 336.
+    expect(fakeScrollToIndex).toHaveBeenCalledWith(336, expect.objectContaining({ align: "start" }));
 
     // @ts-expect-error -- restoring jsdom's own (unconfigurable-by-default) descriptor
     delete HTMLElement.prototype.clientWidth;

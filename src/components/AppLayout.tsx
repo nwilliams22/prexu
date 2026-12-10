@@ -1,18 +1,19 @@
-import { useState, useRef, useEffect, useCallback } from "react";
-import { Outlet, Navigate, useNavigate, useLocation } from "react-router-dom";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { Menu } from "lucide-react";
+import { Outlet, Navigate, useLocation } from "react-router-dom";
 import { logger } from "../services/logger";
 import { useAuth } from "../hooks/useAuth";
 import { usePlayerLayerStyle } from "../hooks/player/usePlayerLayerStyle";
 import { usePreferences } from "../hooks/usePreferences";
 import { useThemeEffect } from "../hooks/useTheme";
 import { useWatchSync } from "../hooks/useWatchSync";
-import { useBreakpoint, isMobile, isTabletOrBelow, isDesktopOrAbove } from "../hooks/useBreakpoint";
+import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useRouteAnnouncer } from "../hooks/useRouteAnnouncer";
 import { useNewContent } from "../hooks/useNewContent";
+import { useShellSearchOpen } from "../hooks/useShellSearch";
 import { createLeadingTrailingGate } from "../utils/resize-tick";
 import { createResizeLatencyTracker } from "../utils/resize-latency";
-import BrandMark from "./BrandMark";
 
 // Quiet time after the last resize event before the trailing React commit
 // (prexu-v3j5). Long enough to sit out a continuous drag, short enough that
@@ -23,7 +24,6 @@ import Sidebar from "./Sidebar";
 import NavButtons from "./NavButtons";
 import SearchBar from "./SearchBar";
 import UserSwitcher from "./UserSwitcher";
-import RequestBell from "./RequestBell";
 import ActivityButton from "./ActivityButton";
 import PendingInvites from "./PendingInvites";
 import InviteNotification from "./InviteNotification";
@@ -39,12 +39,12 @@ function AppLayout() {
   useThemeEffect(preferences.appearance.theme);
   useWatchSync(auth.server ?? null);
   const bp = useBreakpoint();
-  const navigate = useNavigate();
   const newContent = useNewContent();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => preferences.appearance.sidebarCollapsed
   );
+  const toggleRail = useCallback(() => setSidebarCollapsed((c) => !c), []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarOverlayRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -203,10 +203,32 @@ function AppLayout() {
   }, []);
 
   const mobile = isMobile(bp);
-  const tabletOrBelow = isTabletOrBelow(bp);
-  const desktopOrAbove = isDesktopOrAbove(bp);
+  // Every width from the 800 px window minimum up keeps the rail as the
+  // navigation (no hamburger); only the unreachable-in-desktop mobile width
+  // swaps it for an overlay plus BottomNav.
+  const railCollapsed = sidebarCollapsed;
 
-  useFocusTrap(sidebarOverlayRef, sidebarOpen && tabletOrBelow);
+  // Stable footers so the memoized rail does not re-render with AppLayout.
+  const railFooter = useMemo(
+    () => (
+      <>
+        <ActivityButton expanded={!railCollapsed} />
+        <UserSwitcher expanded={!railCollapsed} />
+      </>
+    ),
+    [railCollapsed],
+  );
+  const overlayFooter = useMemo(
+    () => (
+      <>
+        <ActivityButton expanded />
+        <UserSwitcher expanded />
+      </>
+    ),
+    [],
+  );
+
+  useFocusTrap(sidebarOverlayRef, sidebarOpen && mobile);
   useRouteAnnouncer();
 
   // Route-transition spinner — see useRouteTransitionSpinner for the full
@@ -217,19 +239,27 @@ function AppLayout() {
   const location = useLocation();
   const showTransitionSpinner = useRouteTransitionSpinner(location.pathname);
 
-  // Close sidebar overlay on Escape
+  // Close the overlay rail on Escape
   useEffect(() => {
-    if (!sidebarOpen || !tabletOrBelow) return;
+    if (!sidebarOpen || !mobile) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSidebarOpen(false);
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [sidebarOpen, tabletOrBelow]);
+  }, [sidebarOpen, mobile]);
 
   // Auth guards
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (!serverSelected) return <Navigate to="/servers" replace />;
+
+  // Pages whose first element is full-bleed art run under the floating
+  // controls; every other page starts below them.
+  const fullBleed =
+    location.pathname === "/" ||
+    location.pathname.startsWith("/item/") ||
+    // The actor hero clears the pills itself (BAD-664).
+    location.pathname.startsWith("/actor/");
 
   return (
     <div
@@ -239,66 +269,21 @@ function AppLayout() {
       }}
     >
       <OfflineBanner />
-      {/* Header */}
-      <header style={styles.header}>
-        {/* Left: logo/hamburger area — matches sidebar width below */}
-        {tabletOrBelow ? (
-          <button
-            onClick={() => setSidebarOpen((o) => !o)}
-            style={styles.hamburgerButton}
-            aria-label="Toggle menu"
-          >
-            <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-              <line x1={3} y1={6} x2={21} y2={6} />
-              <line x1={3} y1={12} x2={21} y2={12} />
-              <line x1={3} y1={18} x2={21} y2={18} />
-            </svg>
-          </button>
-        ) : (
-          <div style={{
-            ...styles.logoArea,
-            width: sidebarCollapsed ? 60 : 220,
-          }}>
-            <button
-              onClick={() => navigate("/")}
-              style={styles.logoButton}
-              aria-label="Prexu home"
-            >
-              <BrandMark height={22} />
-              {!sidebarCollapsed && <span>Prexu</span>}
-            </button>
-          </div>
-        )}
-
-        {/* Back/Forward — aligned above main content start */}
-        <NavButtons />
-
-        <div style={styles.headerCenter}>
-          <SearchBar />
-        </div>
-
-        <div style={styles.headerRight}>
-          <ActivityButton />
-          <RequestBell />
-          <PendingInvites />
-          <UserSwitcher />
-        </div>
-      </header>
-
-      {/* Body: Sidebar + Main Content */}
+      {/* Body: navigation rail + the stage (no top bar, BAD-662) */}
       <div style={styles.body}>
-        {/* Desktop: inline sidebar */}
-        {desktopOrAbove && (
+        {/* Desktop and tablet: the rail is the navigation */}
+        {!mobile && (
           <Sidebar
-            collapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed((c) => !c)}
+            collapsed={railCollapsed}
+            onToggle={toggleRail}
             newSections={newContent.newSections}
             onMarkSectionSeen={newContent.markSectionSeen}
+            footer={railFooter}
           />
         )}
 
-        {/* Tablet/Mobile: overlay sidebar */}
-        {tabletOrBelow && sidebarOpen && (
+        {/* Mobile: the rail opens expanded as an overlay */}
+        {mobile && sidebarOpen && (
           <>
             <div
               aria-hidden="true"
@@ -318,41 +303,94 @@ function AppLayout() {
                 onNavigate={() => setSidebarOpen(false)}
                 newSections={newContent.newSections}
                 onMarkSectionSeen={newContent.markSectionSeen}
+                footer={overlayFooter}
+                hideToggle
               />
             </div>
           </>
         )}
 
-        <main
-          ref={mainRef}
-          className="auto-hide-scrollbar"
-          onScroll={handleScroll}
-          style={{
-            ...styles.main,
-            ...(mobile ? { paddingBottom: "56px" } : {}),
-          }}
-        >
-          <InviteNotification />
-          <div style={styles.pageTransition}>
-            <ErrorBoundary>
-              <OfflineRoute><Outlet /></OfflineRoute>
-            </ErrorBoundary>
-          </div>
-          {showTransitionSpinner && (
-            <div
-              style={styles.transitionSpinner}
-              aria-hidden
-              data-testid="route-transition-spinner"
-            >
-              <div className="loading-spinner" />
+        <div className="shell-stage">
+          <SearchDim onResultsPage={location.pathname.startsWith("/search")} />
+          {/* Back / Forward float top-left over the art */}
+          <div className="shell-float shell-float-left">
+            {mobile && (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((o) => !o)}
+                className="shell-pill"
+                style={styles.menuButton}
+                aria-label="Open navigation"
+                aria-expanded={sidebarOpen}
+              >
+                <Menu size={20} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+            <div className="shell-pill" style={styles.navPill}>
+              <NavButtons />
             </div>
-          )}
-        </main>
+          </div>
+
+          {/* Search and Watch Together invites float top-right */}
+          <div className="shell-float shell-float-right">
+            <SearchBar />
+            <div className="shell-pill">
+              <PendingInvites />
+            </div>
+          </div>
+
+          <main
+            ref={mainRef}
+            className="auto-hide-scrollbar"
+            onScroll={handleScroll}
+            style={{
+              ...styles.main,
+              ...(mobile ? { paddingBottom: "56px" } : {}),
+            }}
+          >
+            <InviteNotification />
+            <div
+              className="shell-page"
+              data-inset={fullBleed ? "false" : "true"}
+              style={styles.pageTransition}
+            >
+              <ErrorBoundary>
+                <OfflineRoute><Outlet /></OfflineRoute>
+              </ErrorBoundary>
+            </div>
+            {showTransitionSpinner && (
+              <div
+                style={styles.transitionSpinner}
+                aria-hidden
+                data-testid="route-transition-spinner"
+              >
+                <div className="loading-spinner" />
+              </div>
+            )}
+          </main>
+        </div>
       </div>
 
       {/* Mobile: bottom navigation */}
       {mobile && <BottomNav />}
     </div>
+  );
+}
+
+/**
+ * Dims the page while search is open (BAD-706), so the eye goes from the rail
+ * to the field. Its own component so opening search does not re-render the
+ * layout. Clicking it blurs the field, which closes search.
+ */
+function SearchDim({ onResultsPage }: { onResultsPage: boolean }) {
+  const open = useShellSearchOpen();
+  return (
+    <div
+      className="shell-search-dim"
+      data-testid="shell-search-dim"
+      data-visible={open && !onResultsPage ? "true" : "false"}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -363,54 +401,18 @@ const styles: Record<string, React.CSSProperties> = {
     height: "100vh",
     overflow: "hidden",
   },
-  header: {
+  navPill: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
-    padding: "0 1.25rem",
-    height: "52px",
-    background: "var(--bg-secondary)",
-    borderBottom: "1px solid var(--border)",
-    flexShrink: 0,
+    padding: "3px",
   },
-  logoArea: {
-    display: "flex",
-    alignItems: "center",
-    flexShrink: 0,
-    transition: "width 0.2s ease",
-  },
-  logoButton: {
-    background: "transparent",
-    color: "var(--accent)",
-    fontSize: "1.25rem",
-    fontWeight: 700,
-    padding: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: "0.5rem",
-  },
-  hamburgerButton: {
-    background: "transparent",
-    color: "var(--text-primary)",
-    padding: "0.25rem",
+  menuButton: {
+    width: 44,
+    height: 44,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    flexShrink: 0,
-  },
-  headerCenter: {
-    flex: 1,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "0.5rem",
-    minWidth: 0,
-  },
-  headerRight: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.75rem",
-    flexShrink: 0,
+    color: "var(--text-1)",
   },
   body: {
     display: "flex",
@@ -446,7 +448,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   sidebarBackdrop: {
     position: "fixed",
-    top: "52px",
+    top: 0,
     left: 0,
     right: 0,
     bottom: 0,
@@ -455,10 +457,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   sidebarOverlay: {
     position: "fixed",
-    top: "52px",
+    top: 0,
     left: 0,
     bottom: 0,
-    width: "220px",
     zIndex: 1000,
     animation: "slideRight 0.2s ease-out",
   },

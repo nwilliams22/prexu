@@ -2,6 +2,9 @@ import { useState } from "react";
 
 // Keep page content clear of the fixed bar, including its inset and a 14px gap.
 const BAR_WIDTH = 52;
+// Vertical room kept free above and below the centred bar: the floating
+// controls (pending-invites pill, 16px inset + 44px tall) sit at the top.
+const BAR_CLEARANCE = 72;
 const BAR_RIGHT = 10;
 const ALPHA_JUMP_GUTTER = BAR_WIDTH + BAR_RIGHT + 14;
 
@@ -71,7 +74,9 @@ const styles: Record<string, React.CSSProperties> = {
     right: BAR_RIGHT,
     width: BAR_WIDTH,
     boxSizing: "border-box",
-    maxHeight: "calc(100vh - 80px)",
+    // The letters shrink to fit instead of scrolling, so all 27 stay
+    // reachable at 800x600 (BAD-700). overflowY stays as a last resort.
+    maxHeight: `calc(100vh - ${BAR_CLEARANCE * 2}px)`,
     overflowY: "auto",
     scrollbarWidth: "none",
     top: "50%",
@@ -79,22 +84,23 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "2px",
     zIndex: 50,
     padding: "8px 4px",
     borderRadius: "12px",
-    background: "var(--overlay-bg)",
-    backdropFilter: "var(--overlay-blur)",
+    // Solid, no blur: the bar sits over the scrolling grid, and blurring
+    // what scrolls under it re-composites every frame (BAD-639).
+    background: "var(--bg-1)",
     border: "1px solid var(--border)",
   },
   letter: {
     width: "44px",
-    height: "30px",
-    flexShrink: 0,
+    height: "32px",
+    minHeight: 0,
+    flexShrink: 1,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontSize: "0.9rem",
+    fontSize: "min(0.9rem, 2.3vh)",
     fontWeight: 600,
     background: "transparent",
     color: "var(--text-primary)",

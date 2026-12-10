@@ -1,14 +1,14 @@
-use std::fs::File;
-use std::io::BufReader;
 use std::sync::Arc;
 
 use clap::Parser;
-use hyper_util::rt::{TokioExecutor, TokioIo};
-use hyper_util::server::conn::auto::Builder as HyperBuilder;
 use tokio_rustls::TlsAcceptor;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
+use prexu_relay::bind_policy::{check_bind, BindDecision};
+use prexu_relay::credentials::tmdb_api_key_from_process;
+use prexu_relay::listener::{serve, ListenerLimits, MAX_CONNECTIONS_PER_IP};
+use prexu_relay::tls::{install_crypto_provider, load_tls_config};
 use prexu_relay::{build_router, spawn_cleanup_task, AppState};
 
 #[derive(Parser, Debug)]
@@ -17,7 +17,8 @@ use prexu_relay::{build_router, spawn_cleanup_task, AppState};
     about = "WebSocket relay for Prexu Watch Together"
 )]
 struct Args {
-    /// Host address to bind to
+    /// Host address to bind to. Without TLS this must be a loopback address
+    /// unless --insecure-behind-proxy is given.
     #[arg(long, default_value = "0.0.0.0")]
     host: String,
 
@@ -37,31 +38,11 @@ struct Args {
     /// Path to TLS private key PEM file
     #[arg(long)]
     tls_key: Option<String>,
-}
 
-fn load_tls_config(
-    cert_path: &str,
-    key_path: &str,
-) -> Result<Arc<rustls::ServerConfig>, Box<dyn std::error::Error>> {
-    let cert_file = File::open(cert_path)
-        .map_err(|e| format!("Failed to open TLS cert file '{}': {}", cert_path, e))?;
-    let key_file = File::open(key_path)
-        .map_err(|e| format!("Failed to open TLS key file '{}': {}", key_path, e))?;
-
-    let certs: Vec<_> = rustls_pemfile::certs(&mut BufReader::new(cert_file))
-        .collect::<Result<_, _>>()
-        .map_err(|e| format!("Failed to parse TLS certificates: {}", e))?;
-
-    let key = rustls_pemfile::private_key(&mut BufReader::new(key_file))
-        .map_err(|e| format!("Failed to read TLS private key: {}", e))?
-        .ok_or("No private key found in key file")?;
-
-    let config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|e| format!("Invalid TLS certificate/key pair: {}", e))?;
-
-    Ok(Arc::new(config))
+    /// Allow a plaintext (no TLS) listener on a non-loopback address because
+    /// a reverse proxy or tunnel terminates TLS in front of the relay.
+    #[arg(long)]
+    insecure_behind_proxy: bool,
 }
 
 #[tokio::main]
@@ -80,8 +61,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
+    // Before any rustls/reqwest use: aws-lc-rs is the only provider compiled in.
+    install_crypto_provider();
+
     let args = Args::parse();
-    let mut state = AppState::new();
+    let tmdb_api_key = match tmdb_api_key_from_process()? {
+        Some((key, source)) => {
+            info!("TMDb proxy enabled; key read from {}", source);
+            Some(key)
+        }
+        None => {
+            warn!("TMDb proxy disabled: provide the tmdb_api_key credential or TMDB_API_KEY");
+            None
+        }
+    };
+    let mut state = AppState::new().with_tmdb_api_key(tmdb_api_key);
     if let Some(url) = &args.public_url {
         state = state.with_public_url(url)?;
     } else {
@@ -99,60 +93,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
         .map_err(|e| format!("Failed to bind to {}: {}", addr, e))?;
 
-    match (&args.tls_cert, &args.tls_key) {
+    let tls = args.tls_cert.is_some() && args.tls_key.is_some();
+    let local_ip = listener.local_addr()?.ip();
+    if check_bind(local_ip, tls, args.insecure_behind_proxy)? == BindDecision::PlaintextBehindProxy
+    {
+        warn!(
+            "Serving plaintext on non-loopback {} (--insecure-behind-proxy); TLS must be terminated in front of this relay",
+            local_ip
+        );
+    }
+
+    // Behind a proxy every client shares the proxy's address, so only the
+    // global cap applies at the TCP layer there. A loopback listener sits
+    // behind a local proxy/tunnel (or serves only local processes); its
+    // per-client caps come from X-Forwarded-For in `client_limits` instead.
+    let limits = ListenerLimits {
+        max_connections_per_ip: if args.insecure_behind_proxy || local_ip.is_loopback() {
+            None
+        } else {
+            Some(MAX_CONNECTIONS_PER_IP)
+        },
+        ..ListenerLimits::default()
+    };
+
+    let acceptor = match (&args.tls_cert, &args.tls_key) {
         (Some(cert), Some(key)) => {
-            let tls_config = load_tls_config(cert, key)?;
-            let tls_acceptor = TlsAcceptor::from(tls_config);
-
             info!("Prexu Relay Server (TLS) starting on {}", addr);
-
-            loop {
-                let (tcp_stream, remote_addr) = match listener.accept().await {
-                    Ok(conn) => conn,
-                    Err(e) => {
-                        warn!("Failed to accept TCP connection: {}", e);
-                        continue;
-                    }
-                };
-
-                let tls_acceptor = tls_acceptor.clone();
-                let app = app.clone();
-
-                tokio::spawn(async move {
-                    let tls_stream = match tls_acceptor.accept(tcp_stream).await {
-                        Ok(s) => s,
-                        Err(e) => {
-                            warn!(addr = %remote_addr, "TLS handshake failed: {}", e);
-                            return;
-                        }
-                    };
-
-                    let io = TokioIo::new(tls_stream);
-                    let hyper_service = hyper::service::service_fn(move |req| {
-                        let mut tower_svc = app.clone();
-                        async move { tower::Service::call(&mut tower_svc, req).await }
-                    });
-
-                    if let Err(e) = HyperBuilder::new(TokioExecutor::new())
-                        .serve_connection_with_upgrades(io, hyper_service)
-                        .await
-                    {
-                        warn!(addr = %remote_addr, "Connection error: {}", e);
-                    }
-                });
-            }
+            Some(TlsAcceptor::from(load_tls_config(cert, key)?))
         }
         (None, None) => {
             info!("Prexu Relay Server starting on {}", addr);
-
-            axum::serve(listener, app)
-                .await
-                .map_err(|e| format!("Server error: {}", e))?;
+            None
         }
         _ => {
             return Err("Both --tls-cert and --tls-key must be provided together".into());
         }
-    }
+    };
+    info!(
+        "Listener limits: TLS handshake {:?}, header read {:?}, {} connections, {:?} per IP before auth",
+        limits.tls_handshake_timeout,
+        limits.header_read_timeout,
+        limits.max_connections,
+        limits.max_connections_per_ip
+    );
+    serve(listener, app, acceptor, limits).await;
 
     Ok(())
 }

@@ -5,8 +5,10 @@ use axum::extract::ws::{Message, WebSocket};
 use futures::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 use tokio::time::{interval_at, Duration, Instant};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
+use crate::client_limits::ClientKey;
+use crate::listener::ConnectionSlot;
 use crate::messages::{ClientMessage, ServerMessage};
 use crate::plex_auth;
 use crate::session;
@@ -18,7 +20,15 @@ const RATE_LIMIT_MAX: usize = 30;
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(1);
 
 /// Handle a single WebSocket connection.
-pub async fn handle_connection(ws: WebSocket, state: SharedState) {
+///
+/// `pre_auth_slot` counts this connection against the listener's
+/// unauthenticated-connection caps; it is released once auth finishes.
+pub async fn handle_connection(
+    ws: WebSocket,
+    state: SharedState,
+    pre_auth_slot: Option<ConnectionSlot>,
+    client: ClientKey,
+) {
     let (mut ws_sender, mut ws_receiver) = ws.split();
     // Writer channel carries `Arc<String>` so session broadcasts share one
     // allocation across all participants (see `session::broadcast_to_session`).
@@ -51,11 +61,17 @@ pub async fn handle_connection(ws: WebSocket, state: SharedState) {
     };
 
     // Validate the Plex token server-side
-    let identity = match plex_auth::validate_plex_token(&token, &state.http).await {
-        Some(id) => id,
-        None => {
+    let identity = match plex_auth::authenticate(&state, &token, &client).await {
+        Ok(id) => id,
+        Err(failure) => {
+            let reason = match failure {
+                plex_auth::AuthFailure::Invalid => "Invalid or expired Plex token",
+                plex_auth::AuthFailure::RateLimited => {
+                    "Too many authentication attempts; try again later"
+                }
+            };
             let err = ServerMessage::AuthError {
-                reason: "Invalid or expired Plex token".into(),
+                reason: reason.into(),
             };
             if let Ok(json) = serde_json::to_string(&err) {
                 let _ = ws_sender.send(Message::Text(json.into())).await;
@@ -64,10 +80,13 @@ pub async fn handle_connection(ws: WebSocket, state: SharedState) {
         }
     };
 
+    drop(pre_auth_slot);
+
     let username = identity.username;
     let thumb = identity.thumb;
 
-    info!(user = %username, "User authenticated via Plex token");
+    info!("User authenticated via Plex token");
+    debug!(user = %username, "[relay:auth] authenticated user");
 
     // Register connection
     {
@@ -97,7 +116,7 @@ pub async fn handle_connection(ws: WebSocket, state: SharedState) {
                     }
                 }
             }
-            info!(user = %username, "Superseded previous connection");
+            debug!(user = %username, "Superseded previous connection");
         }
     }
 
@@ -215,7 +234,8 @@ pub async fn handle_connection(ws: WebSocket, state: SharedState) {
     }
 
     // Cleanup on disconnect
-    info!(user = %username, "User disconnected");
+    info!("User disconnected");
+    debug!(user = %username, "[relay:conn] disconnected user");
     {
         let _guard = state
             .session_operations
@@ -227,7 +247,7 @@ pub async fn handle_connection(ws: WebSocket, state: SharedState) {
         {
             session::leave_session_for_disconnect(&state, &username, &handle);
         } else {
-            info!(user = %username, "Skipping cleanup of superseded connection");
+            debug!(user = %username, "Skipping cleanup of superseded connection");
         }
     }
     writer_handle.abort();

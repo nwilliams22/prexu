@@ -33,6 +33,7 @@
  */
 
 import {
+  Fragment,
   useRef,
   useState,
   useCallback,
@@ -311,6 +312,9 @@ interface VirtualizedLibraryGridProps<T> {
    * be seen rather than in strict append order.
    */
   onRangeChange?: (startIndex: number, endIndex: number) => void;
+  /** Minimum column width in px; overrides the breakpoint default (the
+   *  library passes its Poster Size setting here, BAD-663). */
+  minItemWidth?: number;
   /** Estimated item height in px (default: 340) */
   estimateHeight?: number;
   /**
@@ -359,6 +363,7 @@ function VirtualizedLibraryGrid<T>({
   renderPlaceholder,
   onRangeChange,
   estimateHeight = 340,
+  minItemWidth,
   rowSizeCacheKey,
   virtualizeThreshold = 100,
   expandedKey,
@@ -368,9 +373,10 @@ function VirtualizedLibraryGrid<T>({
   ref,
 }: VirtualizedLibraryGridProps<T>) {
   const bp = useBreakpoint();
-  const minWidth = GRID_MIN_WIDTH_PX[bp];
+  const minWidth = minItemWidth ?? GRID_MIN_WIDTH_PX[bp];
   const parentRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);
+  const [colWidth, setColWidth] = useState(0);
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearHighlight = useCallback(() => {
@@ -402,7 +408,9 @@ function VirtualizedLibraryGrid<T>({
     const measure = () => {
       const w = el.clientWidth;
       if (w > 0) {
-        setCols(Math.max(1, Math.floor((w + GAP_X) / (minWidth + GAP_X))));
+        const c = Math.max(1, Math.floor((w + GAP_X) / (minWidth + GAP_X)));
+        setCols(c);
+        setColWidth(Math.floor((w - (c - 1) * GAP_X) / c));
       }
     };
 
@@ -452,9 +460,11 @@ function VirtualizedLibraryGrid<T>({
   // a deep jump placed never-measured rows at estimated offsets (360px apart
   // for 292px skeleton rows and 349px real rows), leaving empty bands that
   // only closed as rows re-measured and shifted, and every remeasure above
-  // the viewport corrected `scrollTop`. Reset when the column count changes,
-  // because fluid cards change height with their column width.
-  const rowSizeKey = rowSizeCacheKey ? `${rowSizeCacheKey}:${cols}` : null;
+  // the viewport corrected `scrollTop`. Reset when the column count or the
+  // column width changes, because fluid cards change height with their
+  // column width (cards fill their column since BAD-663, so a narrower
+  // window with the same column count has shorter rows).
+  const rowSizeKey = rowSizeCacheKey ? `${rowSizeCacheKey}:${cols}:${colWidth}` : null;
   const cardRowSizeRef = useRef<number | null>(null);
   const [cardRowSize, setCardRowSize] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -825,10 +835,23 @@ function VirtualizedLibraryGrid<T>({
           {header}
           {Array.from({ length: totalCount }, (_, i) => {
             const item = items[i];
+            // The expansion panel spans the grid after the last cell of the
+            // expanded item's row, as the virtualized path does. `cols` uses
+            // the same column formula as auto-fill below.
+            let expanded: T | undefined;
+            if (expandedKey && renderExpansion && (i % cols === cols - 1 || i === totalCount - 1)) {
+              for (let j = i - (i % cols); j <= i; j++) {
+                const candidate = items[j];
+                if (candidate !== undefined && getKey(candidate, j) === expandedKey) expanded = candidate;
+              }
+            }
             return (
-              <div key={item ? getKey(item, i) : `placeholder-${i}`} data-grid-index={i} className={highlightedIndex === i ? "library-jump-highlight" : undefined}>
-                {item !== undefined ? renderItem(item, i) : renderPlaceholder?.(i) ?? null}
-              </div>
+              <Fragment key={item ? getKey(item, i) : `placeholder-${i}`}>
+                <div data-grid-index={i} className={highlightedIndex === i ? "library-jump-highlight" : undefined}>
+                  {item !== undefined ? renderItem(item, i) : renderPlaceholder?.(i) ?? null}
+                </div>
+                {expanded !== undefined && <div style={{ gridColumn: "1 / -1" }}>{renderExpansion!(expanded)}</div>}
+              </Fragment>
             );
           })}
           {footer}

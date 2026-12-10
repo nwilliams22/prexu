@@ -96,61 +96,93 @@ function normalizeName(name: string): string {
   return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 }
 
+const personIdCache = new Map<string, Promise<string | null>>();
+
+/** Cache a pending lookup, but never pin a failure: the next visit retries. */
+function cachePending<T>(cache: Map<string, Promise<T>>, key: string, pending: Promise<T>): Promise<T> {
+  cache.set(key, pending);
+  pending.catch(() => cache.delete(key));
+  return pending;
+}
+
+/**
+ * Plex metadata id for a person name, or null when Plex has no exact
+ * (accent-insensitive) name match. One discover search request.
+ */
+export function findPlexPersonId(authToken: string, name: string): Promise<string | null> {
+  const key = normalizeName(name);
+  const cached = personIdCache.get(key);
+  if (cached) return cached;
+
+  return cachePending(
+    personIdCache,
+    key,
+    (async () => {
+      const params = new URLSearchParams({
+        query: name,
+        searchTypes: "people",
+        searchProviders: "discover",
+        limit: "10",
+      });
+      const search = await discoverGet<{
+        MediaContainer?: {
+          SearchResults?: { SearchResult?: { Directory?: DiscoverPersonDirectory }[] }[];
+        };
+      }>(authToken, `/library/search?${params}`);
+
+      const people = (search.MediaContainer?.SearchResults ?? [])
+        .flatMap((g) => g.SearchResult ?? [])
+        .map((r) => r.Directory)
+        .filter((d): d is DiscoverPersonDirectory => d?.type === "person");
+      const match = people.find((p) => normalizeName(p.title ?? "") === key);
+      return match?.metadataId ?? match?.ratingKey ?? null;
+    })(),
+  );
+}
+
+/** Plex person detail (bio, photo, birth details) for a Plex person id. */
+export function getPlexPersonDetail(
+  authToken: string,
+  id: string,
+  name: string,
+): Promise<PlexPerson | null> {
+  const cached = personCache.get(id);
+  if (cached) return cached;
+
+  return cachePending(
+    personCache,
+    id,
+    (async () => {
+      const detail = await discoverGet<{ MediaContainer?: { Metadata?: DiscoverPersonMetadata[] } }>(
+        authToken,
+        `/library/people/${encodeURIComponent(id)}`,
+      );
+      const m = detail.MediaContainer?.Metadata?.[0];
+      if (!m) return null;
+      return {
+        id,
+        name: m.title ?? name,
+        summary: m.summary?.trim() || null,
+        bornAt: m.bornAt ?? null,
+        diedAt: m.diedAt ?? null,
+        birthPlace: m.birthPlace ?? null,
+        knownFor: m.knownFor ?? null,
+        thumb: m.thumb ?? null,
+      };
+    })(),
+  );
+}
+
 /**
  * Look up a person by name and return their Plex detail, or null when Plex
  * has no match. Prefers an exact (accent-insensitive) name match.
  */
-export function getPlexPersonByName(
+export async function getPlexPersonByName(
   authToken: string,
   name: string,
 ): Promise<PlexPerson | null> {
-  const key = normalizeName(name);
-  const cached = personCache.get(key);
-  if (cached) return cached;
-
-  const pending = (async () => {
-    const params = new URLSearchParams({
-      query: name,
-      searchTypes: "people",
-      searchProviders: "discover",
-      limit: "10",
-    });
-    const search = await discoverGet<{
-      MediaContainer?: {
-        SearchResults?: { SearchResult?: { Directory?: DiscoverPersonDirectory }[] }[];
-      };
-    }>(authToken, `/library/search?${params}`);
-
-    const people = (search.MediaContainer?.SearchResults ?? [])
-      .flatMap((g) => g.SearchResult ?? [])
-      .map((r) => r.Directory)
-      .filter((d): d is DiscoverPersonDirectory => d?.type === "person");
-    const match = people.find((p) => normalizeName(p.title ?? "") === key);
-    const id = match?.metadataId ?? match?.ratingKey;
-    if (!id) return null;
-
-    const detail = await discoverGet<{ MediaContainer?: { Metadata?: DiscoverPersonMetadata[] } }>(
-      authToken,
-      `/library/people/${encodeURIComponent(id)}`,
-    );
-    const m = detail.MediaContainer?.Metadata?.[0];
-    if (!m) return null;
-    return {
-      id,
-      name: m.title ?? name,
-      summary: m.summary?.trim() || null,
-      bornAt: m.bornAt ?? null,
-      diedAt: m.diedAt ?? null,
-      birthPlace: m.birthPlace ?? null,
-      knownFor: m.knownFor ?? null,
-      thumb: m.thumb ?? null,
-    };
-  })();
-
-  personCache.set(key, pending);
-  // Do not pin a failure: the next visit should try again.
-  pending.catch(() => personCache.delete(key));
-  return pending;
+  const id = await findPlexPersonId(authToken, name);
+  return id ? getPlexPersonDetail(authToken, id, name) : null;
 }
 
 /** Acting credits for a Plex person id, newest first, deduped. */
@@ -212,6 +244,7 @@ export function plexIdFromGuid(guid: string | undefined): string | null {
 
 /** Test hook: drop cached lookups. */
 export function resetPlexPeopleCache(): void {
+  personIdCache.clear();
   personCache.clear();
   creditsCache.clear();
 }

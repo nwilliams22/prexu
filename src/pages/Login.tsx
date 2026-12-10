@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { createPin, getAuthUrl, pollForAuth } from "../services/plex-auth";
 import { useAuth } from "../hooks/useAuth";
+import { Copy, LogIn } from "lucide-react";
 import BrandMark from "../components/BrandMark";
+import "../components/cinema.css";
 
 type LoginState = "idle" | "waiting" | "success" | "error";
 
@@ -80,56 +82,61 @@ function Login() {
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.card}>
-        <div style={styles.logo}>
-          <BrandMark height={64} style={styles.logoMark} />
-          <h1 style={styles.title}>Prexu</h1>
-          <p style={styles.subtitle}>A custom Plex client</p>
+    <div className="signin">
+      <div className="signin-card">
+        <div className="signin-brand">
+          <BrandMark height={76} />
+          <h1 className="signin-title">Prexu</h1>
+          <p className="signin-sub">A custom Plex client</p>
         </div>
 
         {state === "idle" && (
-          <button onClick={handleSignIn} style={styles.signInButton}>
-            Sign in with Plex
-          </button>
+          <div className="signin-actions">
+            <button type="button" onClick={handleSignIn} className="cin-btn cin-btn--primary">
+              <LogIn size={18} strokeWidth={2} aria-hidden="true" />
+              Sign in with Plex
+            </button>
+          </div>
         )}
 
         {state === "waiting" && (
           <div style={styles.waitingContainer}>
-            <div style={styles.spinner} />
+            <div className="spin-forever" style={styles.spinner} />
             <p style={styles.waitingText}>
               Waiting for you to sign in...
             </p>
-            <p style={styles.waitingHint}>
+            <p className="signin-sub" style={styles.waitingHint}>
               {browserFailed
                 ? "Could not open your browser."
                 : "A browser window should have opened."}{" "}
               Complete the sign-in there, then come back here. If it does not work,
               copy the sign-in link and open it in another browser.
             </p>
-            {authUrl && (
-              <button onClick={handleCopyLink} style={styles.cancelButton}>
-                Copy sign-in link
+            <div className="signin-actions" style={{ width: "100%" }}>
+              {authUrl && (
+                <button type="button" onClick={handleCopyLink} className="cin-btn cin-btn--secondary">
+                  <Copy size={18} strokeWidth={2} aria-hidden="true" />
+                  Copy sign-in link
+                </button>
+              )}
+              {copyStatus && <p role="status" className="signin-sub" style={styles.waitingHint}>{copyStatus}</p>}
+              <button type="button" onClick={handleCancel} className="cin-btn cin-btn--ghost">
+                Cancel
               </button>
-            )}
-            {copyStatus && <p role="status" style={styles.waitingHint}>{copyStatus}</p>}
-            <button
-              onClick={handleCancel}
-              style={styles.cancelButton}
-            >
-              Cancel
-            </button>
+            </div>
           </div>
         )}
 
-        {state === "success" && <p role="status">Completing sign-in...</p>}
+        {state === "success" && <p role="status" className="signin-sub">Completing sign-in...</p>}
 
         {state === "error" && (
           <div style={styles.errorContainer}>
-            <p style={styles.errorText}>{error}</p>
-            <button onClick={handleSignIn} style={styles.signInButton}>
-              Try Again
-            </button>
+            <p role="alert" style={styles.errorText}>{error}</p>
+            <div className="signin-actions" style={{ width: "100%" }}>
+              <button type="button" onClick={handleSignIn} className="cin-btn cin-btn--primary">
+                Try Again
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -138,53 +145,11 @@ function Login() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  container: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100vh",
-    padding: "2rem",
-  },
-  card: {
-    background: "var(--bg-card)",
-    borderRadius: "12px",
-    padding: "3rem",
-    textAlign: "center",
-    maxWidth: "420px",
-    width: "100%",
-    border: "1px solid var(--border)",
-  },
-  logo: {
-    marginBottom: "2rem",
-  },
-  logoMark: {
-    margin: "0 auto 1rem",
-  },
-  title: {
-    fontSize: "2.5rem",
-    fontWeight: 700,
-    color: "var(--accent)",
-    marginBottom: "0.5rem",
-  },
-  subtitle: {
-    fontSize: "1rem",
-    color: "var(--text-secondary)",
-  },
-  signInButton: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontSize: "0.95rem",
-    fontWeight: 600,
-    padding: "0.6rem 1.5rem",
-    borderRadius: "8px",
-    width: "100%",
-    transition: "background 0.2s",
-  },
   waitingContainer: {
     display: "flex",
     flexDirection: "column" as const,
     alignItems: "center",
-    gap: "1rem",
+    gap: "var(--space-4)",
   },
   spinner: {
     width: "40px",
@@ -192,35 +157,25 @@ const styles: Record<string, React.CSSProperties> = {
     border: "3px solid var(--border)",
     borderTopColor: "var(--accent)",
     borderRadius: "50%",
-    animation: "spin 1s linear infinite",
   },
   waitingText: {
-    fontSize: "1rem",
-    color: "var(--text-primary)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
+    color: "var(--text-1)",
   },
   waitingHint: {
-    fontSize: "0.85rem",
-    color: "var(--text-secondary)",
-    lineHeight: 1.5,
-  },
-  cancelButton: {
-    background: "transparent",
-    color: "var(--text-secondary)",
-    fontSize: "0.9rem",
-    padding: "0.5rem 1.25rem",
-    borderRadius: "8px",
-    border: "1px solid var(--border)",
-    marginTop: "0.5rem",
+    fontSize: "var(--fs-caption)",
   },
   errorContainer: {
     display: "flex",
     flexDirection: "column" as const,
     alignItems: "center",
-    gap: "1rem",
+    gap: "var(--space-4)",
   },
   errorText: {
     color: "var(--error)",
-    fontSize: "0.9rem",
+    fontSize: "var(--fs-body)",
+    lineHeight: 1.5,
   },
 };
 

@@ -1,14 +1,23 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useQueue } from "../../contexts/QueueContext";
 import { usePlayerSession } from "../../contexts/PlayerContext";
+import { queueRelation, remainingIn } from "../../utils/queue-relation";
 
 interface QueuePanelProps {
+  /** Rating key of the item playing now; decides the "now playing" row. */
+  playingRatingKey: string;
   onClose: () => void;
   posterUrl: (path: string) => string;
 }
 
-export default function QueuePanel({ onClose, posterUrl }: QueuePanelProps) {
-  const { queue, removeFromQueue, reorderQueue, clearQueue, remainingCount } = useQueue();
+export default function QueuePanel({ playingRatingKey, onClose, posterUrl }: QueuePanelProps) {
+  const { queue, removeFromQueue, reorderQueue, clearQueue } = useQueue();
+  // A queue that does not belong to the playing item is shown as a saved
+  // list: no count, no "now playing" row, nothing marked as already played
+  // (BAD-718). Its items can still be played, reordered or cleared.
+  const detached = queueRelation(queue, playingRatingKey) === "detached";
+  const remainingCount = detached ? 0 : remainingIn(queue);
+  const currentIndex = detached ? -1 : queue.currentIndex;
   const panelRef = useRef<HTMLDivElement>(null);
   const { replaceRatingKey } = usePlayerSession();
 
@@ -100,9 +109,14 @@ export default function QueuePanel({ onClose, posterUrl }: QueuePanelProps) {
           {queue.items.length === 0 && (
             <div style={styles.emptyState}>No items in queue</div>
           )}
+          {detached && queue.items.length > 0 && (
+            <div style={styles.detachedNote}>
+              Not playing from this queue. Select an item to play it.
+            </div>
+          )}
           {queue.items.map((item, index) => {
-            const isCurrent = index === queue.currentIndex;
-            const isPast = index < queue.currentIndex;
+            const isCurrent = index === currentIndex;
+            const isPast = index < currentIndex;
             return (
               <div
                 key={item.ratingKey}
@@ -159,6 +173,9 @@ export default function QueuePanel({ onClose, posterUrl }: QueuePanelProps) {
                     onClick={() => removeFromQueue(index)}
                     style={styles.removeButton}
                     aria-label="Remove"
+                    // The playing item can't be removed from under itself:
+                    // the queue would lose its place (use Clear instead).
+                    disabled={isCurrent}
                   >
                     <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
                       <line x1={18} y1={6} x2={6} y2={18} />
@@ -256,6 +273,11 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "0.9rem",
     textAlign: "center",
     padding: "2rem 1rem",
+  },
+  detachedNote: {
+    color: "var(--text-secondary)",
+    fontSize: "0.8rem",
+    padding: "0.25rem 1.25rem 0.5rem",
   },
   item: {
     display: "flex",

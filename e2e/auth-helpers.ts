@@ -173,6 +173,16 @@ export async function setupAuthenticatedState(page: Page) {
     }),
   );
 
+  // Home TV row (BAD-705): grouped Recently Added hub, empty by default like
+  // the type=4 list above.
+  await page.route("**/hubs/home/recentlyAdded*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(mockPlexData.emptyLibrary),
+    }),
+  );
+
   await page.route("**/library/onDeck*", (route) =>
     route.fulfill({
       status: 200,

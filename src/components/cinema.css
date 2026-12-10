@@ -1,0 +1,170 @@
+/* Shared A · Cinema pieces (BAD-662): empty/error states and the primary /
+   secondary buttons they and the sign-in screen use. Tokens only. */
+
+.cin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--r-btn);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s, background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.cin-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.cin-btn--primary {
+  border: none;
+  background: var(--accent-grad);
+  color: var(--on-accent);
+}
+.cin-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.cin-btn--secondary {
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+.cin-btn--secondary:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+.cin-btn--ghost {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+.cin-btn--ghost:hover:not(:disabled) {
+  color: var(--text-1);
+  border-color: var(--border);
+}
+
+/* Empty and error states. */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-6);
+  text-align: center;
+}
+.state--boundary {
+  min-height: 360px;
+}
+.state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--r-xl);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  box-shadow: 0 0 32px rgb(var(--accent-rgb) / 0.18);
+}
+.state-icon svg {
+  width: 32px;
+  height: 32px;
+}
+.state-icon--error {
+  color: var(--error);
+  box-shadow: none;
+}
+.state-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-subsection);
+  font-weight: 700;
+  color: var(--text-1);
+}
+.state-text {
+  margin: 0;
+  max-width: 440px;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* Sign-in and server picker frame (SI-01…05). The glow is a static gradient,
+   not a blur. */
+.signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  height: 100vh;
+  overflow-y: auto;
+  padding: var(--space-6);
+  background:
+    radial-gradient(60% 55% at 18% 12%, rgb(var(--accent-rgb) / 0.22), transparent 70%),
+    radial-gradient(50% 50% at 85% 90%, color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 70%),
+    var(--bg-0);
+}
+.signin-card {
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-7) var(--space-6);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border);
+  background: var(--bg-1);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.45);
+  text-align: center;
+}
+.signin-card--wide {
+  max-width: 520px;
+  text-align: left;
+}
+.signin-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.signin-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-display);
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+.signin-heading {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  font-weight: 800;
+  color: var(--text-1);
+}
+.signin-sub {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.signin-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.signin-actions .cin-btn {
+  width: 100%;
+}

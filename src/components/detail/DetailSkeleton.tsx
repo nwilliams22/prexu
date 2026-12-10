@@ -1,23 +1,29 @@
 import { memo } from "react";
+import { detailStyles } from "../../utils/detail-styles";
 
 /**
  * Detail-shaped loading placeholder for ItemDetail's true cold-load state
- * (no cached data yet) — replaces the old bare centered spinner with a
- * shimmer skeleton roughly matching the real layout (hero poster + title +
- * meta row, then a couple of horizontal shelves), so the page doesn't
- * "blank" while the first fetch is in flight.
+ * (no cached data yet). It has the A · Cinema shape of the page it stands
+ * in for: a full-width hero (72 % of the window) with the title block at
+ * its lower left, then a couple of shelves. The hero's top padding is the
+ * same `--shell-float-clear` the real hero uses, so nothing sits under the
+ * floating back/forward pill (BAD-664). The shimmer stops under reduced
+ * motion via the global `.shimmer` rule.
  */
 function DetailSkeleton() {
   return (
-    <div style={styles.container} aria-busy="true" aria-label="Loading item details">
-      <div style={styles.hero}>
-        <div className="shimmer" style={styles.poster} />
-        <div style={styles.heroInfo}>
+    <div aria-busy="true" aria-label="Loading item details">
+      <div style={styles.hero} data-testid="detail-skeleton-hero">
+        <div style={styles.info}>
           <div className="shimmer" style={styles.title} />
           <div className="shimmer" style={styles.metaRow} />
+          <div style={styles.buttonRow}>
+            {[132, 168, 150, 120].map((w, i) => (
+              <div key={i} className="shimmer" style={{ ...styles.button, width: `${w}px` }} />
+            ))}
+          </div>
           <div className="shimmer" style={styles.summaryLine} />
           <div className="shimmer" style={{ ...styles.summaryLine, width: "70%" }} />
-          <div className="shimmer" style={{ ...styles.summaryLine, width: "50%" }} />
         </div>
       </div>
 
@@ -40,60 +46,58 @@ function DetailSkeleton() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  container: {
-    padding: "1.5rem",
-  },
   hero: {
-    display: "flex",
-    gap: "2rem",
-    marginBottom: "2rem",
+    ...detailStyles.cinemaHero,
+    marginBottom: "var(--space-6)",
   },
-  poster: {
-    width: "240px",
-    height: "360px",
-    borderRadius: "10px",
-    flexShrink: 0,
-  },
-  heroInfo: {
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.85rem",
-    paddingTop: "0.5rem",
+  info: {
+    ...detailStyles.cinemaInfo,
+    width: "100%",
   },
   title: {
-    height: "2.2rem",
-    width: "45%",
-    borderRadius: "6px",
+    height: "3rem",
+    width: "min(560px, 70%)",
+    borderRadius: "var(--r-sm)",
   },
   metaRow: {
-    height: "1rem",
-    width: "30%",
-    borderRadius: "4px",
+    height: "1.1rem",
+    width: "min(360px, 50%)",
+    borderRadius: "var(--r-sm)",
+  },
+  buttonRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "var(--space-3)",
+    margin: "var(--space-2) 0",
+  },
+  button: {
+    height: "2.6rem",
+    borderRadius: "var(--r-btn)",
   },
   summaryLine: {
-    height: "0.9rem",
-    width: "90%",
-    borderRadius: "4px",
+    height: "0.95rem",
+    width: "min(900px, 100%)",
+    borderRadius: "var(--r-sm)",
   },
   row: {
-    marginBottom: "1.5rem",
+    padding: "0 var(--space-7)",
+    marginBottom: "var(--space-6)",
   },
   rowTitle: {
     height: "1.15rem",
     width: "160px",
-    borderRadius: "4px",
-    marginBottom: "0.75rem",
+    borderRadius: "var(--r-sm)",
+    marginBottom: "var(--space-3)",
   },
   rowCards: {
     display: "flex",
-    gap: "1.25rem",
+    gap: "var(--space-5)",
     overflow: "hidden",
   },
   card: {
     width: "170px",
     height: "255px",
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
     flexShrink: 0,
   },
 };

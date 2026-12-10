@@ -1,6 +1,7 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // NOTE: per-connection writer channels carry `Arc<String>` rather than `String`
 // so a session broadcast clones a cheap refcount bump per participant instead
@@ -9,15 +10,43 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use dashmap::DashMap;
 use tokio::sync::mpsc;
 
+use crate::client_limits::{ClientLimitConfig, ClientLimits};
+use crate::limits::{KeyedLimiter, TtlCache};
 use crate::pending_invites::PendingInvites;
+use crate::plex_auth::PlexIdentity;
 
 /// Shared application state (wrapped in Arc for thread-safe sharing).
 pub type SharedState = Arc<AppState>;
 
-/// Max global TMDb proxy requests within the rate window.
-const TMDB_RATE_LIMIT_MAX: usize = 60;
-/// TMDb rate limit sliding window duration.
-const TMDB_RATE_LIMIT_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+/// Upstream TMDb requests (cache misses) allowed per minute, all clients
+/// together. A ceiling that protects the operator's TMDb quota; per-client
+/// fairness comes from `client_limits`.
+const TMDB_GLOBAL_UPSTREAM_PER_MIN: usize = 600;
+/// plex.tv token validations (auth-cache misses) allowed per client key per minute.
+pub const PLEX_AUTH_MISSES_PER_CLIENT_PER_MIN: usize = 20;
+/// How long a successful plex.tv token validation is reused.
+const PLEX_AUTH_CACHE_TTL: Duration = Duration::from_secs(300);
+/// Max distinct tokens / client keys tracked at once.
+const MAX_TRACKED_KEYS: usize = 4096;
+/// How long a TMDb proxy response is reused.
+const TMDB_CACHE_TTL: Duration = Duration::from_secs(600);
+/// Max cached TMDb responses.
+const TMDB_CACHE_MAX_ENTRIES: usize = 1024;
+/// Connect timeout for outbound HTTP (plex.tv, TMDb).
+const UPSTREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Whole-request timeout for outbound HTTP (plex.tv, TMDb).
+pub const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(10);
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// Build the shared outbound client. Every upstream call has a deadline so a
+/// slow or hung plex.tv / TMDb cannot pin relay tasks forever.
+fn build_http_client(timeout: Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(UPSTREAM_CONNECT_TIMEOUT.min(timeout))
+        .timeout(timeout)
+        .build()
+        .expect("reqwest client configuration is static and valid")
+}
 
 pub struct AppState {
     /// Serializes synchronous session operations and socket replacement; never held across await.
@@ -32,8 +61,14 @@ pub struct AppState {
     pub public_url: Option<String>,
     /// Maximum time without an inbound WebSocket frame.
     pub read_idle_timeout: std::time::Duration,
-    /// Global request timestamps for TMDb proxy rate limiting
-    tmdb_timestamps: Mutex<VecDeque<Instant>>,
+    /// Global ceiling on upstream TMDb requests (cache misses).
+    pub tmdb_global_limit: KeyedLimiter<()>,
+    /// TMDb responses keyed by upstream URL.
+    pub tmdb_cache: TtlCache<String, axum::body::Bytes>,
+    /// Successful plex.tv validations keyed by token, reused for `PLEX_AUTH_CACHE_TTL`.
+    pub plex_auth_cache: TtlCache<String, PlexIdentity>,
+    /// plex.tv validations (cache misses) per client key address.
+    pub plex_auth_limit: KeyedLimiter<IpAddr>,
     /// Shared outbound HTTP client (prexu-0szx.12). A `reqwest::Client`
     /// owns its own connection pool + TLS config; per-handler
     /// `Client::new()` paid a fresh TCP+TLS handshake to
@@ -50,6 +85,12 @@ pub struct AppState {
     /// 30s in production; overridable via `with_keepalive_interval` so the
     /// integration tests can exercise the tick without a 30s wait.
     pub keepalive_interval: std::time::Duration,
+    /// Per-client caps keyed on [`crate::client_limits::ClientKey`].
+    pub client_limits: ClientLimits,
+    /// TMDb key used by the proxy; `None` disables it. Defaults to
+    /// `TMDB_API_KEY`; the binary replaces it with the resolved
+    /// `$CREDENTIALS_DIRECTORY/tmdb_api_key` value at startup.
+    pub tmdb_api_key: Option<String>,
 }
 
 impl Default for AppState {
@@ -60,6 +101,8 @@ impl Default for AppState {
 
 impl AppState {
     pub fn new() -> Self {
+        // reqwest is built without a bundled rustls provider (no ring).
+        crate::tls::install_crypto_provider();
         Self {
             session_operations: Mutex::new(()),
             sessions: DashMap::new(),
@@ -67,11 +110,29 @@ impl AppState {
             pending_invites: PendingInvites::default(),
             public_url: None,
             read_idle_timeout: std::time::Duration::from_secs(90),
-            tmdb_timestamps: Mutex::new(VecDeque::new()),
-            http: reqwest::Client::new(),
+            tmdb_global_limit: KeyedLimiter::new(TMDB_GLOBAL_UPSTREAM_PER_MIN, MINUTE, 1),
+            tmdb_cache: TtlCache::new(TMDB_CACHE_TTL, TMDB_CACHE_MAX_ENTRIES),
+            plex_auth_cache: TtlCache::new(PLEX_AUTH_CACHE_TTL, MAX_TRACKED_KEYS),
+            plex_auth_limit: KeyedLimiter::new(
+                PLEX_AUTH_MISSES_PER_CLIENT_PER_MIN,
+                MINUTE,
+                MAX_TRACKED_KEYS,
+            ),
+            http: build_http_client(UPSTREAM_TIMEOUT),
             tmdb_api_base: crate::tmdb_proxy::TMDB_API_BASE.to_string(),
             keepalive_interval: std::time::Duration::from_secs(30),
+            client_limits: ClientLimits::default(),
+            tmdb_api_key: std::env::var(crate::credentials::TMDB_API_KEY_ENV)
+                .ok()
+                .map(|key| key.trim().to_string())
+                .filter(|key| !key.is_empty()),
         }
+    }
+
+    /// Replace the TMDb key (`None` disables the proxy).
+    pub fn with_tmdb_api_key(mut self, key: Option<String>) -> Self {
+        self.tmdb_api_key = key;
+        self
     }
 
     /// Configure the trusted URL used for all invites, never a client-supplied URL.
@@ -92,6 +153,12 @@ impl AppState {
         Ok(self)
     }
 
+    /// Replace the per-client limit configuration.
+    pub fn with_client_limits(mut self, config: ClientLimitConfig) -> Self {
+        self.client_limits = ClientLimits::new(config);
+        self
+    }
+
     /// Build an `AppState` with a custom keepalive cadence (tests only).
     pub fn with_keepalive_interval(interval: std::time::Duration) -> Self {
         Self {
@@ -110,29 +177,16 @@ impl AppState {
         }
     }
 
-    /// Check if a TMDb proxy request is within global rate limits.
-    /// Returns true if allowed, false if rate limited.
-    pub fn check_tmdb_rate_limit(&self) -> bool {
-        let now = Instant::now();
-        let mut timestamps = match self.tmdb_timestamps.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+    /// Replace the outbound HTTP deadline (tests only).
+    pub fn with_upstream_timeout(mut self, timeout: Duration) -> Self {
+        self.http = build_http_client(timeout);
+        self
+    }
 
-        // Remove expired timestamps
-        while timestamps
-            .front()
-            .is_some_and(|t| now.duration_since(*t) > TMDB_RATE_LIMIT_WINDOW)
-        {
-            timestamps.pop_front();
-        }
-
-        if timestamps.len() >= TMDB_RATE_LIMIT_MAX {
-            return false;
-        }
-
-        timestamps.push_back(now);
-        true
+    /// Replace the per-client plex.tv validation limit (tests only).
+    pub fn with_plex_auth_limit(mut self, max: usize) -> Self {
+        self.plex_auth_limit = KeyedLimiter::new(max, MINUTE, MAX_TRACKED_KEYS);
+        self
     }
 }
 
@@ -147,6 +201,8 @@ pub struct Session {
     pub created_at: u64,
     pub protocol_version: u8,
     pub invited: HashSet<String>,
+    /// Users who joined through an invite and may rejoin until the host removes them.
+    pub admitted: HashSet<String>,
     pub removed: HashSet<String>,
     pub disconnected: HashMap<String, tokio::time::Instant>,
     pub started: bool,

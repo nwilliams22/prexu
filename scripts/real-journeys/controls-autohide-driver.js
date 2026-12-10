@@ -51,8 +51,10 @@ async function run() {
   try {
     await saveRelayUrl('ws://127.0.0.1:1/ws');
     if (!sessionStorage.getItem('journey-login')) {
-      await until(() => button('Sign in with Plex'));
-      button('Sign in with Plex').click();
+      // Wait for the login paint first (StrictMode's effect cleanup aborts a
+      // sign-in started earlier; see driver-ui.js).
+      const { clickSignIn } = await import('/scripts/real-journeys/driver-ui.js');
+      await clickSignIn();
       await until(async () => Boolean((await getAuth())?.authToken));
       await until(async () => {
         const server = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Prexu QA Test Server'));

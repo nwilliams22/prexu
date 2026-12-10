@@ -152,3 +152,11 @@ wry = { path = "vendor/wry" }
 # Also adds EventContext::request_log_messages (mpv_request_log_messages), so
 # the event pump receives mpv's own warnings (prexu-wl3b.13).
 libmpv2 = { path = "vendor/libmpv2" }
+
+# Strip the symbol tables from the shipped binary (prexu-wl3b.6): 7.54 MiB
+# (26%) of the unstripped 0.9.0 binary. Release builds carry no debuginfo, so
+# the only cost is that a panic backtrace prints addresses instead of function
+# names; the panic message and location are still logged. LTO/codegen-units
+# are tracked separately (prexu-wl3b.7).
+[profile.release]
+strip = "symbols"

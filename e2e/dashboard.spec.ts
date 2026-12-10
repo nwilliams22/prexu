@@ -14,16 +14,18 @@ test.describe("Dashboard", () => {
   });
 
   test("shows empty state when no content available", async ({ page }) => {
-    // Must stub ALL content sources empty: onDeck, recentlyAdded, AND library sections
-    // (useDashboard uses getRecentlyAddedBySection → /library/sections/*/recentlyAdded, not the
-    // global /library/recentlyAdded endpoint, so the global stub alone is not enough).
-    await page.route("**/library/sections/*/recentlyAdded*", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(mockPlexData.emptyLibrary),
-      }),
-    );
+    // Must stub ALL content sources empty: onDeck, recentlyAdded, AND library sections.
+    // Movies come from /library/sections/*/recentlyAdded and TV from the grouped
+    // /hubs/home/recentlyAdded (BAD-705), not the global /library/recentlyAdded.
+    for (const pattern of ["**/library/sections/*/recentlyAdded*", "**/hubs/home/recentlyAdded*"]) {
+      await page.route(pattern, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(mockPlexData.emptyLibrary),
+        }),
+      );
+    }
     await page.goto("/");
     await expect(page.getByText("No recent activity")).toBeVisible();
   });

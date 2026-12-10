@@ -106,6 +106,121 @@ export const detailStyles: Record<string, React.CSSProperties> = {
     alignItems: "center",
   },
 
+  /* ---------- A · Cinema details hero (ItemDetail, BAD-664) ---------- */
+
+  /**
+   * Backdrop filling the top 72 % of the window. Sharp art, no blur: the
+   * hero scrolls with the page and BAD-639 keeps blur off scrolling content,
+   * so the Full and Reduced effect levels render this identically.
+   */
+  cinemaBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    objectFit: "cover",
+    objectPosition: "center 25%",
+    pointerEvents: "none",
+  },
+
+  /** No art: the poster stands in, darkened (still no blur). */
+  cinemaBackdropFallback: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    objectFit: "cover",
+    objectPosition: "center 30%",
+    filter: "brightness(0.3) saturate(1.2)",
+    pointerEvents: "none",
+  },
+
+  /**
+   * Left scrim for the title block, bottom fade into the page colour. It
+   * stays dark across the whole info column (up to 60 % of the width at
+   * 1280 px) so breadcrumbs and badges keep AA contrast over bright art
+   * (BAD-716 note 3).
+   */
+  cinemaScrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    background: [
+      "linear-gradient(90deg, color-mix(in srgb, var(--bg-0) 92%, transparent) 0%, color-mix(in srgb, var(--bg-0) 78%, transparent) 45%, color-mix(in srgb, var(--bg-0) 30%, transparent) 65%, transparent 82%)",
+      "linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 45%, transparent) 0%, transparent 22%, transparent 50%, var(--bg-primary) 100%)",
+    ].join(", "),
+    pointerEvents: "none",
+  },
+
+  /** No art: the darkened poster stand-in only needs the fade at the bottom. */
+  cinemaScrimNoArt: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "72vh",
+    background:
+      "linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 30%, transparent) 0%, var(--bg-primary) 100%)",
+    pointerEvents: "none",
+  },
+
+  /**
+   * Title block over the art: fills the backdrop height and sits at its
+   * lower left. The top padding keeps everything clear of the floating
+   * back/forward and search pills at every window size.
+   */
+  cinemaHero: {
+    position: "relative",
+    zIndex: 1,
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "var(--space-6)",
+    minHeight: "72vh",
+    padding: "var(--shell-float-clear) var(--space-7) var(--space-6)",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+
+  /**
+   * Same title block when the item has no art: no 72 % minimum height, so
+   * the poster and title start just under the floating pills instead of
+   * below an empty band (BAD-716 note 1).
+   */
+  cinemaHeroNoArt: {
+    position: "relative",
+    zIndex: 1,
+    display: "flex",
+    alignItems: "flex-end",
+    gap: "var(--space-6)",
+    padding: "var(--shell-float-clear) var(--space-7) var(--space-6)",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+
+  /** Info column in the cinema hero: readable line length over the art. */
+  cinemaInfo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--space-3)",
+    minWidth: 0,
+    // Wide enough for the whole button row on one line at 1920 px
+    // (BAD-664 board note 1); the summary keeps its own reading width.
+    maxWidth: "min(1160px, 64%)",
+  },
+
+  cinemaTitle: {
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: 800,
+    lineHeight: 1.1,
+    letterSpacing: "-0.01em",
+    maxWidth: "760px",
+  },
+
   /* ---------- Responsive (mobile) ---------- */
 
   heroContentMobile: {

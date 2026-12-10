@@ -16,6 +16,7 @@ import {
 vi.mock("./storage", () => ({
   getRelayHttpUrl: vi.fn().mockResolvedValue("http://relay.test:9847"),
   getServer: vi.fn().mockResolvedValue(null),
+  getAuth: vi.fn().mockResolvedValue({ authToken: "plex-token", clientIdentifier: "c" }),
 }));
 
 const mockFetch = vi.fn();
@@ -108,6 +109,7 @@ describe("searchTmdbMovies", () => {
     await searchTmdbMovies("Test");
     expect(mockFetch).toHaveBeenCalledWith(
       expect.stringContaining("http://relay.test:9847/tmdb/search/movie"),
+      { headers: { "X-Plex-Token": "plex-token" } },
     );
   });
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams, useNavigationType } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { useLibraryGridMinWidth } from "../hooks/usePosterSize";
 import { useDetailPrefetch } from "../hooks/useDetailPrefetch";
 import { usePaginatedLibrary } from "../hooks/usePaginatedLibrary";
 import { useLibrary } from "../hooks/useLibrary";
@@ -107,7 +108,7 @@ const restrictedStyles: Record<string, React.CSSProperties> = {
     display: "flex",
     flexDirection: "column",
     flexShrink: 0,
-    width: 160,
+    width: "100%",
     opacity: 0.45,
   },
   poster: {
@@ -115,8 +116,8 @@ const restrictedStyles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     width: "100%",
-    height: 240,
-    borderRadius: "8px",
+    aspectRatio: "2 / 3",
+    borderRadius: "var(--r-card)",
     background: "var(--bg-secondary)",
     border: "1px solid var(--border)",
     color: "var(--text-secondary)",
@@ -614,10 +615,12 @@ function LibraryView() {
     () => void
   >();
 
+  const gridMinWidth = useLibraryGridMinWidth();
   const renderLibraryItem = useCallback(
     (item: PlexMediaItem) => (
       <PosterCard
-        width={LIBRARY_POSTER_WIDTH}
+        width="fill"
+        sizesHint={gridMinWidth + 24}
         animateEntrance={false}
         ratingKey={item.ratingKey}
         imageUrl={posterUrl(item.thumb)}
@@ -663,6 +666,7 @@ function LibraryView() {
       stableNavigate,
       stableContextMenu,
       stableExpand,
+      gridMinWidth,
     ],
   );
 
@@ -717,9 +721,9 @@ function LibraryView() {
       items[index] !== undefined ? (
         <RestrictedPlaceholder />
       ) : (
-        // Same width as PosterCard's default, so a skeleton row looks like
-        // the row it becomes (the grid also pins row height, BAD-668).
-        <SkeletonCard width={190} index={index} />
+        // Fills the cell like the PosterCard it becomes, so a skeleton row
+        // is the height of the real row (the grid also pins it, BAD-668).
+        <SkeletonCard width="fill" index={index} />
       ),
     [items],
   );
@@ -745,9 +749,17 @@ function LibraryView() {
   return (
     <div style={{
       ...styles.container,
-      paddingRight: viewMode === "library" && showAlphaJump ? ALPHA_JUMP_GUTTER : "1.5rem",
+      paddingRight: viewMode === "library" && showAlphaJump ? ALPHA_JUMP_GUTTER : "var(--page-gutter)",
     }}>
-      <h2 style={styles.title}>{section?.title ?? `Library ${sectionId}`}</h2>
+      <div style={styles.eyebrow}>Library</div>
+      <div style={styles.titleRow}>
+        <h2 style={styles.title}>{section?.title ?? `Library ${sectionId}`}</h2>
+        {viewMode === "library" && !error && (
+          <span style={{ ...styles.count, visibility: isLoading ? "hidden" : "visible" }}>
+            {totalSize.toLocaleString()} {getLabel()}
+          </span>
+        )}
+      </div>
 
       {/* Segmented control: Library / Collections */}
       {showViewToggle && (
@@ -769,9 +781,6 @@ function LibraryView() {
 
           {!error && (
             <>
-              <span style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "0.5rem", display: "block", visibility: isLoading ? "hidden" : "visible" }}>
-                {totalSize.toLocaleString()} {getLabel()}
-              </span>
               <FilterBar
                 filters={filters}
                 onFiltersChange={handleFiltersChange}
@@ -796,6 +805,7 @@ function LibraryView() {
               items={filteredItems}
               itemCount={totalSize}
               rowSizeCacheKey="library-items"
+              minItemWidth={gridMinWidth}
               renderItem={renderLibraryItem}
               renderPlaceholder={renderLibraryPlaceholder}
               onRangeChange={ensureRange}
@@ -804,7 +814,7 @@ function LibraryView() {
               renderExpansion={renderExpansion}
               header={
                 isLoading && totalSize === 0
-                  ? Array.from({ length: 24 }).map((_, i) => <SkeletonCard key={i} />)
+                  ? Array.from({ length: 24 }).map((_, i) => <SkeletonCard key={i} width="fill" />)
                   : undefined
               }
             />
@@ -939,12 +949,35 @@ function LibraryView() {
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "1.5rem",
+    // 48 px sides at 1920 like the A mockup, narrowing on small windows.
+    padding: "var(--space-5) var(--page-gutter)",
+  },
+  eyebrow: {
+    fontSize: "var(--fs-caption)",
+    fontWeight: 700,
+    letterSpacing: "0.14em",
+    textTransform: "uppercase",
+    color: "var(--accent-2)",
+    marginBottom: "var(--space-1)",
+  },
+  titleRow: {
+    display: "flex",
+    alignItems: "baseline",
+    flexWrap: "wrap",
+    gap: "var(--space-4)",
+    marginBottom: "var(--space-4)",
   },
   title: {
-    fontSize: "1.5rem",
-    fontWeight: 600,
-    marginBottom: "1rem",
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.02em",
+    lineHeight: 1.1,
+    margin: 0,
+  },
+  count: {
+    fontSize: "var(--fs-body)",
+    color: "var(--text-2)",
   },
   /** Dims the grid while it's showing the previous filter/sort's items during a refetch. */
   staleGrid: {

@@ -13,10 +13,16 @@ jobs:
   probe-fixtures:
     name: Generate deterministic probe fixtures
     runs-on: ubuntu-24.04
+    # A hung apt mirror once held this job for 40+ min with no limit (prexu-8ezn).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Install fixture tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        timeout-minutes: 10
+        run: |
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y --no-install-recommends ffmpeg
       - name: Generate and verify fixtures
         run: |
           python3 scripts/hw-probe/driver/fixtures.py probe-fixtures
@@ -346,9 +352,15 @@ jobs:
           components: clippy
 
       - name: Install Linux dependencies
+        # A dead or slow apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). The Acquire retries/timeouts below fail a dead mirror in
+        # a few minutes; the step cap is the backstop and is sized 2x+ over the
+        # slow healthy-mirror run observed installing this heavy dependency tree.
+        timeout-minutes: 30
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -420,9 +432,15 @@ jobs:
           components: clippy
 
       - name: Install Linux dependencies
+        # A dead or slow apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). The Acquire retries/timeouts below fail a dead mirror in
+        # a few minutes; the step cap is the backstop and is sized 2x+ over the
+        # slow healthy-mirror run observed installing this heavy dependency tree.
+        timeout-minutes: 30
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -490,9 +508,15 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Linux + Xvfb dependencies
+        # A dead or slow apt mirror once held these jobs 60+ min with no limit
+        # (prexu-r2fa). The Acquire retries/timeouts below fail a dead mirror in
+        # a few minutes; the step cap is the backstop and is sized 2x+ over the
+        # slow healthy-mirror run observed installing this heavy dependency tree.
+        timeout-minutes: 30
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \

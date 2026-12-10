@@ -218,6 +218,30 @@ describe("hasNextItem (PostPlay gate)", () => {
   });
 });
 
+describe("hasNextItem — items queued during a movie (BAD-718)", () => {
+  it("fires for a movie when the user queued items with no current entry", () => {
+    expect(
+      hasNextItem({
+        itemType: "movie",
+        ratingKey: "m1",
+        queue: { items: [movie("m9")], currentIndex: -1, source: "user-built" },
+        hasPlexNextEpisode: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("does not fire for a movie against an automatic queue with no current entry", () => {
+    expect(
+      hasNextItem({
+        itemType: "movie",
+        ratingKey: "m1",
+        queue: { items: [episode("1")], currentIndex: -1, source: "auto-episodes" },
+        hasPlexNextEpisode: false,
+      }),
+    ).toBe(false);
+  });
+});
+
 describe("minimizedPostPlayAction (prexu-jk0)", () => {
   it("returns 'none' when not minimized regardless of other inputs", () => {
     expect(

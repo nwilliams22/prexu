@@ -5,12 +5,31 @@ import PendingInvites from "./PendingInvites";
 const navigate = vi.fn();
 const dismiss = vi.fn();
 vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
-vi.mock("../hooks/useInvites", () => ({ useInvites: () => ({ dismissInvite: dismiss, invites: [{ sessionId: "AB12CD34", mediaRatingKey: "17", senderUsername: "QA host", mediaTitle: "QA Seasons", sentAt: Date.now(), relayUrl: "" }] }) }));
+let noInvites = false;
+vi.mock("../hooks/useInvites", () => ({ useInvites: () => ({ dismissInvite: dismiss, invites: noInvites ? [] : [{ sessionId: "AB12CD34", mediaRatingKey: "17", senderUsername: "QA host", mediaTitle: "QA Seasons", sentAt: Date.now(), relayUrl: "" }] }) }));
 describe("pending invites", () => {
+  it("shows a Watch Together pill with the invite count as a badge", () => {
+    render(<PendingInvites />);
+    const summary = screen.getByText("Watch Together").closest("summary")!;
+    expect(summary).toHaveAccessibleName("Watch Together, 1 pending invite");
+    expect(summary.querySelector(".pending-invites-badge")).toHaveTextContent("1");
+    expect(summary.querySelector("svg")).toBeInTheDocument();
+  });
+  it("shows no badge when nothing is waiting but still opens the invite list", async () => {
+    noInvites = true;
+    render(<PendingInvites />);
+    const summary = screen.getByText("Watch Together").closest("summary")!;
+    expect(summary).toHaveAccessibleName("Watch Together");
+    expect(summary.querySelector(".pending-invites-badge")).toBeNull();
+    await userEvent.setup().click(summary);
+    expect(screen.getByText("No pending invites.")).toBeVisible();
+    expect(screen.getByLabelText("Paste invite link")).toBeVisible();
+    noInvites = false;
+  });
   it("joins a saved invite with its sender, title, and expiry visible", async () => {
     render(<PendingInvites />);
     const user = userEvent.setup();
-    await user.click(screen.getByText("Pending invites (1)"));
+    await user.click(screen.getByText("Watch Together"));
     expect(screen.getByText("QA host")).toBeInTheDocument();
     expect(screen.getByText("600 seconds left")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Join QA Seasons" }));
@@ -21,7 +40,7 @@ describe("pending invites", () => {
     navigate.mockClear();
     render(<PendingInvites />);
     const user = userEvent.setup();
-    await user.click(screen.getByText("Pending invites (1)"));
+    await user.click(screen.getByText("Watch Together"));
     const input = screen.getByLabelText("Paste invite link");
     await user.type(input, "prexu://join/AB12CD34?media=17&relay=wss://evil.test");
     await user.click(screen.getByRole("button", { name: "Join by link" }));

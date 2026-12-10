@@ -3,6 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 import { render, cleanup } from "@testing-library/react";
 import React from "react";
 import { useLazyImage, _resetSharedObserversForTesting } from "./useLazyImage";
+import { PosterLoadScheduler, _resetPosterLoadSchedulerForTesting } from "../services/poster-load-scheduler";
 
 // ---------------------------------------------------------------------------
 // IntersectionObserver stubs
@@ -167,7 +168,7 @@ describe("useLazyImage", () => {
       // Immediate IO fires on observe() so shouldLoad is already true after mount
       expect(captured!.shouldLoad).toBe(true);
 
-      const fakeImg = { complete: true, naturalWidth: 200, error: null } as unknown as HTMLImageElement;
+      const fakeImg = { complete: true, naturalWidth: 200, error: null, getAttribute: () => "poster.jpg" } as unknown as HTMLImageElement;
 
       act(() => {
         (captured!.imgRef as React.MutableRefObject<HTMLImageElement | null>).current = fakeImg;
@@ -185,7 +186,7 @@ describe("useLazyImage", () => {
       const { rerender } = render(<HookHost onResult={(r) => { captured = r; }} />);
       expect(captured!.shouldLoad).toBe(true);
 
-      const fakeImg = { complete: true, naturalWidth: 0, error: null } as unknown as HTMLImageElement;
+      const fakeImg = { complete: true, naturalWidth: 0, error: null, getAttribute: () => "poster.jpg" } as unknown as HTMLImageElement;
 
       act(() => {
         (captured!.imgRef as React.MutableRefObject<HTMLImageElement | null>).current = fakeImg;
@@ -203,7 +204,7 @@ describe("useLazyImage", () => {
       const { rerender } = render(<HookHost onResult={(r) => { captured = r; }} />);
       expect(captured!.shouldLoad).toBe(true);
 
-      const fakeImg = { complete: false, naturalWidth: 0, error: null } as unknown as HTMLImageElement;
+      const fakeImg = { complete: false, naturalWidth: 0, error: null, getAttribute: () => "poster.jpg" } as unknown as HTMLImageElement;
 
       act(() => {
         (captured!.imgRef as React.MutableRefObject<HTMLImageElement | null>).current = fakeImg;
@@ -221,7 +222,7 @@ describe("useLazyImage", () => {
       const { rerender } = render(<HookHost onResult={(r) => { captured = r; }} />);
       expect(captured!.shouldLoad).toBe(false);
 
-      const fakeImg = { complete: true, naturalWidth: 200, error: null } as unknown as HTMLImageElement;
+      const fakeImg = { complete: true, naturalWidth: 200, error: null, getAttribute: () => "poster.jpg" } as unknown as HTMLImageElement;
 
       act(() => {
         (captured!.imgRef as React.MutableRefObject<HTMLImageElement | null>).current = fakeImg;
@@ -348,7 +349,7 @@ describe("useLazyImage", () => {
       expect(unobserveSpy).toHaveBeenCalledWith(el);
     });
 
-    it("fires the per-element callback and unobserves when intersection triggers", () => {
+    it("fires the per-element callback and unobserves once the load is granted", () => {
       const unobserveSpy = vi.fn();
       let storedCb: ((entries: IntersectionObserverEntry[]) => void) | null = null;
       const IOClass = class TriggerIO {
@@ -377,7 +378,7 @@ describe("useLazyImage", () => {
 
       // shouldLoad must flip
       expect(captured!.shouldLoad).toBe(true);
-      // The element must be unobserved after first intersection (once-and-done)
+      // Granted a slot: near-viewport tracking is no longer needed
       expect(unobserveSpy).toHaveBeenCalledWith(el);
     });
 
@@ -405,5 +406,79 @@ describe("useLazyImage", () => {
       // shouldLoad must remain false — the callback was for a foreign element
       expect(captured!.shouldLoad).toBe(false);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Poster load scheduler integration (BAD-707)
+// ---------------------------------------------------------------------------
+
+describe("useLazyImage with the poster load scheduler", () => {
+  afterEach(() => {
+    _resetPosterLoadSchedulerForTesting();
+  });
+
+  function ImgHost({ id, onResult }: { id: string; onResult?: (r: ReturnType<typeof useLazyImage>) => void }) {
+    const result = useLazyImage();
+    onResult?.(result);
+    return (
+      <div ref={result.containerRef} data-testid={id}>
+        {result.shouldLoad && <img ref={result.imgRef} src={`/${id}.jpg`} srcSet={`/${id}.jpg 300w`} alt="" />}
+      </div>
+    );
+  }
+
+  it("clears the <img> sources when a card unmounts mid-load", () => {
+    vi.stubGlobal("IntersectionObserver", makeImmediateIO());
+    _resetPosterLoadSchedulerForTesting(new PosterLoadScheduler({ maxActive: 4 }));
+    const { getByTestId, unmount } = render(<ImgHost id="a" />);
+    const img = getByTestId("a").querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("/a.jpg");
+    unmount();
+    expect(img.hasAttribute("src")).toBe(false);
+    expect(img.hasAttribute("srcset")).toBe(false);
+  });
+
+  it("never loads a card that scrolled out before a slot was free", () => {
+    const { IOClass, trigger } = makeControllableIO();
+    vi.stubGlobal("IntersectionObserver", IOClass);
+    const scheduler = new PosterLoadScheduler({ maxActive: 1 });
+    _resetPosterLoadSchedulerForTesting(scheduler);
+    let first: ReturnType<typeof useLazyImage> | null = null;
+    let second: ReturnType<typeof useLazyImage> | null = null;
+    const { getByTestId } = render(
+      <>
+        <ImgHost id="first" onResult={(r) => { first = r; }} />
+        <ImgHost id="second" onResult={(r) => { second = r; }} />
+      </>,
+    );
+    act(() => trigger(getByTestId("first"), true));
+    act(() => trigger(getByTestId("second"), true));
+    expect(first!.shouldLoad).toBe(true);
+    expect(second!.shouldLoad).toBe(false);
+    // Scrolled past while waiting, then the first card finishes.
+    act(() => trigger(getByTestId("second"), false));
+    act(() => first!.onLoad());
+    expect(second!.shouldLoad).toBe(false);
+    expect(scheduler.activeCount).toBe(0);
+  });
+
+  it("frees the slot when the image loads so the next card starts", () => {
+    const { IOClass, trigger } = makeControllableIO();
+    vi.stubGlobal("IntersectionObserver", IOClass);
+    _resetPosterLoadSchedulerForTesting(new PosterLoadScheduler({ maxActive: 1 }));
+    let first: ReturnType<typeof useLazyImage> | null = null;
+    let second: ReturnType<typeof useLazyImage> | null = null;
+    const { getByTestId } = render(
+      <>
+        <ImgHost id="first" onResult={(r) => { first = r; }} />
+        <ImgHost id="second" onResult={(r) => { second = r; }} />
+      </>,
+    );
+    act(() => trigger(getByTestId("first"), true));
+    act(() => trigger(getByTestId("second"), true));
+    expect(second!.shouldLoad).toBe(false);
+    act(() => first!.onLoad());
+    expect(second!.shouldLoad).toBe(true);
   });
 });

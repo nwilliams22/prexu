@@ -32,7 +32,10 @@ import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { usePosterSize } from "../hooks/usePosterSize";
 import {
   getMediaSubtitleShort as getSubtitle,
+  getContinueWatchingPoster,
+  getMediaSubtitle,
   getProgress,
+  getTimeLeftLabel,
   isWatched,
 } from "../utils/media-helpers";
 import type {
@@ -549,7 +552,11 @@ function Dashboard() {
 
       {/* Hero slideshow — render as soon as we have any slides */}
       {heroSlides.length > 0 && (
-        <HeroSlideshow slides={heroSlides} onDismiss={handleDismissRecommendation} onPlay={handleHeroPlay} />
+        // Full-bleed: cancel the page padding so the art runs edge to edge
+        // under the floating search/back pills (Cinema home, BAD-663).
+        <div style={mobile ? styles.heroBleedMobile : styles.heroBleed}>
+          <HeroSlideshow slides={heroSlides} onDismiss={handleDismissRecommendation} onPlay={handleHeroPlay} />
+        </div>
       )}
 
       {/* Continue Watching */}
@@ -571,26 +578,24 @@ function Dashboard() {
           />
         ) : (
           onDeck.length > 0 && (
-            <HorizontalRow title="Continue Watching">
+            <HorizontalRow title="Continue Watching" meta={onDeck.length}>
               {onDeck.map((item, index) => {
                 const isEpisode = item.type === "episode";
                 const ep = isEpisode ? (item as PlexEpisode) : null;
+                // Portrait show/movie poster like the other Home rows
+                // (BAD-717), not the episode still.
+                const poster = getContinueWatchingPoster(item);
                 return (
                   <PosterCard
                     key={item.ratingKey}
                     index={index}
                     ratingKey={item.ratingKey}
-                    imageUrl={posterUrl(
-                      ep?.grandparentThumb || item.thumb
-                    )}
-                    placeholderUrl={posterPlaceholder(ep?.grandparentThumb || item.thumb)}
-                    srcSet={posterSrcSet(ep?.grandparentThumb || item.thumb)}
+                    imageUrl={posterUrl(poster)}
+                    placeholderUrl={posterPlaceholder(poster)}
+                    srcSet={posterSrcSet(poster)}
                     title={ep?.grandparentTitle || item.title}
-                    subtitle={
-                      ep
-                        ? `S${String(ep.parentIndex).padStart(2, "0")}E${String(ep.index).padStart(2, "0")} · ${ep.title}`
-                        : getSubtitle(item)
-                    }
+                    subtitle={getMediaSubtitle(item)}
+                    caption={getTimeLeftLabel(item)}
                     progress={getProgress(item)}
                     width={posterWidth}
                     onClick={stableDeckNavigate(item.ratingKey, item, (it) =>
@@ -788,14 +793,21 @@ function Dashboard() {
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "1.5rem",
+    padding: "var(--space-5) var(--page-gutter)",
+  },
+  heroBleed: {
+    margin: "calc(-1 * var(--space-5)) calc(-1 * var(--page-gutter)) 0",
+  },
+  heroBleedMobile: {
+    margin: "-1rem -1rem 0",
   },
   section: {
-    marginBottom: "1.75rem",
+    marginBottom: "var(--space-6)",
   },
   sectionTitle: {
-    fontSize: "1.15rem",
-    fontWeight: 600,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-subsection)",
+    fontWeight: 700,
     marginBottom: "0.75rem",
   },
   skeletonRow: {

@@ -37,7 +37,18 @@ export async function searchMatches(
   }
 
   const data: PlexMatchSearchResponse = await resp.json();
-  return data.MediaContainer.SearchResult ?? [];
+  return (data.MediaContainer.SearchResult ?? []).map((r) => ({
+    ...r,
+    score: normalizeMatchScore(r.score),
+  }));
+}
+
+/** Match confidence as a 0–100 percent, or null when the server sent none
+ *  (the QA server's agent omits it, which used to render "Match: NaN%"). */
+export function normalizeMatchScore(score: unknown): number | null {
+  const n = typeof score === "string" ? Number(score) : score;
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return null;
+  return Math.round(Math.min(n <= 1 ? n * 100 : n, 100));
 }
 
 /**

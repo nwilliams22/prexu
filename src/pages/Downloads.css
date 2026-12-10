@@ -1,0 +1,24 @@
+/* Season groups on the Downloads page: a Lucide chevron instead of the
+   engine's text disclosure triangle (A · Cinema, BAD-721). */
+.downloads-season > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+.downloads-season > summary::-webkit-details-marker {
+  display: none;
+}
+.downloads-season > summary:hover {
+  color: var(--text-1);
+}
+.downloads-season-chevron {
+  flex: none;
+  transition: transform var(--motion-fade) ease;
+}
+.downloads-season[open] > summary .downloads-season-chevron {
+  transform: rotate(90deg);
+}

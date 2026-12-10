@@ -155,3 +155,26 @@ describe("QueueContext", () => {
     expect(result.current.queue.currentIndex).toBe(-1);
   });
 });
+
+describe("QueueContext — queue source (BAD-718)", () => {
+  it("marks the queue user-built when the user adds an item, even to an automatic queue", () => {
+    const { result } = renderHook(() => useQueue(), { wrapper });
+    act(() => result.current.setQueue([makeItem("1", "A")], 0, undefined, "auto-episodes"));
+    act(() => result.current.addToQueue(makeItem("2", "B")));
+    expect(result.current.queue.source).toBe("user-built");
+    expect(JSON.parse(localStorage.getItem("prexu_playback_queue")!).source).toBe("user-built");
+  });
+
+  it("keeps the source when an item is removed or moved", () => {
+    const { result } = renderHook(() => useQueue(), { wrapper });
+    act(() =>
+      result.current.setQueue([makeItem("1", "A"), makeItem("2", "B"), makeItem("3", "C")], 0, false, "user-built"),
+    );
+    act(() => result.current.removeFromQueue(2));
+    expect(result.current.queue.source).toBe("user-built");
+    act(() => result.current.reorderQueue(1, 0));
+    expect(result.current.queue.source).toBe("user-built");
+    expect(result.current.queue.shuffled).toBe(false);
+    expect(JSON.parse(localStorage.getItem("prexu_playback_queue")!).source).toBe("user-built");
+  });
+});

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
+import { ChevronRight } from "lucide-react";
 import { SettingsSection } from "./SettingsPrimitives";
 import { settingsAddress } from "./settingsAddress";
 
@@ -23,7 +24,7 @@ export function AboutSettingsPanel({ serverUri, isAdmin }: { serverUri?: string;
     </SettingsSection>
     {isAdmin && <SettingsSection id="about-content-search" title="Content search">
       <p>Content search uses the relay. Ask the relay administrator to enable search if it is unavailable.</p>
-      <details><summary id="about-relay-setup">Relay administrator setup</summary><p>Set <code>TMDB_API_KEY</code> on the relay to enable content search.</p></details>
+      <details className="settings-disclosure"><summary id="about-relay-setup"><ChevronRight className="settings-disclosure-chevron" size={16} strokeWidth={2} aria-hidden="true" />Relay administrator setup</summary><p>Set <code>TMDB_API_KEY</code> on the relay to enable content search.</p></details>
     </SettingsSection>}
   </>;
 }

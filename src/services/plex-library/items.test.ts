@@ -1,4 +1,5 @@
-import { getOnDeck } from "./items";
+import { getOnDeck, getRecentlyAddedShows, RECENT_SHOWS_FALLBACK_EPISODES } from "./items";
+import type { LibrarySection } from "../../types/library";
 import { cacheClear } from "../api-cache";
 
 vi.mock("../plex-api", () => ({
@@ -123,5 +124,79 @@ describe('recent section requests', () => {
     finishSlow(jsonResponse({ MediaContainer: { Metadata: [{ ratingKey: '2', type: 'episode', addedAt: 20 }] } }));
     expect((await result).map(x => x.ratingKey)).toEqual(['2', '1']);
     expect(mockServerFetch.mock.calls[0]![2]).toContain('/recentlyAdded?type=4&X-Plex-Container-Start=0&X-Plex-Container-Size=30');
+  });
+});
+
+// BAD-705: Recently Added TV comes from the Home hub, which Plex has
+// grouped, with a raw-episode fallback when the hub request fails.
+describe("getRecentlyAddedShows", () => {
+  const tv = (key: string) => ({ key, title: `TV ${key}`, type: "show" } as LibrarySection);
+  const container = (Metadata: unknown[]) => jsonResponse({ MediaContainer: { size: Metadata.length, Metadata } });
+
+  beforeEach(() => {
+    mockServerFetch.mockReset();
+    cacheClear();
+  });
+
+  it("asks the grouped hub for each show section and keeps its order", async () => {
+    mockServerFetch.mockResolvedValueOnce(
+      container([
+        { ratingKey: "s1", type: "show", title: "Bulk", addedAt: 10 },
+        { ratingKey: "e1", type: "episode", title: "Ep", addedAt: 50 },
+      ]),
+    );
+
+    const result = await getRecentlyAddedShows(SERVER, TOKEN, [
+      tv("2"),
+      { key: "1", title: "Movies", type: "movie" } as LibrarySection,
+    ]);
+
+    expect(mockServerFetch).toHaveBeenCalledTimes(1);
+    const path = mockServerFetch.mock.calls[0]![2] as string;
+    expect(path).toMatch(/^\/hubs\/home\/recentlyAdded\?/);
+    expect(path).toContain("type=2");
+    expect(path).toContain("sectionID=2");
+    expect(path).toContain("X-Plex-Container-Size=30");
+    expect(result.map((i) => i.ratingKey)).toEqual(["s1", "e1"]);
+  });
+
+  it("merges several sections newest first", async () => {
+    mockServerFetch.mockImplementation(async (_u, _t, path) =>
+      (path as string).includes("sectionID=2")
+        ? container([{ ratingKey: "a", type: "show", addedAt: 30 }, { ratingKey: "b", type: "season", addedAt: 10 }])
+        : container([{ ratingKey: "c", type: "episode", addedAt: 20 }]),
+    );
+
+    const result = await getRecentlyAddedShows(SERVER, TOKEN, [tv("2"), tv("7")]);
+
+    expect(result.map((i) => i.ratingKey)).toEqual(["a", "c", "b"]);
+  });
+
+  it("falls back to the newest episodes for a section whose hub request fails", async () => {
+    mockServerFetch.mockImplementation(async (_u, _t, path) =>
+      (path as string).startsWith("/hubs/")
+        ? jsonResponse({}, 500)
+        : container([{ ratingKey: "e9", type: "episode", grandparentRatingKey: "g", addedAt: 5 }]),
+    );
+
+    const result = await getRecentlyAddedShows(SERVER, TOKEN, [tv("2")]);
+
+    const fallbackPath = mockServerFetch.mock.calls[1]![2] as string;
+    expect(fallbackPath).toBe(
+      `/library/sections/2/all?type=4&sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=${RECENT_SHOWS_FALLBACK_EPISODES}`,
+    );
+    expect(result.map((i) => i.ratingKey)).toEqual(["e9"]);
+  });
+
+  it("rejects when both the hub and the fallback fail", async () => {
+    mockServerFetch.mockResolvedValue(jsonResponse({}, 500));
+    await expect(getRecentlyAddedShows(SERVER, TOKEN, [tv("2")])).rejects.toThrow(/500/);
+  });
+
+  it("reports each finished section through onProgress", async () => {
+    mockServerFetch.mockResolvedValueOnce(container([{ ratingKey: "s1", type: "show", addedAt: 1 }]));
+    const progress: string[][] = [];
+    await getRecentlyAddedShows(SERVER, TOKEN, [tv("2")], (items) => progress.push(items.map((i) => i.ratingKey)));
+    expect(progress).toEqual([["s1"]]);
   });
 });

@@ -127,7 +127,9 @@ vi.mock("../hooks/useBreakpoint", () => ({
 }));
 
 vi.mock("../services/plex-library", () => ({
-  getImageUrl: vi.fn(() => "http://img.test/poster.jpg"),
+  getImageUrl: vi.fn((_uri: string, _token: string, path: string) =>
+    path ? `http://img.test${path}` : "",
+  ),
   getPlaceholderUrl: vi.fn(() => "http://img.test/placeholder.jpg"),
   getImageSrcSet: vi.fn(() => ""),
   markAsWatched: vi.fn(() => Promise.resolve()),
@@ -138,7 +140,15 @@ vi.mock("../services/storage", () => ({
   saveDismissedRecommendations: vi.fn(),
 }));
 
-vi.mock("../utils/media-helpers", () => ({
+vi.mock("../utils/media-helpers", async (importOriginal) => ({
+  // The real poster/label helpers, so the Continue Watching cards are
+  // checked against what Plex items actually carry (BAD-717).
+  getContinueWatchingPoster: (await importOriginal<typeof import("../utils/media-helpers")>())
+    .getContinueWatchingPoster,
+  getMediaSubtitle: (await importOriginal<typeof import("../utils/media-helpers")>())
+    .getMediaSubtitle,
+  getTimeLeftLabel: (await importOriginal<typeof import("../utils/media-helpers")>())
+    .getTimeLeftLabel,
   getMediaSubtitleShort: vi.fn(() => "2023"),
   getProgress: vi.fn(() => 0),
   isWatched: vi.fn(() => false),
@@ -168,8 +178,28 @@ vi.mock("../components/HorizontalRow", () => ({
 }));
 
 vi.mock("../components/PosterCard", () => ({
-  default: ({ title }: { title: string }) => (
-    <div data-testid="poster-card">{title}</div>
+  default: ({
+    title,
+    subtitle,
+    caption,
+    imageUrl,
+    width,
+  }: {
+    title: string;
+    subtitle?: string;
+    caption?: string;
+    imageUrl: string;
+    width?: number | "fill";
+  }) => (
+    <div
+      data-testid="poster-card"
+      data-image={imageUrl}
+      data-subtitle={subtitle}
+      data-caption={caption}
+      data-width={width}
+    >
+      {title}
+    </div>
   ),
 }));
 
@@ -298,6 +328,83 @@ describe("Dashboard", () => {
     );
     renderDashboard();
     expect(screen.getByText("Continue Watching")).toBeInTheDocument();
+  });
+
+  describe("Continue Watching cards (BAD-717)", () => {
+    // Loose fixtures: the deck items carry Plex fields the helper type
+    // above does not list.
+    const deckCards = (onDeck: unknown[]) => {
+      mockUseDashboard.mockReturnValue(
+        makeDashboardData({ onDeck: onDeck as never }),
+      );
+      renderDashboard();
+      act(() => flushRaf());
+      return screen.getAllByTestId("poster-card");
+    };
+
+    it("shows the show poster for an episode, with the episode below it", () => {
+      const [card] = deckCards([
+        {
+          ratingKey: "1",
+          type: "episode",
+          title: "Pilot",
+          thumb: "/library/metadata/1/thumb/still",
+          art: "/library/metadata/1/art",
+          grandparentTitle: "Breaking Bad",
+          grandparentThumb: "/library/metadata/100/thumb/poster",
+          grandparentArt: "/library/metadata/100/art",
+          parentThumb: "/library/metadata/50/thumb",
+          parentIndex: 1,
+          index: 2,
+          duration: 47 * 60_000,
+          viewOffset: 40 * 60_000,
+        },
+      ]);
+      expect(card).toHaveTextContent("Breaking Bad");
+      expect(card).toHaveAttribute("data-image", "http://img.test/library/metadata/100/thumb/poster");
+      expect(card).toHaveAttribute("data-subtitle", "S01E02 · Pilot");
+      expect(card).toHaveAttribute("data-caption", "7m left");
+      // Portrait cards at the shared Poster Size width, like the other rows.
+      expect(card).toHaveAttribute("data-width", "190");
+    });
+
+    it("shows the movie poster for a movie, not its backdrop", () => {
+      const [card] = deckCards([
+        {
+          ratingKey: "10",
+          type: "movie",
+          title: "Inception",
+          thumb: "/library/metadata/10/thumb",
+          art: "/library/metadata/10/art",
+          year: 2010,
+          duration: 148 * 60_000,
+          viewOffset: 28 * 60_000,
+        },
+      ]);
+      expect(card).toHaveTextContent("Inception");
+      expect(card).toHaveAttribute("data-image", "http://img.test/library/metadata/10/thumb");
+      expect(card).toHaveAttribute("data-subtitle", "2010");
+      expect(card).toHaveAttribute("data-caption", "2h left");
+    });
+
+    it("falls back to the season poster for an episode with no show poster", () => {
+      const [card] = deckCards([
+        {
+          ratingKey: "2",
+          type: "episode",
+          title: "Two",
+          thumb: "/library/metadata/2/thumb/still",
+          art: "",
+          grandparentTitle: "Orphan Show",
+          grandparentThumb: "",
+          grandparentArt: "",
+          parentThumb: "/library/metadata/51/thumb",
+          parentIndex: 1,
+          index: 2,
+        },
+      ]);
+      expect(card).toHaveAttribute("data-image", "http://img.test/library/metadata/51/thumb");
+    });
   });
 
   it("renders 'Recently Added in Movies' section", () => {

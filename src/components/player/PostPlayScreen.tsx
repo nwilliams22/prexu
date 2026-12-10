@@ -1,6 +1,31 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { QueueItem } from "../../types/queue";
+import { Check, Play, Square } from "lucide-react";
 import { logger } from "../../services/logger";
+import "./PostPlayScreen.css";
+
+/** One row of the season list in the post-play side panel. */
+export interface PostPlaySeasonEpisode {
+  ratingKey: string;
+  /** Episode number within the season. */
+  index: number;
+  title: string;
+  summary?: string;
+  /** Episode still path (passed through posterUrl). */
+  thumb?: string;
+  /** Milliseconds. */
+  duration?: number;
+  watched: boolean;
+}
+
+/** One related title in the post-play side panel. */
+export interface PostPlayRelatedTitle {
+  ratingKey: string;
+  title: string;
+  /** Poster path (passed through posterUrl). */
+  thumb?: string;
+  year?: number;
+}
 
 /**
  * Optional progress info for episodes — "Episode 5 of 13 in Season 2".
@@ -63,6 +88,18 @@ interface PostPlayScreenProps {
   cast?: string[];
   /** Upcoming queue items shown below the main row as a "Coming up" preview. */
   upNext?: QueueItem[];
+
+  // ── Side panel (split layout, BAD-665) ──
+  /** Season number of the next episode ("Season N" heading). */
+  seasonNumber?: number | null;
+  /** The next episode's season, in order; the next one is highlighted. */
+  seasonEpisodes?: PostPlaySeasonEpisode[];
+  /** Show summary (episodes) for "About the show". */
+  showSummary?: string;
+  /** Related titles for "Because you watched …". */
+  related?: PostPlayRelatedTitle[];
+  /** Title named in "Because you watched …". */
+  relatedFor?: string | null;
 }
 
 /**
@@ -118,9 +155,10 @@ function getTransitionBanner(
 }
 
 /**
- * Full-screen post-play overlay shown when an episode/item ends.
- * Displays the next item info with a countdown timer that auto-plays.
- * Similar to Plex's "Playing Next" screen.
+ * Full-window post-play overlay shown when an episode/item ends (A · Cinema
+ * split layout): the next item's art and details fill the left with the
+ * auto-play countdown; the season, show info and related titles sit on the
+ * right, and ultrawide windows give related titles their own column.
  */
 export default function PostPlayScreen({
   nextItem,
@@ -140,6 +178,11 @@ export default function PostPlayScreen({
   directors,
   cast,
   upNext,
+  seasonNumber,
+  seasonEpisodes,
+  showSummary,
+  related,
+  relatedFor,
 }: PostPlayScreenProps) {
   const [countdown, setCountdown] = useState(countdownSeconds);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -194,8 +237,13 @@ export default function PostPlayScreen({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      // A checkbox (the AUTO PLAY toggle) or other non-text input is not
+      // typing: after a click on the toggle, Enter and Escape must still work.
+      const textInput =
+        target instanceof HTMLInputElement &&
+        !["checkbox", "radio", "button", "submit", "reset", "range"].includes(target.type);
       if (
-        target instanceof HTMLInputElement ||
+        textInput ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
         // isContentEditable reflects the computed state; the contentEditable
@@ -253,7 +301,6 @@ export default function PostPlayScreen({
   const durationMin = Math.round(nextItem.duration / 60000);
   const heroImage = pickHeroImage(nextItem);
   const backdropPath = nextItem.art || heroImage.path;
-  const stacked = useStackedLayout();
 
   // Episodes: the episode title is the headline and the show name sits above
   // it. Movies keep their own title as the headline.
@@ -265,9 +312,31 @@ export default function PostPlayScreen({
       : null;
   const movieSubtitle = nextItem.type === "episode" ? null : cleanSubtitle;
 
+  // Queue items that the season list does not already show (another show,
+  // a playlist, or movies) stay visible as "Coming up".
+  const comingUp = useMemo(() => {
+    if (!upNext || upNext.length === 0) return [];
+    if (!seasonEpisodes || seasonEpisodes.length === 0) return upNext;
+    const inSeason = new Set(seasonEpisodes.map((e) => e.ratingKey));
+    return upNext.filter((item) => !inSeason.has(item.ratingKey));
+  }, [upNext, seasonEpisodes]);
+
+  // Keep the next episode in view in long seasons (no smooth scroll: it is
+  // the first paint, and Reduced must not move).
+  const currentEpisodeRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    currentEpisodeRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [seasonEpisodes]);
+
+  const hasSeason = !!seasonEpisodes && seasonEpisodes.length > 0;
+  const hasRelated = !!related && related.length > 0;
+  const seasonHeading =
+    seasonNumber != null ? `Season ${seasonNumber}` : "This season";
+
   return (
     <div
-      style={styles.container}
+      className="postplay cinema-dark"
+      data-testid="postplay"
       role="dialog"
       aria-modal="true"
       aria-label="Playing next"
@@ -276,192 +345,269 @@ export default function PostPlayScreen({
         <div
           data-testid="postplay-backdrop"
           aria-hidden="true"
-          className="fx-blur-layer fx-dim-when-sharp"
-          style={{
-            ...styles.backdrop,
-            backgroundImage: `url("${posterUrl(backdropPath, 960, 540)}")`,
-          }}
+          className="postplay-backdrop fx-blur-layer fx-dim-when-sharp"
+          style={{ backgroundImage: `url("${posterUrl(backdropPath, 960, 540)}")` }}
         />
       )}
-      <div style={styles.scrim} aria-hidden="true" />
 
-      <div style={styles.content}>
-        <div style={styles.header}>
+      <section className="postplay-hero" aria-label="Next up">
+        <img
+          src={posterUrl(heroImage.path, 1920, 1080)}
+          alt=""
+          className="postplay-hero-art"
+          data-testid="postplay-hero-image"
+          data-fallback={heroImage.fallback ? "true" : "false"}
+        />
+        <div className="postplay-hero-scrim" aria-hidden="true" />
+
+        <div className="postplay-hero-top">
+          <span className="postplay-pill">PLAYING NEXT</span>
           {transitionBanner && (
-            <div style={styles.transitionBanner}>{transitionBanner}</div>
+            <span className="postplay-pill postplay-pill--accent">
+              {transitionBanner}
+            </span>
           )}
-          <div style={styles.headerLabel}>PLAYING NEXT</div>
+          {watched && (
+            <span
+              className="postplay-pill postplay-pill--watched"
+              aria-label="Already watched"
+            >
+              <Check size={16} aria-hidden="true" />
+              WATCHED
+            </span>
+          )}
         </div>
 
-        <div
-          style={{
-            ...styles.hero,
-            ...(stacked ? styles.heroStacked : null),
-          }}
-        >
-          <div
-            style={{
-              ...styles.heroArtWrap,
-              ...(stacked ? styles.heroArtWrapStacked : null),
-            }}
-          >
-            <img
-              src={posterUrl(heroImage.path, 1920, 1080)}
-              alt=""
-              data-testid="postplay-hero-image"
-              data-fallback={heroImage.fallback ? "true" : "false"}
-              style={{
-                ...styles.heroArt,
-                objectFit: heroImage.fallback ? "contain" : "cover",
-              }}
-            />
-            {watched && (
-              <div style={styles.watchedChip} aria-label="Already watched">
-                WATCHED
-              </div>
-            )}
-            {autoPlayEnabled && (
-              <div style={styles.heroCountdownTrack} aria-hidden="true">
-                <div
-                  style={{ ...styles.countdownFill, width: `${progressPct}%` }}
-                />
-              </div>
-            )}
-          </div>
-
-          <div style={styles.details}>
-            <div style={styles.badgeRow}>
+        <div className="postplay-details">
+          {(badge && nextItem.type === "episode") || progressLine ? (
+            <div className="postplay-badge-row">
               {badge && nextItem.type === "episode" && (
-                <span style={styles.seasonEpisodeBadge}>{badge}</span>
+                <span className="postplay-badge">{badge}</span>
               )}
-              {progressLine && (
-                <span style={styles.progressLine}>{progressLine}</span>
-              )}
+              {progressLine && <span>{progressLine}</span>}
             </div>
-            {eyebrow && <div style={styles.eyebrow}>{eyebrow}</div>}
-            <h2 style={styles.title}>{headline}</h2>
-            {movieSubtitle && <div style={styles.subtitle}>{movieSubtitle}</div>}
-            <div style={styles.metaRow}>
+          ) : null}
+          {eyebrow && <div className="postplay-eyebrow">{eyebrow}</div>}
+          <h2 className="postplay-title">{headline}</h2>
+          {movieSubtitle && <div className="postplay-subtitle">{movieSubtitle}</div>}
+          {(durationMin > 0 || airDate) && (
+            <div className="postplay-meta">
               {durationMin > 0 && <span>{durationMin} min</span>}
-              {airDate && durationMin > 0 && <span style={styles.metaDot}>·</span>}
+              {airDate && durationMin > 0 && <span aria-hidden="true">·</span>}
               {airDate && <span>{airDate}</span>}
             </div>
-            {synopsis && <p style={styles.synopsis}>{synopsis}</p>}
-            {directors && directors.length > 0 && (
-              <div style={styles.creditLine}>
-                <span style={styles.creditLabel}>Directed by</span>{" "}
-                {directors.join(", ")}
-              </div>
-            )}
-            {cast && cast.length > 0 && (
-              <div style={styles.creditLine}>
-                <span style={styles.creditLabel}>Starring</span>{" "}
-                {cast.join(", ")}
-              </div>
-            )}
-
-            {autoPlayEnabled && (
-              <div style={styles.countdownSection} aria-live="polite">
-                <span style={styles.countdownLabel}>
-                  Auto-playing in {countdown}s
-                </span>
-                <div style={styles.countdownTrack}>
-                  <div
-                    style={{ ...styles.countdownFill, width: `${progressPct}%` }}
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={countdownSeconds}
-                    aria-valuenow={countdownSeconds - countdown}
-                    aria-label="Auto-play countdown"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div style={styles.buttonRow}>
-              <button
-                type="button"
-                onClick={onPlayNext}
-                style={styles.playNowButton}
-              >
-                Play Now
-              </button>
-              <button type="button" onClick={onStop} style={styles.stopButton}>
-                Stop
-              </button>
+          )}
+          {synopsis && <p className="postplay-synopsis">{synopsis}</p>}
+          {directors && directors.length > 0 && (
+            <div className="postplay-credit">
+              <span className="postplay-credit-label">Directed by</span>{" "}
+              {directors.join(", ")}
             </div>
-            <div style={styles.actionsFooter}>
-              <label style={styles.autoPlayToggle}>
-                <input
-                  type="checkbox"
-                  checked={autoPlayEnabled}
-                  onChange={handleToggleAutoPlay}
-                  style={styles.autoPlayCheckbox}
+          )}
+          {cast && cast.length > 0 && (
+            <div className="postplay-credit">
+              <span className="postplay-credit-label">Starring</span>{" "}
+              {cast.join(", ")}
+            </div>
+          )}
+
+          {autoPlayEnabled && (
+            <div className="postplay-countdown" aria-live="polite">
+              <span>Auto-playing in {countdown}s</span>
+              <div className="postplay-countdown-track">
+                <div
+                  className="postplay-countdown-fill"
+                  style={{ width: `${progressPct}%` }}
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={countdownSeconds}
+                  aria-valuenow={countdownSeconds - countdown}
+                  aria-label="Auto-play countdown"
                 />
-                AUTO PLAY ON
-              </label>
-              <span style={styles.shortcutHint}>
-                Enter to play · Esc to stop
-              </span>
+              </div>
             </div>
+          )}
+
+          <div className="postplay-actions">
+            <button
+              type="button"
+              onClick={onPlayNext}
+              className="postplay-btn postplay-btn--primary"
+            >
+              <Play size={18} aria-hidden="true" fill="currentColor" />
+              Play Now
+            </button>
+            <button type="button" onClick={onStop} className="postplay-btn">
+              <Square size={16} aria-hidden="true" />
+              Stop
+            </button>
+          </div>
+          <div className="postplay-footer">
+            <label className="postplay-autoplay">
+              <input
+                type="checkbox"
+                checked={autoPlayEnabled}
+                onChange={handleToggleAutoPlay}
+              />
+              AUTO PLAY ON
+            </label>
+            <span>Enter to play · Esc to stop</span>
           </div>
         </div>
 
-        {/* Coming up — full-width grid. Column count follows the window
-            width; rows past the first collapse to zero height, so the
-            number of tiles shown grows with the space available. */}
-        {upNext && upNext.length > 0 && (
-          <section style={styles.upNextSection} aria-label="Coming up">
-            <div style={styles.upNextLabel}>COMING UP</div>
-            <ul style={styles.upNextGrid}>
-              {upNext.map((item) => {
-                const itemBadge =
-                  item.type === "episode"
-                    ? parseSeasonEpisodeBadge(item.subtitle)
-                    : null;
-                const tileImage = pickTileImage(item);
-                const tileMin = Math.round(item.duration / 60000);
-                return (
-                  <li
-                    key={item.ratingKey}
-                    style={styles.upNextCard}
-                    data-testid="postplay-upnext-tile"
-                  >
-                    <div style={styles.upNextThumbWrap}>
-                      <img
-                        src={posterUrl(tileImage.path, 480, 270)}
-                        alt=""
-                        style={{
-                          ...styles.upNextThumb,
-                          objectFit: tileImage.fallback ? "contain" : "cover",
-                        }}
-                        data-fallback={tileImage.fallback ? "true" : "false"}
-                        loading="lazy"
-                      />
-                      {item.viewed && (
-                        <span style={styles.upNextWatched} aria-label="Watched">
-                          ✓
-                        </span>
-                      )}
-                    </div>
-                    <div style={styles.upNextInfo}>
-                      <div style={styles.upNextMetaRow}>
-                        {itemBadge && (
-                          <span style={styles.upNextBadge}>{itemBadge}</span>
-                        )}
-                        {tileMin > 0 && (
-                          <span style={styles.upNextRuntime}>{tileMin} min</span>
-                        )}
-                      </div>
-                      <span style={styles.upNextTitle}>{tileTitle(item)}</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+        {autoPlayEnabled && (
+          <div className="postplay-hero-countdown-track" aria-hidden="true">
+            <div
+              className="postplay-countdown-fill"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
         )}
-      </div>
+      </section>
+
+      {(hasSeason || comingUp.length > 0 || showSummary || hasRelated) && (
+        <div className="postplay-side" data-testid="postplay-side">
+          {(hasSeason || comingUp.length > 0 || showSummary) && (
+          <div className="postplay-panel" data-testid="postplay-panel">
+            {hasSeason && (
+              <section className="postplay-section" aria-label={seasonHeading}>
+                <div className="postplay-section-head">
+                  <h3 className="postplay-section-title">{seasonHeading}</h3>
+                  <span className="postplay-section-caption">
+                    {seasonEpisodes!.length}{" "}
+                    {seasonEpisodes!.length === 1 ? "episode" : "episodes"}
+                  </span>
+                </div>
+                <ul className="postplay-ep-list">
+                  {seasonEpisodes!.map((ep) => {
+                    const isNext = ep.ratingKey === nextItem.ratingKey;
+                    const epMin = ep.duration ? Math.round(ep.duration / 60000) : 0;
+                    return (
+                      <li
+                        key={ep.ratingKey}
+                        ref={isNext ? currentEpisodeRef : undefined}
+                        className="postplay-ep"
+                        data-current={isNext ? "true" : "false"}
+                        data-testid="postplay-season-episode"
+                        aria-current={isNext ? "true" : undefined}
+                      >
+                        <div className="postplay-ep-thumb">
+                          {ep.thumb && (
+                            <img
+                              src={posterUrl(ep.thumb, 480, 270)}
+                              alt=""
+                              loading="lazy"
+                            />
+                          )}
+                          {ep.watched && (
+                            <span className="postplay-ep-check" aria-label="Watched">
+                              <Check size={14} strokeWidth={3} aria-hidden="true" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="postplay-ep-info">
+                          <span className="postplay-ep-caption">
+                            {isNext ? "Up next · " : ""}Episode {ep.index}
+                            {epMin > 0 ? ` · ${epMin} min` : ""}
+                          </span>
+                          <span className="postplay-ep-title">{ep.title}</span>
+                          {ep.summary && (
+                            <span className="postplay-ep-summary">{ep.summary}</span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {comingUp.length > 0 && (
+              <section className="postplay-section" aria-label="Coming up">
+                <div className="postplay-section-head">
+                  <h3 className="postplay-section-title">Coming up</h3>
+                  <span className="postplay-section-caption">In your queue</span>
+                </div>
+                <ul className="postplay-ep-list">
+                  {comingUp.map((item) => {
+                    const itemBadge =
+                      item.type === "episode"
+                        ? parseSeasonEpisodeBadge(item.subtitle)
+                        : null;
+                    const tileImage = pickTileImage(item);
+                    const tileMin = Math.round(item.duration / 60000);
+                    return (
+                      <li
+                        key={item.ratingKey}
+                        className="postplay-ep"
+                        data-testid="postplay-upnext-tile"
+                      >
+                        <div className="postplay-ep-thumb">
+                          <img
+                            src={posterUrl(tileImage.path, 480, 270)}
+                            alt=""
+                            data-fallback={tileImage.fallback ? "true" : "false"}
+                            loading="lazy"
+                          />
+                          {item.viewed && (
+                            <span className="postplay-ep-check" aria-label="Watched">
+                              <Check size={14} strokeWidth={3} aria-hidden="true" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="postplay-ep-info">
+                          <span className="postplay-ep-caption">
+                            {[itemBadge, tileMin > 0 ? `${tileMin} min` : null]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                          <span className="postplay-ep-title">{tileTitle(item)}</span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {showSummary && (
+              <section className="postplay-section" aria-label="About">
+                <h3 className="postplay-section-title">
+                  {nextItem.type === "episode" ? "About the show" : "About"}
+                </h3>
+                <p className="postplay-about">{showSummary}</p>
+              </section>
+            )}
+          </div>
+          )}
+          {hasRelated && (
+            <div className="postplay-panel postplay-panel--related">
+              <section className="postplay-section" aria-label="Related titles">
+                <h3 className="postplay-section-title">
+                  {relatedFor ? `Because you watched ${relatedFor}` : "More like this"}
+                </h3>
+                <ul className="postplay-related-grid">
+                  {related!.map((r) => (
+                    <li
+                      key={r.ratingKey}
+                      className="postplay-related"
+                      data-testid="postplay-related"
+                    >
+                      {r.thumb && (
+                        <img src={posterUrl(r.thumb, 300, 450)} alt="" loading="lazy" />
+                      )}
+                      <span className="postplay-related-title">
+                        {r.title}
+                        {r.year ? ` (${r.year})` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -494,392 +640,3 @@ export function tileTitle(item: QueueItem): string {
   if (item.type !== "episode") return item.title;
   return stripBadgePrefix(item.subtitle) || item.title;
 }
-
-/**
- * Tall windows (portrait or near-square, e.g. 1780×2000) stack the hero art
- * above the details so the art can use the full width; landscape windows
- * place them side by side.
- */
-function useStackedLayout(): boolean {
-  const query = "(max-aspect-ratio: 11/10)";
-  const get = () =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia(query).matches
-      : false;
-  const [stacked, setStacked] = useState(get);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const mql = window.matchMedia(query);
-    const onChange = () => setStacked(mql.matches);
-    mql.addEventListener?.("change", onChange);
-    return () => mql.removeEventListener?.("change", onChange);
-  }, []);
-  return stacked;
-}
-
-// Post-play is a dark, cinematic surface in both themes (like the player
-// chrome), so its text colours are fixed rather than theme variables — the
-// light theme's dark text is unreadable over the blurred backdrop.
-const TEXT_PRIMARY = "#ffffff";
-const TEXT_SECONDARY = "rgba(255,255,255,0.72)";
-
-const styles: Record<string, React.CSSProperties> = {
-  container: {
-    // Full-screen overlay. A blurred, dimmed copy of the next item's art
-    // fills the window behind the content. Player chrome (seek bar,
-    // transport controls) remains above this layer's z-index so scrubbing
-    // past EOF still works.
-    position: "absolute",
-    inset: 0,
-    background: "#07090d",
-    zIndex: 30,
-    animation: "fadeIn 0.3s ease-out",
-    overflow: "hidden",
-  },
-  backdrop: {
-    position: "absolute",
-    inset: "-60px",
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-    filter: "blur(36px) saturate(1.15)",
-    opacity: 0.5,
-    transform: "scale(1.08)",
-  },
-  scrim: {
-    position: "absolute",
-    inset: 0,
-    background:
-      "linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,0.85) 100%)",
-  },
-  content: {
-    position: "relative",
-    height: "100%",
-    boxSizing: "border-box",
-    display: "flex",
-    flexDirection: "column",
-    gap: "clamp(1rem, 2.5vh, 2.5rem)",
-    padding: "clamp(1.5rem, 3.5vw, 8.4rem)",
-    overflow: "hidden",
-  },
-  header: {
-    display: "flex",
-    alignItems: "center",
-    gap: "1rem",
-    flexShrink: 0,
-  },
-  transitionBanner: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontSize: "clamp(0.7rem, 0.8vw, 1.92rem)",
-    fontWeight: 700,
-    letterSpacing: "0.1em",
-    padding: "0.3rem 0.65rem",
-    borderRadius: "999px",
-    textTransform: "uppercase",
-  },
-  headerLabel: {
-    fontSize: "clamp(0.8rem, 0.9vw, 2.16rem)",
-    fontWeight: 700,
-    color: TEXT_SECONDARY,
-    letterSpacing: "0.12em",
-  },
-  hero: {
-    flex: "1 1 auto",
-    minHeight: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: "clamp(1.5rem, 3.5vw, 8.4rem)",
-  },
-  heroStacked: {
-    flexDirection: "column",
-    alignItems: "stretch",
-    justifyContent: "center",
-  },
-  heroArtWrap: {
-    position: "relative",
-    flex: "0 0 48%",
-    maxHeight: "100%",
-    aspectRatio: "16 / 9",
-    borderRadius: "clamp(8px, 0.8vw, 16px)",
-    overflow: "hidden",
-    background: "rgba(0,0,0,0.35)",
-    boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
-  },
-  heroArtWrapStacked: {
-    flex: "0 1 auto",
-    width: "100%",
-    minHeight: 0,
-  },
-  heroArt: {
-    display: "block",
-    width: "100%",
-    height: "100%",
-  },
-  heroCountdownTrack: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: "clamp(5px, 0.25vw, 10px)",
-    background: "rgba(255,255,255,0.15)",
-  },
-  watchedChip: {
-    position: "absolute",
-    top: "0.75rem",
-    left: "0.75rem",
-    background: "rgba(0,0,0,0.75)",
-    color: TEXT_PRIMARY,
-    fontSize: "clamp(0.65rem, 0.7vw, 1.68rem)",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    padding: "0.25rem 0.55rem",
-    borderRadius: "4px",
-  },
-  details: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "clamp(0.4rem, 0.8vh, 0.9rem)",
-    flex: "1 1 0",
-    minWidth: 0,
-    // The column's own font size scales with the window so its 70ch measure
-    // grows with the type instead of staying ~600 px wide at 4K.
-    fontSize: "clamp(1rem, 1vw, 2.4rem)",
-    maxWidth: "70ch",
-  },
-  badgeRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.75rem",
-    flexWrap: "wrap",
-  },
-  seasonEpisodeBadge: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontSize: "clamp(0.85rem, 0.9vw, 2.16rem)",
-    fontWeight: 700,
-    padding: "0.2rem 0.55rem",
-    borderRadius: "4px",
-    letterSpacing: "0.02em",
-  },
-  progressLine: {
-    fontSize: "clamp(0.8rem, 0.85vw, 2.04rem)",
-    fontWeight: 600,
-    color: TEXT_SECONDARY,
-    letterSpacing: "0.02em",
-  },
-  eyebrow: {
-    fontSize: "clamp(0.95rem, 1.1vw, 2.64rem)",
-    fontWeight: 600,
-    color: TEXT_SECONDARY,
-  },
-  title: {
-    fontSize: "clamp(1.75rem, 2.6vw, 6.24rem)",
-    fontWeight: 700,
-    color: TEXT_PRIMARY,
-    margin: 0,
-    lineHeight: 1.15,
-  },
-  subtitle: {
-    fontSize: "clamp(1rem, 1.1vw, 2.64rem)",
-    color: TEXT_SECONDARY,
-  },
-  synopsis: {
-    fontSize: "clamp(0.95rem, 1vw, 2.4rem)",
-    color: TEXT_PRIMARY,
-    opacity: 0.85,
-    lineHeight: 1.55,
-    margin: 0,
-    display: "-webkit-box",
-    WebkitLineClamp: 4,
-    WebkitBoxOrient: "vertical",
-    overflow: "hidden",
-  },
-  metaRow: {
-    display: "flex",
-    gap: "0.4rem",
-    fontSize: "clamp(0.85rem, 0.9vw, 2.16rem)",
-    color: TEXT_SECONDARY,
-    alignItems: "center",
-  },
-  metaDot: {
-    opacity: 0.6,
-  },
-  creditLine: {
-    fontSize: "clamp(0.85rem, 0.9vw, 2.16rem)",
-    color: TEXT_SECONDARY,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  creditLabel: {
-    fontWeight: 600,
-    color: TEXT_PRIMARY,
-    opacity: 0.7,
-  },
-  countdownSection: {
-    marginTop: "clamp(0.5rem, 1.5vh, 1.5rem)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.45rem",
-  },
-  countdownLabel: {
-    fontSize: "clamp(0.85rem, 0.95vw, 2.28rem)",
-    fontWeight: 600,
-    color: TEXT_PRIMARY,
-    letterSpacing: "0.03em",
-  },
-  countdownTrack: {
-    width: "100%",
-    height: "clamp(6px, 0.3vw, 12px)",
-    background: "rgba(255,255,255,0.15)",
-    borderRadius: "999px",
-    overflow: "hidden",
-  },
-  countdownFill: {
-    height: "100%",
-    background: "var(--accent)",
-    borderRadius: "999px",
-    transition: "width 1s linear",
-  },
-  buttonRow: {
-    display: "flex",
-    gap: "0.75rem",
-    marginTop: "clamp(0.4rem, 1vh, 1rem)",
-  },
-  playNowButton: {
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontSize: "clamp(1rem, 1.05vw, 2.52rem)",
-    fontWeight: 700,
-    padding: "0.7em 1.8em",
-    borderRadius: "8px",
-    border: "none",
-    cursor: "pointer",
-  },
-  stopButton: {
-    background: "rgba(255,255,255,0.12)",
-    color: TEXT_PRIMARY,
-    fontSize: "clamp(1rem, 1.05vw, 2.52rem)",
-    fontWeight: 500,
-    padding: "0.7em 1.8em",
-    borderRadius: "8px",
-    border: "1px solid rgba(255,255,255,0.2)",
-    cursor: "pointer",
-  },
-  actionsFooter: {
-    display: "flex",
-    alignItems: "center",
-    gap: "1.5rem",
-    flexWrap: "wrap",
-  },
-  autoPlayToggle: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.5rem",
-    fontSize: "clamp(0.75rem, 0.8vw, 1.92rem)",
-    fontWeight: 700,
-    color: "var(--accent)",
-    letterSpacing: "0.05em",
-    cursor: "pointer",
-  },
-  autoPlayCheckbox: {
-    accentColor: "var(--accent)",
-    width: "1.15em",
-    height: "1.15em",
-    margin: 0,
-  },
-  shortcutHint: {
-    fontSize: "clamp(0.75rem, 0.8vw, 1.92rem)",
-    color: TEXT_SECONDARY,
-    letterSpacing: "0.04em",
-    opacity: 0.8,
-  },
-  upNextSection: {
-    flexShrink: 0,
-  },
-  upNextLabel: {
-    fontSize: "clamp(0.75rem, 0.85vw, 2.04rem)",
-    fontWeight: 700,
-    color: TEXT_SECONDARY,
-    letterSpacing: "0.12em",
-    marginBottom: "0.75rem",
-  },
-  upNextGrid: {
-    listStyle: "none",
-    margin: 0,
-    padding: 0,
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(clamp(200px, 15vw, 640px), 1fr))",
-    gridTemplateRows: "auto",
-    gridAutoRows: 0,
-    columnGap: "clamp(0.75rem, 1.2vw, 2.88rem)",
-    rowGap: 0,
-    overflow: "hidden",
-  },
-  upNextCard: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5rem",
-    minWidth: 0,
-    overflow: "hidden",
-  },
-  upNextThumbWrap: {
-    position: "relative",
-    aspectRatio: "16 / 9",
-    borderRadius: "8px",
-    overflow: "hidden",
-    background: "rgba(0,0,0,0.35)",
-  },
-  upNextThumb: {
-    display: "block",
-    width: "100%",
-    height: "100%",
-  },
-  upNextWatched: {
-    position: "absolute",
-    top: "0.4rem",
-    right: "0.4rem",
-    width: "1.5rem",
-    height: "1.5rem",
-    borderRadius: "50%",
-    background: "var(--accent)",
-    color: "var(--on-accent)",
-    fontSize: "0.8rem",
-    fontWeight: 700,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  upNextInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.3rem",
-    minWidth: 0,
-  },
-  upNextMetaRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.5rem",
-  },
-  upNextBadge: {
-    background: "rgb(var(--accent-rgb) / 0.18)",
-    color: "var(--accent)",
-    fontSize: "clamp(0.65rem, 0.7vw, 1.68rem)",
-    fontWeight: 700,
-    padding: "0.1rem 0.4rem",
-    borderRadius: "3px",
-    letterSpacing: "0.04em",
-  },
-  upNextRuntime: {
-    fontSize: "clamp(0.7rem, 0.75vw, 1.8rem)",
-    color: TEXT_SECONDARY,
-  },
-  upNextTitle: {
-    fontSize: "clamp(0.85rem, 0.95vw, 2.28rem)",
-    fontWeight: 600,
-    color: TEXT_PRIMARY,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-};

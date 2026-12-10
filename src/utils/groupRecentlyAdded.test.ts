@@ -3,6 +3,7 @@ import {
   createPlexMovie,
   createPlexEpisode,
   createPlexSeason,
+  createPlexShow,
   createPlexMediaItem,
   resetIdCounter,
 } from "../__tests__/mocks/plex-data";
@@ -267,5 +268,73 @@ describe("groupRecentlyAdded", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].episodeCount).toBe(0);
+  });
+
+  // BAD-705: /hubs/home/recentlyAdded returns a whole bulk-added show as one
+  // `show` item. These used to be skipped, which dropped them from the row.
+  describe("show items (Home hub)", () => {
+    it("turns a show item into a show-group with the show's episode total", () => {
+      const show = createPlexShow({ ratingKey: "s1", title: "Bulk Show", thumb: "/s1/thumb", leafCount: 62 });
+      const [group] = groupRecentlyAdded([show]);
+
+      expect(group).toMatchObject({
+        kind: "show-group",
+        groupKey: "s1",
+        title: "Bulk Show",
+        thumb: "/s1/thumb",
+        episodes: [],
+        episodeCount: 62,
+        seasonIndices: [],
+        itemRatingKeys: ["s1"],
+      });
+      expect(group!.representativeItem).toBe(show);
+    });
+
+    it("keeps one card per show across mixed episode, season and show items, in order", () => {
+      const items: PlexMediaItem[] = [
+        createPlexShow({ ratingKey: "A", title: "A", leafCount: 20 }),
+        createPlexEpisode({ ratingKey: "b1", grandparentRatingKey: "B", grandparentTitle: "B" }),
+        createPlexSeason({ ratingKey: "c2", parentRatingKey: "C", parentTitle: "C", index: 2, leafCount: 8 }),
+        createPlexEpisode({ ratingKey: "a5", grandparentRatingKey: "A", grandparentTitle: "A" }),
+        createPlexEpisode({ ratingKey: "b2", grandparentRatingKey: "B", grandparentTitle: "B" }),
+      ];
+
+      const result = groupRecentlyAdded(items);
+
+      expect(result.map((g) => g.groupKey)).toEqual(["A", "B", "C"]);
+      expect(result[0]!.itemRatingKeys).toEqual(["A", "a5"]);
+      expect(result[1]!.episodeCount).toBe(2);
+      expect(result[2]!.seasonIndices).toEqual([2]);
+    });
+
+    it("lets a later show item widen a season group to the whole show", () => {
+      const result = groupRecentlyAdded([
+        createPlexSeason({ ratingKey: "d1", parentRatingKey: "D", parentTitle: "D", index: 1, leafCount: 10 }),
+        createPlexShow({ ratingKey: "D", title: "D", leafCount: 30 }),
+      ]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]!.episodeCount).toBe(30);
+      expect(result[0]!.seasonIndices).toEqual([]);
+    });
+
+    it("gives at least 15 distinct shows from a hub page after a bulk add", () => {
+      // Shape of the owner's library (BAD-705): a few series added whole,
+      // then many shows with a season or a single new episode.
+      const items: PlexMediaItem[] = [];
+      for (let i = 0; i < 5; i++) items.push(createPlexShow({ ratingKey: `bulk${i}`, leafCount: 100 }));
+      for (let i = 0; i < 12; i++) {
+        items.push(createPlexSeason({ ratingKey: `se${i}`, parentRatingKey: `sh${i}`, index: 1 }));
+        items.push(createPlexEpisode({ ratingKey: `ep${i}`, grandparentRatingKey: `sh${i}` }));
+      }
+      for (let i = 0; i < 6; i++) items.push(createPlexEpisode({ ratingKey: `x${i}`, grandparentRatingKey: `solo${i}` }));
+      expect(items).toHaveLength(35);
+
+      const keys = groupRecentlyAdded(items).map((g) => g.groupKey);
+
+      expect(keys.length).toBeGreaterThanOrEqual(15);
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(keys.slice(0, 6)).toEqual(["bulk0", "bulk1", "bulk2", "bulk3", "bulk4", "sh0"]);
+    });
   });
 });

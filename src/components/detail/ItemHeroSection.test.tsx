@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../../contexts/PlayerContext", () => ({
@@ -57,7 +57,7 @@ vi.mock("../../services/plex-library", async (importOriginal) => ({
 }));
 
 import ItemHeroSection from "./ItemHeroSection";
-import type { PlexMovie } from "../../types/library";
+import type { PlexMovie, PlexSeason, PlexShow } from "../../types/library";
 
 const MOVIE = {
   ratingKey: "67632",
@@ -84,11 +84,13 @@ const MOVIE = {
   ],
 } as unknown as PlexMovie;
 
-function renderHero() {
+const MOVIE_NO_ART = { ...MOVIE, art: undefined } as unknown as PlexMovie;
+
+function renderHero(item: PlexMovie = MOVIE) {
   return render(
     <MemoryRouter>
       <ItemHeroSection
-        item={MOVIE}
+        item={item}
         artUrl={(p) => p}
         posterUrl={(p) => p}
         isAdmin={false}
@@ -227,21 +229,61 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     expect(backdrop).toHaveAttribute("decoding", "async");
   });
 
-  it("renders the poster eagerly with async decode", () => {
+  // A · Cinema (BAD-664): with backdrop art the hero carries no poster; the
+  // poster only stands in when the item has no art.
+  it("drops the poster from the desktop hero when backdrop art exists", () => {
     renderHero();
+    expect(screen.queryByAltText("Test Movie")).toBeNull();
+    expect(screen.getByTestId("hero-backdrop")).toHaveAttribute("src", MOVIE.art);
+  });
+
+  it("renders the stand-in poster eagerly with async decode", () => {
+    renderHero(MOVIE_NO_ART);
     const poster = screen.getByAltText("Test Movie");
     expect(poster).toHaveAttribute("loading", "eager");
     expect(poster).toHaveAttribute("decoding", "async");
   });
 
   it("reserves the poster's box via aspect-ratio so its arrival cannot grow the hero row height", () => {
-    renderHero();
+    renderHero(MOVIE_NO_ART);
     const poster = screen.getByAltText("Test Movie") as HTMLImageElement;
     expect(poster.style.aspectRatio).toBe("2 / 3");
   });
 
+  it("keeps the full 72 % hero only when there is art (BAD-716 note 1)", () => {
+    const { container } = renderHero();
+    const heroOf = () =>
+      [...container.querySelectorAll<HTMLElement>("div")].find((d) => d.style.minHeight === "72vh");
+    expect(heroOf()).toBeTruthy();
+    cleanup();
+    const second = renderHero(MOVIE_NO_ART);
+    expect(
+      [...second.container.querySelectorAll<HTMLElement>("div")].some((d) => d.style.minHeight === "72vh"),
+    ).toBe(false);
+  });
+
+  it("shows Video and Audio in the facts panel", () => {
+    renderHero({
+      ...MOVIE,
+      Media: [{ ...MOVIE.Media![0], videoResolution: "1080", videoCodec: "h264", audioCodec: "aac", audioChannels: 2 }],
+    } as unknown as PlexMovie);
+    const facts = screen.getByRole("complementary", { name: "Media facts" });
+    expect(facts).toHaveTextContent("Video");
+    expect(facts).toHaveTextContent("H264");
+    expect(facts).toHaveTextContent("Audio");
+    expect(facts).toHaveTextContent("AAC");
+  });
+
+  it("never blurs the scrolling backdrop (BAD-639)", () => {
+    renderHero();
+    expect((screen.getByTestId("hero-backdrop") as HTMLImageElement).style.filter).not.toMatch(/blur/);
+    cleanup();
+    renderHero(MOVIE_NO_ART);
+    expect((screen.getByTestId("hero-backdrop") as HTMLImageElement).style.filter).not.toMatch(/blur/);
+  });
+
   it("keeps the backdrop and poster src stable across re-renders of the same item (no accidental reload)", () => {
-    const { rerender, container } = renderHero();
+    const { rerender, container } = renderHero(MOVIE_NO_ART);
     const backdropBefore = screen.getByTestId("hero-backdrop").getAttribute("src");
     const posterBefore = screen.getByAltText("Test Movie").getAttribute("src");
 
@@ -252,7 +294,7 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     rerender(
       <MemoryRouter>
         <ItemHeroSection
-          item={MOVIE}
+          item={MOVIE_NO_ART}
           artUrl={(p) => `${p}`}
           posterUrl={(p) => `${p}`}
           isAdmin={false}
@@ -290,5 +332,68 @@ describe("image rendering on entry (prexu-xl4l)", () => {
     expect(loadCalls[0][0]).toContain("[detail]");
 
     debugSpy.mockRestore();
+  });
+});
+
+// BAD-711: a single-season show's season page leads with the show's information.
+describe("season hero", () => {
+  const SEASON = {
+    ratingKey: "s1",
+    type: "season",
+    title: "Season 1",
+    index: 1,
+    parentRatingKey: "1",
+    parentTitle: "Agent Kim Reactivated",
+    thumb: "/s1/thumb",
+    leafCount: 8,
+    viewedLeafCount: 0,
+    summary: "",
+  } as unknown as PlexSeason;
+  const SHOW = {
+    ratingKey: "1",
+    type: "show",
+    title: "Agent Kim Reactivated",
+    year: 2023,
+    contentRating: "TV-14",
+    summary: "A retired agent is pulled back in.",
+    Genre: [{ tag: "Action" }, { tag: "Comedy" }],
+    art: "/1/art",
+  } as unknown as PlexShow;
+
+  const renderSeason = (singleSeason: boolean, season = SEASON) =>
+    render(
+      <MemoryRouter>
+        <ItemHeroSection
+          item={season}
+          artUrl={(p) => p}
+          posterUrl={(p) => p}
+          isAdmin={false}
+          onFixMatch={() => {}}
+          refreshItem={() => {}}
+          parentShow={SHOW}
+          singleSeason={singleSeason}
+        />
+      </MemoryRouter>,
+    );
+
+  it("single season: show title as the heading, with year, rating, genres and summary", () => {
+    renderSeason(true);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Agent Kim Reactivated");
+    const meta = screen.getByTestId("hero-meta-row").textContent ?? "";
+    expect(meta).toContain("2023");
+    expect(meta).toContain("TV-14");
+    expect(meta).toContain("Season 1");
+    expect(meta).toContain("8 episodes");
+    expect(screen.getByTestId("hero-genre-row").textContent).toBe("ActionComedy");
+    expect(screen.getByText("A retired agent is pulled back in.")).toBeInTheDocument();
+  });
+
+  it("several seasons: season title as the heading, show link, season's own summary only", () => {
+    renderSeason(false, { ...SEASON, summary: "The season's own summary." } as PlexSeason);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Season 1");
+    expect(screen.getByRole("button", { name: "Agent Kim Reactivated" })).toBeInTheDocument();
+    expect(screen.getByText("The season's own summary.")).toBeInTheDocument();
+    expect(screen.queryByText("A retired agent is pulled back in.")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hero-genre-row")).not.toBeInTheDocument();
   });
 });

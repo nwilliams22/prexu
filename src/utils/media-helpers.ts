@@ -194,3 +194,31 @@ export function decodeHtmlEntities(text: string): string {
     return ENTITY_MAP[entity] ?? match;
   });
 }
+
+/** "1h 12m left", "7m left", "<1m left" from a Plex viewOffset/duration
+ *  (both ms). Undefined when there is no position to resume from. */
+export function getTimeLeftLabel(item: PlexMediaItem): string | undefined {
+  const { viewOffset, duration } = item as { viewOffset?: number; duration?: number };
+  if (!viewOffset || !duration || viewOffset >= duration) return undefined;
+  const minutes = Math.round((duration - viewOffset) / 60000);
+  if (minutes < 1) return "<1m left";
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h > 0) return m > 0 ? `${h}h ${m}m left` : `${h}h left`;
+  return `${m}m left`;
+}
+
+/**
+ * Poster for a Continue Watching card (BAD-717): the show's poster for an
+ * episode and the movie's own poster otherwise, as in the other Home rows.
+ * An episode without a show poster falls back to its season poster, then
+ * its own still, then the show backdrop (cropped by the card), so the card
+ * only goes blank when Plex has no picture for it at all ("").
+ */
+export function getContinueWatchingPoster(item: PlexMediaItem): string {
+  if (item.type === "episode") {
+    const ep = item as PlexEpisode;
+    return ep.grandparentThumb || ep.parentThumb || ep.thumb || ep.grandparentArt || ep.art || "";
+  }
+  return item.thumb || item.art || "";
+}

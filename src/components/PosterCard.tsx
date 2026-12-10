@@ -12,10 +12,17 @@ interface PosterCardProps {
   srcSet?: string;
   title: string;
   subtitle?: string;
+  /** Third text line below the subtitle, e.g. "23m left" on Continue
+   *  Watching cards (BAD-717). */
+  caption?: string;
   badge?: string;
   onClick?: () => void;
-  width?: number;
+  /** Card width in px, or "fill" to take the width of its grid cell (the
+   *  library grid, BAD-663); the art keeps `aspectRatio` either way. */
+  width?: number | "fill";
   aspectRatio?: number; // height / width, default 1.5 (2:3 poster)
+  /** Width hint for `sizes` when `width` is "fill" (px). */
+  sizesHint?: number;
   /** Optional progress bar (0-1) for continue watching */
   progress?: number;
   /** Right-click handler for context menu */
@@ -72,10 +79,12 @@ function PosterCard({
   srcSet,
   title,
   subtitle,
+  caption,
   badge,
   onClick,
   width = 190,
   aspectRatio = 1.5,
+  sizesHint,
   progress,
   onContextMenu,
   showMoreButton,
@@ -152,7 +161,9 @@ function PosterCard({
   const [hovered, setHovered] = useState(false);
   const [active, setActive] = useState(false);
   const [playHovered, setPlayHovered] = useState(false);
-  const height = Math.round(width * aspectRatio);
+  const fill = width === "fill";
+  const height = fill ? undefined : Math.round(width * aspectRatio);
+  const imageSizes = fill ? (sizesHint ? `${sizesHint}px` : undefined) : `${width}px`;
 
   // Hover-intent prefetch timer (prexu-0szx.15). Latest props go through
   // refs so the timer callback never fires with a stale onHoverIntent.
@@ -226,7 +237,7 @@ function PosterCard({
       style={{
         ...styles.card,
         contentVisibility: deferOffscreenPaint ? "auto" : "visible",
-        width,
+        width: fill ? "100%" : width,
         cursor: "pointer",
         willChange: hovered ? "transform" : undefined,
         transform: active
@@ -246,9 +257,22 @@ function PosterCard({
       }}
     >
       {/* Image container */}
-      <div ref={containerRef} style={{ ...styles.imageContainer, height }}>
-        {/* Skeleton shown until placeholder or image loads */}
-        {!loaded && !placeholderLoaded && (
+      <div
+        ref={containerRef}
+        style={{
+          ...styles.imageContainer,
+          height,
+          aspectRatio: fill ? `1 / ${aspectRatio}` : undefined,
+        }}
+      >
+        {/* Skeleton shown until placeholder or image loads — but only once
+            the card is near the viewport (`shouldLoad`). `.shimmer` is an
+            infinite CSS animation, and every off-screen card (rows below
+            the fold, cards clipped by a shelf's horizontal scroller) kept
+            one running forever, waking the web process's main thread
+            ~146 times a second on an idle Home (BAD-704). Until then the
+            container's own --bg-card background is the placeholder. */}
+        {shouldLoad && !loaded && !placeholderLoaded && (
           <div className="shimmer" style={styles.skeleton} />
         )}
 
@@ -273,7 +297,7 @@ function PosterCard({
             ref={setFullResImgNode}
             src={imageUrl}
             srcSet={srcSet || undefined}
-            sizes={srcSet ? `${width}px` : undefined}
+            sizes={srcSet ? imageSizes : undefined}
             alt=""
             onLoad={onLazyLoad}
             onError={onLazyError}
@@ -318,7 +342,6 @@ function PosterCard({
             onMouseLeave={() => setPlayHovered(false)}
             style={{
               ...styles.playOverlay,
-              backdropFilter: hovered ? "blur(4px)" : undefined,
               opacity: hovered ? 1 : 0,
               pointerEvents: hovered ? "auto" : "none",
               transform: playHovered
@@ -424,6 +447,7 @@ function PosterCard({
       <div style={styles.textContainer}>
         <span style={styles.title}>{title}</span>
         {subtitle && <span style={styles.subtitle}>{subtitle}</span>}
+        {caption && <span style={styles.subtitle}>{caption}</span>}
       </div>
     </div>
   );
@@ -457,10 +481,12 @@ const COMPARED_PROP_KEYS: Record<keyof PosterCardProps, true> = {
   srcSet: true,
   title: true,
   subtitle: true,
+  caption: true,
   badge: true,
   onClick: true,
   width: true,
   aspectRatio: true,
+  sizesHint: true,
   progress: true,
   onContextMenu: true,
   showMoreButton: true,
@@ -493,7 +519,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: "transparent",
     color: "var(--text-primary)",
     padding: 0,
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
     overflow: "visible",
     transition: "transform 0.15s ease",
     textAlign: "left",
@@ -503,14 +529,14 @@ const styles: Record<string, React.CSSProperties> = {
   imageContainer: {
     position: "relative",
     width: "100%",
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
     overflow: "hidden",
     background: "var(--bg-card)",
   },
   skeleton: {
     position: "absolute",
     inset: 0,
-    borderRadius: "8px",
+    borderRadius: "var(--r-card)",
   },
   image: {
     width: "100%",
@@ -618,7 +644,6 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
     color: "var(--accent)",
     border: "2px solid rgba(255,255,255,0.15)",
-    backdropFilter: "blur(4px)",
     zIndex: 3,
   },
   mediaBadgeRow: {
@@ -637,7 +662,6 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "3px",
     background: "rgba(0, 0, 0, 0.75)",
     color: "rgba(255, 255, 255, 0.9)",
-    backdropFilter: "blur(4px)",
     letterSpacing: "0.02em",
     lineHeight: "1.4",
     textTransform: "uppercase" as const,

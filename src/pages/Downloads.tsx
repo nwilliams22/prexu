@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronRight, Download, FolderOpen, Play, RotateCw, Trash2, X } from "lucide-react";
 import StorageSummary from "../components/downloads/StorageSummary";
 import DownloadQueue from "../components/downloads/DownloadQueue";
 import { formatBytes } from "../components/downloads/format";
@@ -13,6 +14,7 @@ import { usePlayerSession } from "../contexts/PlayerContext";
 import { getItemMetadata, getImageUrl } from "../services/plex-library";
 import { logger } from "../services/logger";
 import EmptyState from "../components/EmptyState";
+import "./Downloads.css";
 import type { DownloadItem } from "../types/downloads";
 
 function openDownloadsFolder() {
@@ -31,9 +33,7 @@ function OpenFolderButton() {
       style={styles.openFolderBtn}
       title="Open the downloads folder in your file manager"
     >
-      <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
-      </svg>
+      <FolderOpen size={15} aria-hidden="true" />
       Open folder
     </button>
   );
@@ -93,11 +93,9 @@ function DownloadItemRow({ item, serverUri, serverToken }: {
             onClick={() => cancelDownload(item.ratingKey)}
             style={styles.actionBtn}
             title="Cancel download"
+            aria-label={`Cancel download: ${item.title}`}
           >
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-              <line x1={18} y1={6} x2={6} y2={18} />
-              <line x1={6} y1={6} x2={18} y2={18} />
-            </svg>
+            <X size={16} aria-hidden="true" />
           </button>
         )}
         {item.status === "complete" && (
@@ -105,10 +103,9 @@ function DownloadItemRow({ item, serverUri, serverToken }: {
             onClick={() => play(item.ratingKey)}
             style={styles.playBtn}
             title="Play"
+            aria-label={`Play: ${item.title}`}
           >
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor">
-              <polygon points="6,3 21,12 6,21" />
-            </svg>
+            <Play size={16} fill="currentColor" aria-hidden="true" />
           </button>
         )}
         {(item.status === "error" || item.status === "cancelled") && (
@@ -116,22 +113,18 @@ function DownloadItemRow({ item, serverUri, serverToken }: {
             onClick={() => retryDownload(item.ratingKey)}
             style={styles.actionBtn}
             title="Retry download"
+            aria-label={`Retry download: ${item.title}`}
           >
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="23 4 23 10 17 10" />
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-            </svg>
+            <RotateCw size={16} aria-hidden="true" />
           </button>
         )}
         <button
           onClick={() => deleteDownload(item.ratingKey)}
           style={styles.actionBtn}
           title="Delete download"
+            aria-label={`Delete download: ${item.title}`}
         >
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-          </svg>
+          <Trash2 size={16} aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -199,11 +192,7 @@ function Downloads() {
           <div style={{ pointerEvents: "auto" }}>
             <EmptyState
               icon={
-                <svg width={64} height={64} viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1={12} y1={15} x2={12} y2={3} />
-                </svg>
+                <Download size={64} strokeWidth={1.5} color="var(--text-2)" aria-hidden="true" />
               }
               title="No downloads"
               subtitle="Right-click any movie or episode to download it for offline viewing."
@@ -266,8 +255,11 @@ function Downloads() {
                 </div>
               </div>
               {groupSeasons(show.items).map((season) => (
-                <details key={season.index ?? "unknown"} open style={{ marginBottom: "0.75rem" }}>
-                  <summary style={{ cursor: "pointer", padding: "0.5rem 0" }}>{season.title} ({season.items.length})</summary>
+                <details key={season.index ?? "unknown"} open className="downloads-season" style={{ marginBottom: "0.75rem" }}>
+                  <summary>
+                    <ChevronRight className="downloads-season-chevron" size={16} strokeWidth={2} aria-hidden="true" />
+                    {season.title} ({season.items.length})
+                  </summary>
                   {season.items.map((item) => <DownloadItemRow key={item.ratingKey} item={item} serverUri={server.uri} serverToken={server.accessToken} />)}
                 </details>
               ))}
@@ -293,53 +285,58 @@ function Downloads() {
 
 const styles: Record<string, React.CSSProperties> = {
   container: {
-    padding: "1.5rem",
-    maxWidth: "800px",
+    padding: "var(--space-5) var(--page-gutter)",
+    maxWidth: "960px",
   },
   headerRow: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "1.5rem",
+    gap: "var(--space-4)",
+    marginBottom: "var(--space-5)",
   },
   title: {
-    fontSize: "1.5rem",
-    fontWeight: 700,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-title)",
+    fontWeight: "var(--fw-display)",
+    letterSpacing: "-0.02em",
+    lineHeight: 1.1,
     margin: 0,
   },
   openFolderBtn: {
     display: "flex",
     alignItems: "center",
-    gap: "0.45rem",
-    padding: "0.45rem 0.9rem",
-    borderRadius: "8px",
+    gap: "var(--space-2)",
+    padding: "var(--space-2) var(--space-4)",
+    borderRadius: "var(--r-btn)",
     border: "1px solid var(--border)",
-    background: "transparent",
-    color: "var(--text-secondary)",
-    fontSize: "0.85rem",
-    fontWeight: 500,
+    background: "var(--bg-2)",
+    color: "var(--text-1)",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
     cursor: "pointer",
   },
   section: {
-    marginBottom: "1.5rem",
+    marginBottom: "var(--space-6)",
   },
   sectionTitle: {
-    fontSize: "1.1rem",
-    fontWeight: 600,
-    color: "var(--accent)",
-    marginBottom: "0.75rem",
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-subsection)",
+    fontWeight: "var(--fw-display)",
+    color: "var(--text-1)",
+    margin: "0 0 var(--space-3)",
   },
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "0.75rem",
-    padding: "0.5rem 0",
+    gap: "var(--space-3)",
+    padding: "var(--space-3) 0",
     borderBottom: "1px solid var(--border)",
   },
   thumb: {
     width: 48,
     height: 72,
-    borderRadius: 4,
+    borderRadius: "var(--r-sm)",
     objectFit: "cover",
     flexShrink: 0,
     cursor: "pointer",
@@ -348,52 +345,53 @@ const styles: Record<string, React.CSSProperties> = {
     flex: 1,
     display: "flex",
     flexDirection: "column",
-    gap: "0.15rem",
+    gap: "var(--space-1)",
     minWidth: 0,
   },
   itemTitle: {
-    fontSize: "0.9rem",
+    fontSize: "var(--fs-body)",
     fontWeight: 600,
+    color: "var(--text-1)",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   itemSubtitle: {
-    fontSize: "0.8rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   itemMeta: {
-    fontSize: "0.75rem",
-    color: "var(--text-secondary)",
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-3)",
   },
   progressTrack: {
     height: 4,
-    background: "rgba(255,255,255,0.1)",
-    borderRadius: 2,
-    marginTop: "0.25rem",
+    background: "var(--bg-3)",
+    borderRadius: "var(--r-sm)",
+    marginTop: "var(--space-1)",
     overflow: "hidden",
   },
   progressBar: {
     height: "100%",
-    background: "var(--accent)",
-    borderRadius: 2,
-    transition: "width 0.3s ease",
+    background: "var(--accent-grad, var(--accent))",
+    borderRadius: "var(--r-sm)",
+    transition: "width calc(0.3s * var(--fx-motion, 1)) ease",
   },
   actions: {
     display: "flex",
-    gap: "0.35rem",
+    gap: "var(--space-2)",
     flexShrink: 0,
   },
   actionBtn: {
     background: "transparent",
-    color: "var(--text-secondary)",
+    color: "var(--text-2)",
     border: "1px solid var(--border)",
-    borderRadius: 6,
-    width: 32,
-    height: 32,
+    borderRadius: "var(--r-sm)",
+    width: 36,
+    height: 36,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -404,9 +402,9 @@ const styles: Record<string, React.CSSProperties> = {
     background: "var(--accent)",
     color: "var(--on-accent)",
     border: "none",
-    borderRadius: 6,
-    width: 32,
-    height: 32,
+    borderRadius: "var(--r-sm)",
+    width: 36,
+    height: 36,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",

@@ -7,12 +7,199 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Relay
+
+- Deploy bundle for bd-server behind Tailscale Funnel
+  (`relay-server/deploy/bd-server/`): a systemd drop-in that keeps the
+  hardened unit and binds `127.0.0.1:9847` with
+  `--public-url wss://bd-server.tail9ac04f.ts.net:10000/ws`, an install
+  script (sha256-checked binary, TMDb key as a root-only credential) and a
+  health check covering the local endpoints, the public Funnel URL, the
+  WebSocket upgrade and the negotiated TLS group.
+- `/ws` rejects a browser `Origin` that is not a Prexu webview origin (HTTP
+  403); CORS uses the same list, which now includes `http://tauri.localhost`
+  (the Tauri v2 Windows default) and the `tauri dev` origin. `/health` returns
+  `OK` only, without session or connection counts. Plex usernames and media
+  titles moved from `info` to `debug` logs. TLS 1.2 stays enabled until the
+  client webviews are measured.
+- Dependency gate: the `relay-supply-chain` job in `security-scan.yml` runs
+  `cargo audit --deny warnings` and `cargo deny check` (policy in
+  `relay-server/deny.toml`, which also bans `ring`). Updating the lockfile
+  fixed six RustSec advisories (h2, serde_json x3, url, webpki-roots), and the
+  unmaintained `rustls-pemfile` was replaced by `rustls-pki-types` PEM parsing.
+
+- Hardened systemd unit: `prexu-relay.service` runs as a `DynamicUser`
+  (not `plex`) on loopback with sandboxing, no capabilities and a syscall
+  filter (`systemd-analyze security` 9.0 UNSAFE -> 1.2 OK). The TMDb key is
+  loaded with `LoadCredential=` and read from
+  `$CREDENTIALS_DIRECTORY/tmdb_api_key`, falling back to `TMDB_API_KEY`; an
+  unusable credential file stops startup.
+- Per-client limits: each client may hold 8 open `/ws` connections, make 30
+  `/ws` connection attempts and 30 TMDb requests per minute (HTTP 429 beyond
+  that). Behind a loopback proxy or tunnel such as Tailscale Funnel, the client
+  is the last `X-Forwarded-For` entry; that header is ignored from any other
+  peer. A loopback listener no longer applies the TCP per-address cap, which
+  had put every tunnelled client in one bucket.
+- The relay refuses to start without TLS on a non-loopback address, including
+  the `0.0.0.0` default, because Plex tokens would cross the network
+  unencrypted. Use `--tls-cert`/`--tls-key`, bind to `127.0.0.1`, or pass the
+  new `--insecure-behind-proxy` flag when a reverse proxy or tunnel terminates
+  TLS. The sample systemd unit now binds to `127.0.0.1`.
+- The relay closes stalled clients instead of holding them open indefinitely.
+  A TLS handshake or HTTP request head that is not complete within 10 s ends
+  the connection, as does an idle connection that never sends a request. At
+  most 1024 connections, and 32 from one address, may be waiting for
+  authentication at once; extra connections are closed on accept. The
+  per-address cap is off with `--insecure-behind-proxy`, where every client
+  shares the proxy's address.
+
+### File info
+
+- **File Info** for movies and episodes, from the right-click menu and a button
+  on the details page. It lists every version and part with the full file path
+  (selectable, with a Copy button), file name, size, container, duration and
+  the video, audio and subtitle streams, next to the Plex match (title, year,
+  Plex guid and external ids), so a wrong match shows beside its file name.
+  Path visibility follows what Plex returns to the signed-in account.
+- The right-click entry that opened the details page is now **Open Details**
+  instead of "Get Info", which never showed file information.
+
+### Look and navigation
+
+- The top bar and sidebar are replaced by a 76 px icon rail on the left
+  (A · Cinema). Every place you could go before is still there: Home, Search,
+  Playlists, Downloads (with the active count), Requests (with the unread
+  count that used to be on the bell), each library (with a dot for new
+  content and the same right-click menu), Activity, Settings, and your avatar
+  with the server's health dot. Hover or keyboard focus shows each name;
+  the expand button (or Settings › Appearance › Sidebar default) shows the
+  names beside the icons. New profiles start on the icon rail.
+- Back/Forward float top-left and Search and a Watch Together button float
+  top-right, over the artwork. Watch Together shows a count only when invites
+  are waiting and opens the invite list and the paste-a-link box. The account
+  menu now names the server and its connection state.
+- The floating Back/Forward, Search and Watch Together buttons stay readable
+  over any artwork, including a bright window or a white sky in the Home
+  banner: they now have a near-solid dark surface and a visible edge instead
+  of a see-through one, in both Full and Reduced effects.
+- Search now looks active whenever it has focus. The field widens and gets an
+  accent edge and glow, the page behind it dims, and the rail's Search icon
+  lights up. Clicking the rail icon, pressing Ctrl+K (Cmd+K on a Mac),
+  clicking the field or tabbing to it all do this, and you can type at once.
+  Escape leaves search and puts focus back where it was; whatever you typed
+  is still there next time.
+- Search no longer shows the suggestions list on top of the results page,
+  which listed the same items twice. On the results page, typing just updates
+  the results. Anywhere else, typing shows the quick suggestions and you stay
+  where you are; press Enter or choose "Search all" to open the results page.
+- The sign-in and server screens, and every empty and error message, use the
+  new look: an icon tile, a clear title, and gradient or outlined buttons.
+- Home's Continue Watching shows the show's poster for an episode and the
+  movie's poster for a movie again, in portrait cards the same size as the
+  other Home rows (Settings › Poster Size applies). The Cinema redesign had
+  switched it to wide cards with the episode still or the movie backdrop.
+  Below the poster: the title, the season/episode and episode title (or the
+  year for a movie) and the time left, with the progress bar on the poster.
+  An episode whose show has no poster uses the season poster, then the
+  episode still.
+- Home's "Recently Added in TV Shows" no longer shrinks to a handful of
+  shows after a whole series is added. The row was built from the 30 newest
+  episodes, so a few bulk-added series could fill it on their own (one
+  library showed only five shows). It now uses the server's own grouped
+  Recently Added list, where a bulk-added show counts once, so the row shows
+  up to about 30 shows, newest first, one card each. A show added whole
+  opens to all of its seasons. A row saved by an older version is discarded
+  instead of shown.
+
+- The Activity ring at the foot of the rail keeps turning for as long as a
+  server task runs. During a long task, such as loudness analysis or a
+  scheduled maintenance task, it used to restart several times a second and
+  looked stuck in one spot, and Home kept reloading its rows back to back
+  while the task ran. A second click on the Activity button now closes its
+  panel instead of reopening it.
+- The Activity ring and the loading spinners keep turning with GPU
+  rendering on Linux. The ring stopped as soon as the pointer rested on the
+  Activity button, or left it with the Activity panel open, and only started
+  again when a new task began. The spin animation now turns an angle instead
+  of a transform, which WebKitGTK could reduce to "no rotation" after a hover
+  change.
+- With animations off, the Activity ring and the loading spinners on the
+  sign-in, server and collection pages pulse gently instead of spinning, as
+  the other loading spinners already did.
+
+### Season pages
+
+- Season pages show the full cast with photos and character names. They used
+  to show only about three people, as initials, because Plex trims the
+  episode list a season page loads to a few bare names per episode. The page
+  now starts from the show's cast at once, with the season's people first,
+  and for shows with several seasons refines it to exactly that season's
+  people from one extra request per 50 episodes, so anthology seasons still
+  list their own cast. Initials appear only for people with no photo.
+- A show with one season opens on its season page when "Skip seasons page for single-season shows" is on, so that
+  page now carries the show's information: the show's title as the heading,
+  year, content rating, ratings, genres, summary, cast and studio, then its
+  extras, related shows and "More with" rows, which load after the episodes.
+  Season pages of shows with several seasons stay focused on the season.
+
+### Performance
+
+- Home no longer floods the server while it scans or empties its trash. Every
+  library notification used to start a new refresh of the Home rows without
+  stopping the ones already running, so a burst of notifications sent dozens
+  of identical "Recently Added" requests at once. Home now runs one refresh at
+  a time and catches up with a single refresh after the burst.
+- After a fast scroll or an A–Z jump in a large library, the posters you
+  stopped on load first. Every row the grid passed on the way used to request
+  its poster, and those requests were never cancelled, so the posters on
+  screen waited behind hundreds of rows already scrolled past. Prexu now holds
+  new poster requests while the page moves faster than it can load them,
+  loads the cards nearest the screen first, and drops requests for cards that
+  have scrolled away. On a 2,200-poster test library with about 120 ms per
+  poster, the posters on screen finished about 0.9 s after a 1,000-item
+  scroll instead of 9-10 s, with about 250 poster requests instead of
+  about 1,170. On a low-end profile (4 cores, 3 GB) it was about 1.0 s
+  instead of 5.5 s. Normal-speed scrolling is unchanged.
+- An idle Home screen uses about a third of the CPU it used to. Poster cards
+  that were off screen (rows below the fold, or cards scrolled out of a shelf)
+  kept their loading shimmer animating forever, because their artwork only
+  loads once they come near the view. They now show a plain placeholder until
+  then. On a 4K hardware-GL Linux desktop, idle Home dropped from about 3% to
+  about 1% of one core.
+- Movie and show pages open their Related row much sooner. Prexu asked the
+  server for every similar title (200 full items, about 2.4-3.8 MB and about
+  1 s on a real library) to show a row of 20. It now asks for 20, which the
+  same server answered in about 155 ms with about 300 KB, and the row appears
+  as soon as it arrives instead of waiting for the "More with" rows.
+- Actor pages fill in sooner on a first visit. The actor's photo is the one
+  the cast card already showed, so it no longer swaps when Plex's details
+  arrive; Plex's bio and filmography are fetched together instead of one
+  after the other; and the search for extra on-server titles starts from
+  Plex's filmography without waiting for TMDb, which an unreachable relay
+  could hold back for up to 5 s.
+
 ### Playback
 
 - When this computer drops too many frames to keep up with a video, the player
   now offers to switch to a lower-resolution server transcode from the same
   position. A new Playback setting switches automatically instead (off by
   default). Thresholds: `docs/performance.md`, "Dropped-frame fallback".
+- Resizing the window, or entering or leaving pop-out, the mini player or
+  fullscreen, no longer makes the player offer lower quality. The few frames
+  that can drop while the picture is resized are left out of the count; frames
+  that keep dropping are still counted, so a stream of resizes cannot hide a
+  computer that really cannot keep up.
+- Linux: resizing the pop-out window no longer re-sends the subtitle-safe
+  margin and subtitle scale to the player on every size step when they have
+  not changed.
+- Starting a movie no longer shows the episodes of the last show you watched
+  in Up Next, including after a restart or an upgrade. The automatic episode
+  queue is cleared when a movie starts, Up Next is empty with no count, and
+  Next/Previous (buttons and keyboard) no longer jump from the movie to an old
+  episode. A queue you built yourself (Play All, Shuffle, a playlist or
+  collection) is kept: if the movie is in it, it carries on from the movie; if
+  it is not, Up Next lists it as a saved queue with no "Now Playing" row and
+  the player does not advance into it until you pick an item.
 
 ### Actor pages
 
@@ -44,6 +231,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Linux
 
+- Prexu no longer keeps a growing web cache on disk. WebKit stored copies of
+  posters and server responses in `~/.local/share/com.prexu.client/WebKitCache`
+  with no practical limit (15 MB after an 8-minute browse, more over time).
+  Prexu now tells WebKit not to keep this disk cache, so the folder stays
+  empty. Posters still load from your Plex server as before. Set
+  `PREXU_WEBKIT_DEFAULT_CACHE_MODEL=1` to keep WebKit's default cache.
+- The window no longer opens taller than the screen. On a desktop with
+  monitors of different sizes, a size remembered from a big monitor (for
+  example half of a 4K panel, 1920x2132) was restored unchanged on a smaller
+  one, and the bottom of the window was off the screen. Once the window is
+  shown and Prexu knows which monitor it is on, a remembered size that does
+  not fit that monitor is replaced by 80% of it (never below 800x600). A size
+  that fits is left exactly as it is, so a window-manager rule that places
+  and sizes Prexu is respected. A maximised window still opens maximised.
+- Closing Prexu after the player's full screen no longer makes the next
+  launch open maximised. On KDE Plasma Wayland the window can come back from
+  full screen maximised although you never maximised it, and Prexu saved that.
+  Prexu now saves whether you had maximised the window yourself before full
+  screen or the pop-out: a normal or tiled window reopens at its normal size,
+  and a window you maximised still reopens maximised. The same rule is used on
+  Windows and macOS.
+- A tiled (snapped to half the screen), full-screen or pop-out window size is
+  no longer remembered as the normal window size: Prexu saves the last
+  normal size instead. With client-side window decorations (for example
+  GNOME), the window also no longer grows by about 50x90 px every time Prexu
+  starts.
+- On Wayland the desktop, not Prexu, chooses where the window opens. To pin
+  Prexu to a monitor with a KDE window rule, match the window class `Prexu`
+  (capital P): KDE's "Exact match" is case-sensitive, so a rule for `prexu`
+  never applies.
 - A hung web view now recovers by itself. WebKitGTK 2.54 can deadlock its web
   process (seen while scrolling or opening a large library), which used to
   leave a window that never responded again. Prexu now checks the page every
@@ -92,6 +309,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated libmpv restores ANGLE device queries and D3D11 hardware decoding on
   the tested Radeon VM. Composition, playback transitions and alt-tab have
   acceptance evidence; restored windows fit the monitor work area.
+- Closing Prexu while the pop-out player is open no longer makes the next
+  launch open as a tiny frameless window in the pop-out's corner. Prexu
+  saves the last normal window size and position, with the title bar, also
+  when the window was never resized before the pop-out.
+- Closing Prexu while a video plays full screen no longer makes the next
+  launch open the library full screen over the taskbar.
 - Japanese IME candidate windows follow the caret while the window moves,
   including titlebar dragging, without cancelling composition.
 - Native multichannel downmix is normalized. Video clicks toggle playback

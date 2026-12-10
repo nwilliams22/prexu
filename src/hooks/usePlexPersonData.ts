@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  getPlexPersonByName,
+  findPlexPersonId,
+  getPlexPersonDetail,
   getPlexPersonCredits,
   logPlexPersonFailure,
   type PlexPerson,
@@ -38,13 +39,20 @@ export function usePlexPersonData(
 
     (async () => {
       try {
-        const p = await getPlexPersonByName(authToken, actorName);
-        if (cancelled) return;
-        setPerson(p);
-        if (p) {
-          const c = await getPlexPersonCredits(authToken, p.id);
+        const id = await findPlexPersonId(authToken, actorName);
+        if (cancelled || !id) return;
+        // Detail and credits both need only the id: fetch them together
+        // rather than one after the other (BAD-712 — on a cold plex.tv cache
+        // each discover request measured 90-590 ms). Each commits as it lands.
+        const detail = getPlexPersonDetail(authToken, id, actorName).then((p) => {
+          if (!cancelled) setPerson(p);
+        });
+        const credits = getPlexPersonCredits(authToken, id).then((c) => {
           if (!cancelled) setCredits(c);
-        }
+        });
+        const [d, c] = await Promise.allSettled([detail, credits]);
+        const failed = d.status === "rejected" ? d : c.status === "rejected" ? c : null;
+        if (failed) throw failed.reason;
       } catch (err) {
         if (!cancelled) logPlexPersonFailure(actorName, err);
       } finally {

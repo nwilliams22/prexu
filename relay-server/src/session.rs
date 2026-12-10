@@ -1,9 +1,55 @@
 use std::sync::Arc;
 
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::messages::{ParticipantInfo, PendingInviteInfo, ServerMessage};
 use crate::state::{now_ms, ConnectionHandle, Participant, Session, SharedState};
+
+/// Session ids are client-chosen; the desktop client sends 8 hex characters.
+pub const MAX_SESSION_ID_LEN: usize = 64;
+/// Media metadata is echoed to every participant and invitee, so bound it.
+pub const MAX_MEDIA_TITLE_LEN: usize = 512;
+pub const MAX_MEDIA_RATING_KEY_LEN: usize = 64;
+pub const MAX_MEDIA_TYPE_LEN: usize = 32;
+/// Plex usernames are short; anything longer is not a real account.
+pub const MAX_USERNAME_LEN: usize = 256;
+/// Relay-wide cap on live sessions.
+pub const MAX_SESSIONS: usize = 1024;
+/// Per-session cap on participants, host included.
+pub const MAX_PARTICIPANTS: usize = 32;
+/// Per-session cap on outstanding invites.
+pub const MAX_INVITED: usize = 64;
+/// Per-session cap on invite-admitted users and on the removed list.
+pub const MAX_ADMITTED: usize = 256;
+
+/// `[A-Za-z0-9_-]{1,64}`.
+pub fn valid_session_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_SESSION_ID_LEN
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn valid_text(value: &str, max: usize) -> bool {
+    value.len() <= max && !value.chars().any(char::is_control)
+}
+
+fn valid_media(title: &str, rating_key: &str, media_type: &str) -> bool {
+    valid_text(title, MAX_MEDIA_TITLE_LEN)
+        && valid_text(rating_key, MAX_MEDIA_RATING_KEY_LEN)
+        && valid_text(media_type, MAX_MEDIA_TYPE_LEN)
+}
+
+fn session_error(state: &SharedState, username: &str, reason: &str) {
+    send_to_user(
+        state,
+        username,
+        &ServerMessage::SessionError {
+            reason: reason.into(),
+        },
+    );
+}
 
 /// Send a serialized ServerMessage to a single connection by username.
 fn send_to_user(state: &SharedState, username: &str, msg: &ServerMessage) {
@@ -68,6 +114,14 @@ pub fn create_session(
         );
         return;
     }
+    if !valid_session_id(&session_id) {
+        session_error(state, username, "Invalid session ID");
+        return;
+    }
+    if !valid_media(&media_title, &media_rating_key, &media_type) {
+        session_error(state, username, "Invalid media metadata");
+        return;
+    }
     // Check if session already exists
     if state.sessions.contains_key(&session_id) {
         send_to_user(
@@ -81,6 +135,12 @@ pub fn create_session(
     }
 
     leave_session(state, username);
+    // Checked after leaving, so a host replacing their own session is never refused.
+    if state.sessions.len() >= MAX_SESSIONS {
+        warn!(user = %username, "Session cap reached");
+        session_error(state, username, "Relay is at its session limit");
+        return;
+    }
 
     let session = Session {
         id: session_id.clone(),
@@ -92,6 +152,7 @@ pub fn create_session(
         created_at: now_ms(),
         protocol_version,
         invited: Default::default(),
+        admitted: Default::default(),
         removed: Default::default(),
         disconnected: Default::default(),
         started: false,
@@ -133,7 +194,8 @@ pub fn create_session(
     );
 
     broadcast_state(state, &session_id);
-    info!(session_id = %session_id, host = %username, "Session created");
+    info!(session_id = %session_id, "Session created");
+    debug!(session_id = %session_id, host = %username, "[relay:session] host");
 }
 
 /// Join an existing session.
@@ -144,6 +206,10 @@ pub fn join_session(
     plex_thumb: &str,
     sender: tokio::sync::mpsc::Sender<Arc<String>>,
 ) {
+    if !valid_session_id(session_id) {
+        session_error(state, username, "Invalid session ID");
+        return;
+    }
     cleanup_disconnected_inner(state);
     let session = match state.sessions.get(session_id) {
         Some(s) => s,
@@ -191,12 +257,30 @@ pub fn join_session(
         );
         return;
     }
+    // Only the host's invite admits a new participant; knowing the ID is not enough.
+    if !session.invited.contains(username) && !session.admitted.contains(username) {
+        drop(session);
+        warn!(session_id, user = %username, "Join rejected: not invited");
+        session_error(
+            state,
+            username,
+            "An invite is required to join this session",
+        );
+        return;
+    }
+    if session.participants.len() >= MAX_PARTICIPANTS {
+        drop(session);
+        session_error(state, username, "Session is full");
+        return;
+    }
     drop(session);
     leave_session(state, username);
     let Some(mut session) = state.sessions.get_mut(session_id) else {
         return;
     };
-    session.invited.remove(username);
+    if session.invited.remove(username) {
+        session.admitted.insert(username.to_string());
+    }
     let joined_state = if session.protocol_version >= 2 {
         "joined-buffering"
     } else {
@@ -261,7 +345,8 @@ pub fn join_session(
     );
 
     broadcast_state(state, session_id);
-    info!(session_id = %session_id, user = %username, "User joined session");
+    info!(session_id = %session_id, "User joined session");
+    debug!(session_id = %session_id, user = %username, "[relay:session] joined user");
 }
 
 /// Remove a user from their current session. Destroys session if empty.
@@ -399,7 +484,8 @@ fn leave_session_inner(
         );
         maybe_start(state, session_id, false);
         broadcast_state(state, session_id);
-        info!(session_id, user = %username, "User left session");
+        info!(session_id, "User left session");
+        debug!(session_id, user = %username, "[relay:session] left user");
         return;
     }
     state.sessions.remove(session_id);
@@ -428,11 +514,12 @@ pub fn handle_invite(
         reject("Invitations disabled: relay public URL is not configured");
         return;
     };
-    if target_username.is_empty()
-        || target_username.len() > 256
-        || target_username.chars().any(char::is_control)
-    {
+    if target_username.is_empty() || !valid_text(target_username, MAX_USERNAME_LEN) {
         reject("Invalid invite target");
+        return;
+    }
+    if !valid_session_id(session_id) {
+        reject("Invalid session ID");
         return;
     }
     let in_session = state
@@ -453,6 +540,16 @@ pub fn handle_invite(
             return;
         }
     };
+    let newly_invited = !session.participants.contains_key(target_username)
+        && !session.invited.contains(target_username);
+    if newly_invited
+        && (session.invited.len() >= MAX_INVITED
+            || (!session.admitted.contains(target_username)
+                && session.admitted.len() >= MAX_ADMITTED))
+    {
+        reject("Session has too many outstanding invites");
+        return;
+    }
     let pending = PendingInviteInfo {
         session_id: session_id.to_string(),
         media_title: session.media_title.clone(),
@@ -480,11 +577,11 @@ pub fn handle_invite(
             relay_url: pending.relay_url,
         };
         send_to_user(state, target_username, &invite_msg);
-        info!(from = %sender_username, to = %target_username, "Invite delivered");
+        debug!(from = %sender_username, to = %target_username, "Invite delivered");
     } else {
         match state.pending_invites.insert(target_username, pending) {
             Ok(()) => {
-                info!(from = %sender_username, to = %target_username, "Invite queued or deduplicated")
+                debug!(from = %sender_username, to = %target_username, "Invite queued or deduplicated")
             }
             Err(reason) => {
                 reject(reason);
@@ -592,6 +689,10 @@ pub fn handle_new_media(
         None => return,
     };
 
+    if !valid_media(media_title, media_rating_key, media_type) {
+        session_error(state, username, "Invalid media metadata");
+        return;
+    }
     // Only the host can change media
     if let Some(session) = state.sessions.get(&session_id) {
         if session.host_username != username {
@@ -636,11 +737,12 @@ pub fn handle_new_media(
     broadcast_to_session(state, &session_id, &msg, Some(username));
 
     broadcast_state(state, &session_id);
-    info!(
+    info!(session_id = %session_id, "New media loaded in session");
+    debug!(
         session_id = %session_id,
         user = %username,
         media = %media_title,
-        "New media loaded in session"
+        "[relay:session] media loaded"
     );
 }
 
@@ -767,7 +869,11 @@ pub fn remove_participant(state: &SharedState, username: &str, target: &str) {
     let Some(mut session) = state.sessions.get_mut(&id) else {
         return;
     };
-    if session.protocol_version < 2 || session.host_username != username || target == username {
+    if session.protocol_version < 2
+        || session.host_username != username
+        || target == username
+        || !valid_text(target, MAX_USERNAME_LEN)
+    {
         drop(session);
         send_to_user(
             state,
@@ -778,10 +884,14 @@ pub fn remove_participant(state: &SharedState, username: &str, target: &str) {
         );
         return;
     }
-    session.invited.remove(target);
+    let was_invited = session.invited.remove(target);
+    let was_admitted = session.admitted.remove(target);
     let was_participant = session.participants.remove(target).is_some();
     session.disconnected.remove(target);
-    session.removed.insert(target.into());
+    // Joining needs an invite, so `removed` only labels the refusal; keep it bounded.
+    if (was_invited || was_admitted || was_participant) && session.removed.len() < MAX_ADMITTED {
+        session.removed.insert(target.into());
+    }
     state.pending_invites.revoke(target, &id);
     send_to_user(
         state,

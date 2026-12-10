@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePlayerSession } from "../contexts/PlayerContext";
 import { useAuth } from "../hooks/useAuth";
@@ -6,6 +6,7 @@ import { useParentalControls } from "../hooks/useParentalControls";
 import { useToast } from "../hooks/useToast";
 import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { useItemDetailData } from "../hooks/useItemDetailData";
+import { useSeasonCast } from "../hooks/useSeasonCast";
 import { useSeasonSwitch } from "../hooks/useSeasonSwitch";
 import { useMediaContextMenu } from "../hooks/useMediaContextMenu";
 import { getImageUrl, getPlaceholderUrl, getImageSrcSet, getAllShowEpisodes } from "../services/plex-library";
@@ -19,6 +20,7 @@ import CastSection from "../components/detail/CastSection";
 import AdminActionsBar from "../components/detail/AdminActionsBar";
 import RatingsSection from "../components/detail/RatingsSection";
 import DetailSkeleton from "../components/detail/DetailSkeleton";
+import ChapterStrip, { itemChapters } from "../components/detail/ChapterStrip";
 import ShelfSkeleton from "../components/detail/ShelfSkeleton";
 import type {
   PlexMovie,
@@ -26,10 +28,10 @@ import type {
   PlexSeason,
   PlexEpisode,
   PlexChapter,
-  PlexRole,
 } from "../types/library";
 import { detailStyles } from "../utils/detail-styles";
 import { isWatched } from "../utils/media-helpers";
+import { isSingleSeasonPage } from "../utils/season-cast";
 
 function ItemDetail() {
   const { server, activeUser } = useAuth();
@@ -56,6 +58,7 @@ function ItemDetail() {
     moreWithActors,
     collectionItems,
     shelvesLoading,
+    relatedLoading,
     collectionLoading,
     showFixMatch,
     setShowFixMatch,
@@ -67,24 +70,19 @@ function ItemDetail() {
 
   const { seasonFading, switchSeason } = useSeasonSwitch(setItem, setEpisodes);
 
-  // Season-specific cast, aggregated from episode roles (e.g. anthology
-  // shows) with a fallback to the parent show's cast. Only rendered on the
-  // "season" branch below, but memoized here (top level, unconditional) since
-  // hooks can't live inside a conditional render branch — this used to
-  // recompute on every render via an inline IIFE.
-  const seasonCastRoles = useMemo<PlexRole[] | undefined>(() => {
-    const roles: PlexRole[] = [];
-    const seen = new Set<string>();
-    for (const ep of episodes) {
-      for (const role of ep.Role ?? []) {
-        if (!seen.has(role.tag)) {
-          seen.add(role.tag);
-          roles.push(role);
-        }
-      }
-    }
-    return roles.length > 0 ? roles : parentShow?.Role;
-  }, [episodes, parentShow]);
+  // Season page cast (BAD-711). The episode list Plex returns for a season
+  // is trimmed to a few bare names per episode, so the cast starts from the
+  // show's full cast and, for shows with several seasons, is refined to that
+  // season's people from the full episode metadata (anthology shows). Only
+  // rendered on the "season" branch below, but called here because hooks
+  // can't live inside a conditional render branch.
+  const singleSeason = isSingleSeasonPage(item, parentShow, siblingSeasons);
+  const seasonCastRoles = useSeasonCast({
+    server: item?.type === "season" ? server : null,
+    episodes,
+    showRoles: parentShow?.Role,
+    singleSeason,
+  });
 
   // Redirect restricted content
   const itemRating = item ? (item as { contentRating?: string }).contentRating : undefined;
@@ -188,26 +186,10 @@ function ItemDetail() {
     ));
   };
 
-  /** Render chapters list (movies and episodes) */
-  const renderChapters = (chapters: PlexChapter[]) => {
-    if (chapters.length === 0) return null;
-    return (
-      <div style={styles.section}>
-        <h3 style={styles.sectionTitle}>Chapters</h3>
-        <div style={styles.chapterList}>
-          {chapters.map((ch, i) => (
-            <div key={ch.id} style={styles.chapterItem}>
-              <span style={styles.chapterIndex}>{i + 1}</span>
-              <span style={styles.chapterTitle}>{ch.tag}</span>
-              <span style={styles.chapterTime}>
-                {formatDuration(ch.startTimeOffset)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
+  /** Render chapter stills (movies and episodes, DT-06) */
+  const renderChapters = (chapters: PlexChapter[]) => (
+    <ChapterStrip chapters={chapters} stillUrl={episodeThumbUrl} />
+  );
 
   /** Render extras row */
   const renderExtras = () => {
@@ -266,7 +248,7 @@ function ItemDetail() {
 
   /** Render related items row */
   const renderRelated = (title = "Related") => {
-    if (shelvesLoading) return <ShelfSkeleton shelf="related" />;
+    if (relatedLoading) return <ShelfSkeleton shelf="related" />;
     if (related.length === 0) return null;
     return (
       <div style={styles.section}>
@@ -318,7 +300,7 @@ function ItemDetail() {
   // ── Movie Detail ──
   if (item.type === "movie") {
     const movie = item as PlexMovie;
-    const chapters: PlexChapter[] = movie.Media?.[0]?.Part?.[0]?.Chapter ?? [];
+    const chapters = itemChapters(movie);
     return (
       <div style={styles.container}>
         <ItemHeroSection
@@ -464,7 +446,7 @@ function ItemDetail() {
   // ── Episode Detail ──
   if (item.type === "episode") {
     const ep = item as PlexEpisode;
-    const chapters: PlexChapter[] = ep.Media?.[0]?.Part?.[0]?.Chapter ?? [];
+    const chapters = itemChapters(ep);
     return (
       <div style={styles.container}>
         <ItemHeroSection
@@ -537,7 +519,17 @@ function ItemDetail() {
           refreshItem={refreshItem}
           seasonFading={seasonFading}
           parentShow={parentShow}
+          singleSeason={singleSeason}
         />
+        {singleSeason && parentShow && (
+          <RatingsSection
+            ratings={parentShow.Rating}
+            rating={parentShow.rating}
+            audienceRating={parentShow.audienceRating}
+            ratingImage={parentShow.ratingImage}
+            audienceRatingImage={parentShow.audienceRatingImage}
+          />
+        )}
 
         {/* Season navigation arrows */}
         {siblingSeasons.length > 1 && (
@@ -591,12 +583,14 @@ function ItemDetail() {
             />
           }
         />
-        {seasonCastRoles && seasonCastRoles.length > 0 && (
-          <CastSection
-            roles={seasonCastRoles}
-            actorThumbUrl={actorThumbUrl}
-          />
-        )}
+        <CastSection
+          roles={seasonCastRoles}
+          studio={singleSeason ? parentShow?.studio : undefined}
+          actorThumbUrl={actorThumbUrl}
+        />
+        {singleSeason && renderExtras()}
+        {singleSeason && renderRelated("Related Shows")}
+        {singleSeason && renderMoreWithActors()}
         {overlays}
       </div>
     );
@@ -629,34 +623,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "1.15rem",
     fontWeight: 600,
     marginBottom: "0.75rem",
-  },
-  chapterList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.25rem",
-  },
-  chapterItem: {
-    display: "flex",
-    gap: "0.75rem",
-    padding: "0.4rem 0",
-    alignItems: "center",
-    borderBottom: "1px solid var(--border)",
-  },
-  chapterIndex: {
-    color: "var(--text-secondary)",
-    fontSize: "0.8rem",
-    width: "24px",
-    textAlign: "right",
-    flexShrink: 0,
-  },
-  chapterTitle: {
-    fontSize: "0.85rem",
-    flex: 1,
-  },
-  chapterTime: {
-    color: "var(--text-secondary)",
-    fontSize: "0.8rem",
-    flexShrink: 0,
   },
   seasonNav: {
     position: "relative",

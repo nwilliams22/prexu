@@ -4,6 +4,7 @@
  */
 
 import { useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import type { UsePlayerResult } from "../hooks/usePlayer";
 import type { AudioEnhancementsResult } from "../hooks/useAudioEnhancements";
 import type { NormalizationPreset } from "../types/preferences";
@@ -58,6 +59,8 @@ interface PlayerControlsProps {
   suppressTransition?: boolean;
   syncIndicator?: React.ReactNode;
   chapters?: PlexChapter[];
+  /** Builds a chapter still URL for the scrub preview (BAD-665). */
+  stillUrl?: (path: string, width?: number, height?: number) => string;
   onSeek?: (time: number) => void;
   onTogglePlay?: () => void;
   /** Called on any user interaction to keep controls visible */
@@ -93,7 +96,7 @@ interface PlayerControlsProps {
   reflowTick?: number;
 }
 
-function PlayerControls({ player, onExit, onPrevious, visible, suppressTransition, syncIndicator, chapters, onSeek, onTogglePlay, onActivity, onNextEpisode, onPrevEpisode, audioEnhancements, onAudioEnhancementChange, pip, minimize, queue, subtitleSearch, onPanelPinChange, onToggleFullscreen, reflowTick = 0 }: PlayerControlsProps) {
+function PlayerControls({ player, onExit, onPrevious, visible, suppressTransition, syncIndicator, chapters, onSeek, onTogglePlay, onActivity, onNextEpisode, onPrevEpisode, audioEnhancements, onAudioEnhancementChange, pip, minimize, queue, subtitleSearch, onPanelPinChange, onToggleFullscreen, stillUrl, reflowTick = 0 }: PlayerControlsProps) {
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
   const [previousHovered, setPreviousHovered] = useState(false);
@@ -125,10 +128,11 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
         ...(suppressTransition ? { transition: "none" } : {}),
       }}
     >
-      {/* Top gradient + title bar */}
+      {/* Top gradient + title bar. The bar itself lets clicks through to the
+          video (its fade is ~116 px tall); only the Previous pill takes them. */}
       <div style={{
         ...styles.topBar,
-        pointerEvents: visible ? "auto" : "none",
+        pointerEvents: "none",
       }}>
         {/* Previous button — only shown when there's actually a previous
             item to go to (queue or episode-nav). The button expands inline
@@ -138,24 +142,14 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
         {onPrevious ? (
           <button
             onClick={onPrevious}
-            style={styles.backButton}
+            style={{ ...styles.backButton, pointerEvents: visible ? "auto" : "none" }}
             aria-label="Previous"
             onMouseEnter={() => setPreviousHovered(true)}
             onMouseLeave={() => setPreviousHovered(false)}
             onFocus={() => setPreviousHovered(true)}
             onBlur={() => setPreviousHovered(false)}
           >
-            <svg
-              aria-hidden="true"
-              width={24}
-              height={24}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
+            <ChevronLeft aria-hidden="true" size={22} />
             <span
               style={{
                 ...styles.backButtonLabel,
@@ -194,6 +188,8 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
           currentTime={player.currentTime}
           duration={player.duration}
           mobile={mobile}
+          chapters={chapters}
+          stillUrl={stillUrl}
         />
         <ControlsBottomBar
           player={player.chrome}
@@ -246,25 +242,34 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     gap: "0.75rem",
-    padding: "1rem 1.25rem",
-    background: "linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, transparent 100%)",
+    padding: "clamp(16px, 1.6vw, 40px) clamp(20px, 1.9vw, 48px) 3rem",
+    background: "linear-gradient(to bottom, rgb(var(--scrim-rgb) / 0.7) 0%, transparent 100%)",
   },
   bottomArea: {
     display: "flex",
     flexDirection: "column",
-    padding: "0 1.25rem 0.75rem",
-    background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 100%)",
-    paddingTop: "3rem",
+    padding: "0 clamp(20px, 1.9vw, 48px) clamp(16px, 1.6vw, 40px)",
+    background: "linear-gradient(to top, rgb(var(--scrim-rgb) / 0.75) 0%, transparent 100%)",
+    paddingTop: "4rem",
   },
+  // Glass pill (A · Cinema): a 48 px circle that grows into a pill when
+  // the "Previous" label opens.
   backButton: {
-    background: "transparent",
-    color: "#fff",
-    padding: "0.25rem 0.5rem",
+    background: "var(--player-overlay-bg)",
+    backdropFilter: "var(--overlay-blur)",
+    WebkitBackdropFilter: "var(--overlay-blur)",
+    border: "1px solid var(--player-overlay-border)",
+    color: "var(--player-overlay-text)",
+    minWidth: "48px",
+    height: "48px",
+    padding: "0 12px",
     display: "flex",
     alignItems: "center",
+    justifyContent: "center",
     gap: "0.25rem",
-    borderRadius: "6px",
+    borderRadius: "999px",
     cursor: "pointer",
+    flexShrink: 0,
   },
   // Inline expanding label. Closed state: collapsed width with hidden text;
   // hovered state: max-width animates open and the text fades in. Using
@@ -272,8 +277,8 @@ const styles: Record<string, React.CSSProperties> = {
   // without measuring; padding/margin transitions keep the layout smooth.
   backButtonLabel: {
     fontSize: "0.85rem",
-    fontWeight: 500,
-    color: "#fff",
+    fontWeight: 600,
+    color: "var(--player-overlay-text)",
     overflow: "hidden",
     whiteSpace: "nowrap",
     maxWidth: 0,
@@ -289,8 +294,8 @@ const styles: Record<string, React.CSSProperties> = {
   // Reserves the same horizontal slot as backButton so the title doesn't jump
   // when the Previous button toggles in/out across episodes.
   backButtonPlaceholder: {
-    width: "30px",
-    height: "30px",
+    width: "48px",
+    height: "48px",
     display: "inline-block",
     flexShrink: 0,
   },
@@ -302,16 +307,17 @@ const styles: Record<string, React.CSSProperties> = {
     flex: 1,
   },
   titleText: {
-    fontSize: "1rem",
-    fontWeight: 600,
-    color: "#fff",
+    fontFamily: "var(--font-display)",
+    fontSize: "clamp(18px, 1.15vw, 32px)",
+    fontWeight: 700,
+    color: "var(--player-overlay-text)",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
   subtitleText: {
-    fontSize: "0.82rem",
-    color: "rgba(255,255,255,0.7)",
+    fontSize: "clamp(13px, 0.75vw, 20px)",
+    color: "rgb(var(--player-overlay-text-rgb) / 0.75)",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",

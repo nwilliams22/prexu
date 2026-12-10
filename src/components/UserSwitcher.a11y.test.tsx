@@ -4,6 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import { axe } from "vitest-axe";
 import UserSwitcher from "./UserSwitcher";
 
+vi.mock("../hooks/useServerHealth", () => ({
+  useServerHealth: () => ({ status: "online", latencyMs: 12, lastChecked: null }),
+}));
+
 vi.mock("../hooks/useAuth", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../hooks/useAuth");
   return { ...actual, useAuth: vi.fn() };
@@ -56,7 +60,7 @@ describe("UserSwitcher a11y", () => {
 
   it("trigger button has aria-expanded and aria-haspopup", () => {
     render(<BrowserRouter><UserSwitcher /></BrowserRouter>);
-    const trigger = screen.getByTitle("Alice");
+    const trigger = screen.getByRole("button", { name: /^Account: Alice/ });
     expect(trigger).toHaveAttribute("aria-haspopup", "true");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
@@ -66,7 +70,7 @@ describe("UserSwitcher a11y", () => {
     const { container } = render(
       <BrowserRouter><UserSwitcher /></BrowserRouter>
     );
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });
@@ -76,7 +80,7 @@ describe("UserSwitcher a11y", () => {
     const { container } = render(
       <BrowserRouter><UserSwitcher /></BrowserRouter>
     );
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     expect(container.querySelector("[role='menu']")).not.toBeNull();
   });
 });

@@ -181,6 +181,7 @@ import * as plexApi from "../../services/plex-api";
 import * as reachability from "../../services/server-reachability";
 import { logger } from "../../services/logger";
 import { prefetchDashboardData } from "../../utils/dashboardPrefetch";
+import { dashboardCacheKey } from "../../utils/dashboardCacheKeys";
 import { useAutoUpdate } from "../../hooks/useAutoUpdate";
 
 const mockStorage = vi.mocked(storage);
@@ -275,8 +276,8 @@ describe("boot/auth waterfall (W4 · pd1x.4)", () => {
   it("restores disk-only dashboard data and dismisses while network requests hang", async () => {
     setupValidAuth();
     const timestamp = Date.now() - 180_000;
-    for (const section of ["movies", "shows", "deck"]) {
-      const key = `dashboard:${SERVER.uri}:${section}`;
+    for (const section of ["movies", "shows", "deck"] as const) {
+      const key = dashboardCacheKey(SERVER.uri, section);
       localStorage.setItem(`prexu_cache:${key}`, JSON.stringify({
         data: [], timestamp, ttlMs: 3_600_000,
       }));
@@ -299,13 +300,27 @@ describe("boot/auth waterfall (W4 · pd1x.4)", () => {
 
   it.each(["missing", "expired"])("keeps the network gate with a %s disk entry", async (state) => {
     setupValidAuth();
-    for (const section of ["movies", "shows", "deck"]) {
+    for (const section of ["movies", "shows", "deck"] as const) {
       if (section === "deck" && state === "missing") continue;
-      localStorage.setItem(`prexu_cache:dashboard:${SERVER.uri}:${section}`, JSON.stringify({
+      localStorage.setItem(`prexu_cache:${dashboardCacheKey(SERVER.uri, section)}`, JSON.stringify({
         data: [], timestamp: Date.now() - (section === "deck" ? 3_600_001 : 0),
         ttlMs: 3_600_000,
       }));
     }
+    renderApp();
+    await settleBoot();
+    await advance(1100);
+    expect(splashVisible()).toBe(true);
+  });
+
+  // BAD-705: a TV row saved before the hub change (as few as five shows)
+  // must not count as cached data, or it would paint before the refetch.
+  it("keeps the network gate when only the pre-BAD-705 TV row is on disk", async () => {
+    setupValidAuth();
+    const entry = JSON.stringify({ data: [], timestamp: Date.now(), ttlMs: 3_600_000 });
+    localStorage.setItem(`prexu_cache:${dashboardCacheKey(SERVER.uri, "movies")}`, entry);
+    localStorage.setItem(`prexu_cache:${dashboardCacheKey(SERVER.uri, "deck")}`, entry);
+    localStorage.setItem(`prexu_cache:dashboard:${SERVER.uri}:shows`, entry);
     renderApp();
     await settleBoot();
     await advance(1100);

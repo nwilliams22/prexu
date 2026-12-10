@@ -1,8 +1,8 @@
 /** Two real native clients, QA-only identities/media, production relay and UI actions. */
-import { nativeClient } from './native-client.mjs';
+import { nativeClient, screenSize } from './native-client.mjs';
 import { createServer } from 'vite';
 import { createServer as socketServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawnRelay } from './relay-health.mjs';
 import { writeFile, readFile, mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,6 +10,12 @@ const rows = [], accounts = [], clients = [];
 const cacheDir = resolve(`.journey-cache/node_modules/.vite-${randomUUID()}`);
 let diagnostic, operation = "setup";
 let vite, relay, stage = 'prerequisites', active = 0, touched = false, applicationSha256;
+// PREXU_JOURNEY_LOBBY_EFFECTS=full|reduced sets the in-app Visual effects
+// level on both clients; screenshots are then prefixed <size>-<level>-.
+const effectsLevel = process.env.PREXU_JOURNEY_LOBBY_EFFECTS || '';
+if (effectsLevel && !['full', 'reduced'].includes(effectsLevel)) throw Error('PREXU_JOURNEY_LOBBY_EFFECTS');
+const shotPrefix = effectsLevel ? `${screenSize()}-${effectsLevel}-` : '';
+let creatorCaptured = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const check = value => { if (!value) throw Error('assertion'); };
 const add = (journey, status) => { rows.push({ journey, status }); process.stderr.write(`${journey}: ${status}\n`); };
@@ -59,7 +65,7 @@ async function screenshot(index, name) {
   await sleep(750);
   if (process.env.PREXU_JOURNEY_SCREENSHOTS) {
     await mkdir(process.env.PREXU_JOURNEY_SCREENSHOTS, { recursive: true });
-    await clients[index].screenshot(resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, `${name}.png`));
+    await clients[index].screenshot(resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, `${shotPrefix}${name}.png`));
   }
 }
 async function createLobby() {
@@ -69,6 +75,11 @@ async function createLobby() {
     const b = [...document.querySelectorAll('[role="checkbox"]')].find(e => e.textContent.includes(target));
     if (!b) return false; b.click(); return true;
   }, accounts[1].user.username));
+  if (!creatorCaptured) {
+    // Under software GL the first blurred (Full) frame of the scrim can take
+    // over a second; give it time so the capture shows the dialog.
+    creatorCaptured = true; await sleep(2500); await screenshot(0, 'host-session-creator');
+  }
   await host.getByRole('button', { name: 'Start Session' }).click();
   touched = true;
   await until(async () => { const s = await observe(host); check(!s.error); return s.lobby && s.prepared && s.invited && s.ready === 1 && s.time < .1; });
@@ -98,9 +109,9 @@ try {
   const socket = socketServer(); await new Promise(ok => socket.listen(0, '127.0.0.1', ok));
   const port = socket.address().port; await new Promise(ok => socket.close(ok));
   const relayUrl = `ws://127.0.0.1:${port}/ws`;
-  relay = spawn(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host', '127.0.0.1', '--port', String(port), '--public-url', relayUrl], { env: { PATH: process.env.PATH, RUST_LOG: 'off' }, stdio: 'ignore' });
+  let relayProbe; ({ child: relay, probe: relayProbe } = spawnRelay(resolve(process.env.PREXU_JOURNEY_RELAY || 'relay-server/target/debug/prexu-relay'), ['--host', '127.0.0.1', '--port', String(port), '--public-url', relayUrl]));
   relay.on('error', () => {});
-  await until(async () => { try { return (await fetch(`http://127.0.0.1:${port}/health`)).ok; } catch { return false; } });
+  await until(async () => { try { return await relayProbe(port) !== null; } catch { return false; } });
   stage = 'relay-production-auth';
   check(await rejectsInvalidCredential(relayUrl)); add(stage, 'PASS');
   accounts.forEach(a => clients.push(nativeClient(a.token, relayUrl)));
@@ -137,6 +148,10 @@ try {
       watchSync.on('invite_received', () => { window.lobbyInviteEvents++; });
       return user.username === expected;
     }, accounts[i].user.username));
+    if (effectsLevel) await clients[i].page.evaluate(async level => {
+      (await import('/src/hooks/useVisualEffects.ts')).setEffectsLevel(level);
+      return document.documentElement.getAttribute('data-fx-blur');
+    }, effectsLevel);
   }
   if (process.env.PREXU_JOURNEY_WATCH_COLD_LINK === '1') {
     stage = 'linux-cold-deep-link-through-sign-in';
@@ -145,7 +160,7 @@ try {
     add(stage, 'PASS');
     add('lobby-all-ready-auto-start', 'PASS');
   } else {
-  check(await (await fetch(`http://127.0.0.1:${port}/health`)).text() === 'OK — 0 sessions, 2 connections');
+  { const counts = await relayProbe(port); check(counts?.sessions === 0 && counts?.connections === 2); }
   add(stage, 'PASS');
   const [host, guest] = clients.map(c => c.page);
   stage = 'lobby-stopped-no-show';
@@ -156,7 +171,8 @@ try {
   operation = 'capture-host-lobby'; await screenshot(0, 'host-lobby-no-show'); add(stage, 'PASS');
   stage = 'lobby-resend';
   await host.getByRole('button', { name: `Resend invite to ${accounts[1].user.username}` }).click();
-  await guest.getByRole('button', { name: 'Join Session' }).waitFor(); add(stage, 'PASS');
+  await guest.getByRole('button', { name: 'Join Session' }).waitFor();
+  await screenshot(1, 'guest-invite-notification'); add(stage, 'PASS');
   if (process.env.PREXU_JOURNEY_WATCH_INVITES === '1') {
     stage = 'pending-invite-join';
     await guest.getByRole('button', { name: 'Later' }).click();
@@ -171,7 +187,8 @@ try {
     const a = await observe(host), b = await observe(guest); check(!a.error && !b.error);
     return a.playing && b.playing && !a.lobby && !b.lobby && a.time > 1 && b.time > 1;
   });
-  await screenshot(0, 'host-auto-playback'); await screenshot(1, 'guest-auto-playback'); add(stage, 'PASS');
+  await screenshot(0, 'host-auto-playback'); await screenshot(1, 'guest-auto-playback');
+  await clients[0].revealControls(); await screenshot(0, 'host-participant-overlay'); add(stage, 'PASS');
   stage = 'lobby-participant-states';
   const states = (await observe(host)).lobbyStates;
   check(['Invited', 'Joined · buffering', 'Ready'].every(state => states.includes(state)));
@@ -308,8 +325,14 @@ try {
     await host.getByRole('button', { name: 'Stop' }).click();
   } else {
   stage = 'session-remove-guest';
-  await clients[0].revealControls();
-  await host.getByRole('button', { name: 'Manage session' }).click();
+  // The controls (and Manage session with them) auto-hide; reveal again
+  // until the button takes the click.
+  await until(async () => {
+    await clients[0].revealControls();
+    try { await host.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === 'Manage session'); if (!b) throw Error('hidden'); b.click(); }); return true; } catch { return false; }
+  }, 20000);
+  await host.getByRole('button', { name: `Remove ${accounts[1].user.username}` }).waitFor();
+  await screenshot(0, 'host-manage-session');
   await host.getByRole('button', { name: `Remove ${accounts[1].user.username}` }).click();
   await until(() => guest.evaluate(async () => !(await import('/src/services/probe-live.ts')).probeLive.player));
   await screenshot(0, 'host-removed-guest'); add(stage, 'PASS');
@@ -326,7 +349,7 @@ try {
     await guest.getByRole('button', { name: 'Later' }).click();
     operation = 'paste-guest-link';
     await guest.evaluate(link => {
-      const summary = [...document.querySelectorAll('summary')].find(e => e.textContent.includes('Pending invites'));
+      const summary = [...document.querySelectorAll('summary')].find(e => e.textContent.includes('Watch Together'));
       if (!summary.parentElement.open) summary.click();
       const input = [...document.querySelectorAll('input')].find(e => e.parentElement.textContent.includes('Paste invite link'));
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, link);

@@ -110,6 +110,7 @@ async fn lobby_waits_for_every_invitee_and_starts_once() {
 async fn only_host_can_start_now_with_missing_invitees() {
     let (s, mut host, mut guest) = setup();
     handle_invite(&s, "missing", "room", "host", "");
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     start_now(&s, "guest");
     assert_eq!(drain(&mut guest).last().unwrap()["type"], "session_error");
@@ -121,6 +122,7 @@ async fn only_host_can_start_now_with_missing_invitees() {
 #[tokio::test(start_paused = true)]
 async fn kick_blocks_rejoin_until_host_reinvites() {
     let (s, mut host, mut guest) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     remove_participant(&s, "guest", "host");
     assert!(s
@@ -150,6 +152,7 @@ async fn kick_blocks_rejoin_until_host_reinvites() {
 #[tokio::test(start_paused = true)]
 async fn host_drop_pauses_and_rejoin_resumes_frozen_clock() {
     let (s, _, mut guest) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     start_now(&s, "host");
     tokio::time::advance(Duration::from_secs(10)).await;
@@ -185,6 +188,7 @@ async fn host_drop_pauses_and_rejoin_resumes_frozen_clock() {
 #[tokio::test(start_paused = true)]
 async fn host_timeout_destroys_and_clears_guest_membership() {
     let (s, _, mut guest) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     disconnect(&s, "host");
     tokio::time::advance(Duration::from_secs(60)).await;
@@ -202,6 +206,7 @@ async fn host_timeout_destroys_and_clears_guest_membership() {
 #[tokio::test(start_paused = true)]
 async fn guest_reconnect_restores_slot_at_current_clock_without_pausing() {
     let (s, mut host, _) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     start_now(&s, "host");
     disconnect(&s, "guest");
@@ -227,6 +232,7 @@ async fn guest_reconnect_restores_slot_at_current_clock_without_pausing() {
 #[tokio::test(start_paused = true)]
 async fn guest_timeout_emits_left_but_keeps_playback() {
     let (s, mut host, _) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     start_now(&s, "host");
     disconnect(&s, "guest");
@@ -245,6 +251,7 @@ async fn late_buffering_does_not_pause_and_new_media_resets_lobby() {
     let (s, mut host, _) = setup();
     start_now(&s, "host");
     tokio::time::advance(Duration::from_secs(23)).await;
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     relay_playback_event(
         &s,
@@ -303,6 +310,7 @@ async fn removing_missing_invitee_rechecks_readiness_and_requires_new_invite() {
 #[tokio::test(start_paused = true)]
 async fn rejoin_checks_deadline_without_waiting_for_cleanup_tick() {
     let (s, _, mut guest) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     disconnect(&s, "host");
     tokio::time::advance(Duration::from_secs(60)).await;
@@ -318,6 +326,7 @@ async fn rejoin_checks_deadline_without_waiting_for_cleanup_tick() {
 #[tokio::test(start_paused = true)]
 async fn reconnect_snapshot_recovers_media_change_and_lobby() {
     let (s, _, _) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     start_now(&s, "host");
     disconnect(&s, "guest");
@@ -336,6 +345,7 @@ async fn reconnect_snapshot_recovers_media_change_and_lobby() {
 #[tokio::test(start_paused = true)]
 async fn explicit_leave_is_immediate_and_old_disconnect_does_not_remove_rejoin() {
     let (s, _, mut guest) = setup();
+    handle_invite(&s, "guest", "room", "host", "");
     join(&s, "guest");
     let (_, old) = s.connections.remove("guest").unwrap();
     leave_session_for_disconnect(&s, "guest", &old);
@@ -368,6 +378,7 @@ async fn cancelling_invite_does_not_remove_guest_from_another_session() {
         "movie".into(),
         sender(&s, "other"),
     );
+    handle_invite(&s, "guest", "other-room", "other", "");
     join_session(&s, "other-room", "guest", "", sender(&s, "guest"));
     handle_invite(&s, "guest", "room", "host", "");
     drain(&mut guest);
@@ -438,4 +449,177 @@ async fn host_exit_revokes_no_shows_and_purges_only_its_session() {
             .invited
             .contains("guest"));
     }
+}
+
+fn last_error(rx: &mut Receiver) -> String {
+    drain(rx)
+        .into_iter()
+        .rev()
+        .find(|v| v["type"] == "session_error")
+        .map(|v| v["reason"].as_str().unwrap().to_string())
+        .unwrap_or_default()
+}
+
+#[tokio::test(start_paused = true)]
+async fn join_requires_invite_and_admitted_guest_may_rejoin() {
+    let (s, _host, mut guest) = setup();
+    join(&s, "guest");
+    assert!(last_error(&mut guest).contains("invite is required"));
+    assert!(!s
+        .sessions
+        .get("room")
+        .unwrap()
+        .participants
+        .contains_key("guest"));
+
+    handle_invite(&s, "guest", "room", "host", "");
+    join(&s, "guest");
+    {
+        let room = s.sessions.get("room").unwrap();
+        assert!(room.participants.contains_key("guest"));
+        assert!(!room.invited.contains("guest"));
+        assert!(room.admitted.contains("guest"));
+    }
+    leave_session(&s, "guest");
+    drain(&mut guest);
+    join(&s, "guest");
+    assert!(s
+        .sessions
+        .get("room")
+        .unwrap()
+        .participants
+        .contains_key("guest"));
+
+    // A participant cannot admit an outsider into a v2 session by inviting them.
+    let mut outsider = connect(&s, "outsider");
+    handle_invite(&s, "outsider", "room", "guest", "");
+    join(&s, "outsider");
+    assert!(last_error(&mut outsider).contains("invite is required"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn session_ids_and_media_strings_are_validated() {
+    let s = Arc::new(
+        AppState::new()
+            .with_public_url("wss://relay.example/ws")
+            .unwrap(),
+    );
+    let mut host = connect(&s, "host");
+    let create = |id: &str, title: String| {
+        create_session(
+            &s,
+            id.into(),
+            2,
+            "host",
+            "",
+            title,
+            "1".into(),
+            "movie".into(),
+            sender(&s, "host"),
+        )
+    };
+    for bad in [
+        "",
+        "has space",
+        "slash/",
+        "ünï",
+        &"a".repeat(MAX_SESSION_ID_LEN + 1),
+    ] {
+        create(bad, "Fixture".into());
+        assert_eq!(last_error(&mut host), "Invalid session ID", "id {bad:?}");
+    }
+    create("ok", "x".repeat(MAX_MEDIA_TITLE_LEN + 1));
+    assert_eq!(last_error(&mut host), "Invalid media metadata");
+    create("ok", "bad\ntitle".into());
+    assert_eq!(last_error(&mut host), "Invalid media metadata");
+    assert!(s.sessions.is_empty());
+
+    create(&"A".repeat(MAX_SESSION_ID_LEN), "Fixture".into());
+    assert_eq!(s.sessions.len(), 1);
+    drain(&mut host);
+    let long_id = "a".repeat(MAX_SESSION_ID_LEN + 1);
+    join_session(&s, &long_id, "host", "", sender(&s, "host"));
+    assert_eq!(last_error(&mut host), "Invalid session ID");
+    handle_new_media(
+        &s,
+        "host",
+        "1",
+        &"x".repeat(MAX_MEDIA_TITLE_LEN + 1),
+        "movie",
+    );
+    assert_eq!(last_error(&mut host), "Invalid media metadata");
+    let session = s.sessions.iter().next().unwrap();
+    assert_eq!(session.media_title, "Fixture");
+}
+
+#[tokio::test(start_paused = true)]
+async fn participants_and_invites_are_capped() {
+    let (s, mut host, _guest) = setup();
+    for n in 0..MAX_INVITED {
+        handle_invite(&s, &format!("user{n}"), "room", "host", "");
+    }
+    drain(&mut host);
+    handle_invite(&s, "one-too-many", "room", "host", "");
+    assert!(last_error(&mut host).contains("too many outstanding invites"));
+    assert_eq!(s.sessions.get("room").unwrap().invited.len(), MAX_INVITED);
+
+    // Host is participant one; fill the remaining slots from the invite list.
+    let mut receivers = Vec::new();
+    for n in 0..MAX_PARTICIPANTS - 1 {
+        let name = format!("user{n}");
+        receivers.push(connect(&s, &name));
+        join(&s, &name);
+    }
+    assert_eq!(
+        s.sessions.get("room").unwrap().participants.len(),
+        MAX_PARTICIPANTS
+    );
+    let name = format!("user{}", MAX_PARTICIPANTS - 1);
+    let mut late = connect(&s, &name);
+    join(&s, &name);
+    assert_eq!(last_error(&mut late), "Session is full");
+    assert_eq!(
+        s.sessions.get("room").unwrap().participants.len(),
+        MAX_PARTICIPANTS
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn relay_caps_live_sessions() {
+    let s = Arc::new(AppState::new());
+    let mut receivers = Vec::new();
+    for n in 0..=MAX_SESSIONS {
+        let name = format!("host{n}");
+        receivers.push(connect(&s, &name));
+        create_session(
+            &s,
+            format!("room{n}"),
+            2,
+            &name,
+            "",
+            "Fixture".into(),
+            "1".into(),
+            "movie".into(),
+            sender(&s, &name),
+        );
+    }
+    assert_eq!(s.sessions.len(), MAX_SESSIONS);
+    assert_eq!(
+        last_error(receivers.last_mut().unwrap()),
+        "Relay is at its session limit"
+    );
+    // A host replacing its own session is not refused at the cap.
+    create_session(
+        &s,
+        "replacement".into(),
+        2,
+        "host0",
+        "",
+        "Fixture".into(),
+        "1".into(),
+        "movie".into(),
+        sender(&s, "host0"),
+    );
+    assert!(s.sessions.contains_key("replacement"));
+    assert!(!s.sessions.contains_key("room0"));
 }

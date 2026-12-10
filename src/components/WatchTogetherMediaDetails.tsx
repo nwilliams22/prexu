@@ -25,13 +25,25 @@ export default function WatchTogetherMediaDetails({ ratingKey }: { ratingKey: st
     item.contentRating,
     item.duration ? `${Math.round(item.duration / 60000)} min` : null,
   ].filter(Boolean).join(" · ");
+  // Episodes use the show's art behind the lobby, like the details page.
+  const art = item.art || item.grandparentArt;
+  const poster = item.type === "episode" ? (item.grandparentThumb || item.thumb) : item.thumb;
   return (
-    <div className="watch-lobby-details">
-      {item.thumb && <img src={getImageUrl(uri, token, item.thumb, 240, 360)} alt="" />}
-      <div>
-        {context && <p>{context}</p>}
-        {item.summary && <p>{item.summary}</p>}
+    <>
+      {art && (
+        // Positioned against .watch-lobby: full-bleed art that scrolls with
+        // the page (no blur on scrolling content).
+        <div className="watch-lobby-backdrop" aria-hidden="true">
+          <img src={getImageUrl(uri, token, art, 1920, 1080)} alt="" />
+        </div>
+      )}
+      <div className="watch-lobby-details">
+        {poster && <img src={getImageUrl(uri, token, poster, 360, 540)} alt="" />}
+        <div>
+          {context && <p className="watch-lobby-context">{context}</p>}
+          {item.summary && <p className="watch-lobby-summary">{item.summary}</p>}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

@@ -116,7 +116,7 @@ describe("storage", () => {
       expect(prefs.appearance).toEqual({
         theme: "system",
         posterSize: "medium",
-        sidebarCollapsed: false,
+        sidebarCollapsed: true,
         skipSingleSeason: true,
         minCollectionSize: 2,
         dashboardSections: {

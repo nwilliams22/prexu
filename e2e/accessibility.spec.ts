@@ -66,7 +66,7 @@ test.describe("Accessibility: Authenticated pages", () => {
 
   test("sidebar buttons are keyboard navigable", async ({ page }) => {
     await page.goto("/");
-    const homeButton = page.getByTitle("Home");
+    const homeButton = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
     await homeButton.focus();
     await expect(homeButton).toBeFocused();
     await page.keyboard.press("Tab");

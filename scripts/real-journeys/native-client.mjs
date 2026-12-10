@@ -6,6 +6,12 @@ import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pinCode } from './native-contract.mjs';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** PREXU_JOURNEY_LOBBY_SIZE: 1280x800 (default) or 1920x1080. */
+export function screenSize() {
+  const size = process.env.PREXU_JOURNEY_LOBBY_SIZE || '1280x800';
+  if (!['1280x800', '1920x1080'].includes(size)) throw Error('PREXU_JOURNEY_LOBBY_SIZE');
+  return size;
+}
 export function nativeClient(token, relayUrl) {
   const endpoint = `/__relay_guest/${randomBytes(24).toString('hex')}`;
   const commands = [], pending = new Map(), children = [];
@@ -132,13 +138,22 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
       root=await mkdtemp(`${tmpdir()}/prexu-relay-native-`); await mkdir(`${root}/bin`);
       await writeFile(`${root}/bin/xdg-open`, `#!/usr/bin/python3\nimport sys, urllib.request\ntry:\n r=urllib.request.Request('http://127.0.0.1:1420${endpoint}/open',data=sys.argv[1].encode(),method='POST')\n urllib.request.urlopen(r,timeout=20).read()\nexcept Exception:\n sys.exit(1)\n`,{mode:0o700});
       const displayFile=`${root}/display`; const display=await open(displayFile,'wx',0o600);
-      const xvfb=spawn('Xvfb',['-displayfd','3','-screen','0','1280x800x24','-nolisten','tcp','-ac'],{detached:true,stdio:['ignore','ignore','ignore',display.fd]}); children.push(xvfb); xvfb.on('error',()=>{}); await display.close();
+      const xvfb=spawn('Xvfb',['-displayfd','3','-screen','0',`${screenSize()}x24`,'-nolisten','tcp','-ac'],{detached:true,stdio:['ignore','ignore','ignore',display.fd]}); children.push(xvfb); xvfb.on('error',()=>{}); await display.close();
       let number; await until(async()=>{number=(await readFile(displayFile,'utf8')).trim();return /^\d+$/.test(number);},5000);
       displayNumber = number;
       const env={}; for(const key of ['PATH','LANG','LD_LIBRARY_PATH']) if(process.env[key]) env[key]=process.env[key];
       Object.assign(env,{PATH:`${root}/bin:${env.PATH}`,HOME:root,XDG_CONFIG_HOME:`${root}/config`,XDG_DATA_HOME:`${root}/data`,XDG_CACHE_HOME:`${root}/cache`,XDG_RUNTIME_DIR:root,DISPLAY:`:${number}`,GDK_BACKEND:'x11',LIBGL_ALWAYS_SOFTWARE:'1'});
       const app=spawn('dbus-run-session',['--',resolve(process.env.PREXU_JOURNEY_APP || 'src-tauri/target/debug/prexu'), ...(inviteLink ? [inviteLink] : [])],{env,detached:true,stdio:'ignore'});children.push(app);app.on('error',()=>{});
       await until(()=>authenticated,100000);
+      if (screenSize() !== '1280x800') {
+        // Fill the larger screen (no window manager under Xvfb).
+        const xenv = { PATH: process.env.PATH, DISPLAY: `:${number}` };
+        const [w, h] = screenSize().split('x');
+        await until(() => {
+          const id = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '^Prexu$'], { env: xenv, encoding: 'utf8', timeout: 1000 }).stdout?.trim().split('\n').at(-1);
+          return /^\d+$/.test(id || '') && spawnSync('xdotool', ['windowsize', id, w, h, 'windowmove', id, '0', '0'], { env: xenv, stdio: 'ignore', timeout: 1000 }).status === 0;
+        }, 10000);
+      }
     },
     async revealControls() {
       if (!displayNumber) throw Error("native-not-started");

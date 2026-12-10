@@ -38,6 +38,15 @@
      scrolling content (BAD-639). */
   --overlay-bg: rgba(17, 15, 30, 0.62);
   --overlay-blur: blur(24px) saturate(140%);
+  /* Glass over video: the player is dark in both themes, so this one is not
+     overridden by the light theme. */
+  --player-overlay-bg: rgba(17, 15, 30, 0.62);
+  --player-overlay-solid: #110f1e;
+  --player-overlay-text: #f3f1ff;
+  --player-overlay-border: rgba(243, 241, 255, 0.1);
+  /* Channels for tints over art: rgb(var(--scrim-rgb) / 0.8) */
+  --player-overlay-text-rgb: 243 241 255;
+  --scrim-rgb: 11 10 20;
 
   /* Legacy names, mapped onto the Cinema tokens */
   --bg-primary: var(--bg-0);
@@ -63,6 +72,8 @@
   --space-6: 32px;
   --space-7: 48px;
   --space-8: 64px;
+  /* Page side padding: 48 px on wide windows, 16 px on phones (BAD-663). */
+  --page-gutter: clamp(var(--space-4), 3vw, var(--space-7));
 
   /* Type */
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont,
@@ -187,9 +198,27 @@ a:hover {
 }
 
 /* Loading spinner animation */
+/* Endless spinners take the class, not an inline `animation`: WebKitGTK
+   writes an inline `animation: spin 1s ...` back as `animation: 1s linear
+   infinite spin`, so an attribute selector cannot find them to swap in the
+   animations-off pulse (BAD-722).
+   The keyframes animate the individual `rotate` property, not
+   `transform: rotate()`. On WebKitGTK with GPU compositing, a style change
+   near the spinner (hovering the rail item, the pointer leaving it) made
+   WebKit re-resolve `to { transform: rotate(360deg) }` so that both ends came
+   out as the identity matrix. The animation still reported `running` and its
+   time advanced, but the computed transform stayed at ~0 deg, so the ring
+   froze until it remounted (BAD-727, measured on an RTX 5090). `rotate`
+   interpolates as an angle and never goes through a matrix. */
+.spin-forever {
+  animation: spin 1s linear infinite;
+}
 @keyframes spin {
+  from {
+    rotate: 0deg;
+  }
   to {
-    transform: rotate(360deg);
+    rotate: 360deg;
   }
 }
 
@@ -565,6 +594,29 @@ select option {
   }
 }
 
+/* Surfaces that stay dark in every theme (post-play, like the player chrome).
+   Re-declares the dark Cinema colours for the subtree; keep identical to the
+   dark values in :root above. */
+.cinema-dark {
+  --bg-0: #0b0a14;
+  --bg-1: #110f1e;
+  --bg-2: #191729;
+  --bg-3: #231f38;
+  --border: #2d2947;
+  --text-1: #f3f1ff;
+  --text-2: #b9b5d6;
+  --text-3: #8e89ad;
+  --accent: #9a8cff;
+  --accent-hover: #b3a8ff;
+  --accent-rgb: 154 140 255;
+  --accent-2: #3dd6f5;
+  --accent-grad: linear-gradient(120deg, #9a8cff, #6fb2ff 55%, #3dd6f5);
+  --on-accent: #0b0a14;
+  --success: #4caf50;
+  --overlay-bg: var(--player-overlay-bg);
+  color-scheme: dark;
+}
+
 /* Locate an alphabet jump whose row cannot align at the end of the library. */
 .library-jump-highlight {
   outline: 2px solid var(--accent);
@@ -574,6 +626,13 @@ select option {
 }
 @keyframes library-jump-fade {
   to { outline-color: transparent; }
+}
+
+/* Cards lift on keyboard focus as on hover (BAD-663). --card-lift and
+   --card-hover-scale drop to 0 / 1 when animations are off, so Reduced keeps
+   the focus ring without the movement. */
+.poster-card:focus-visible {
+  transform: translateY(var(--card-lift)) scale(var(--card-hover-scale));
 }
 
 /* ── Visual effects levels (prexu-6blw.3) ─────────────────────────────────
@@ -608,17 +667,24 @@ select option {
   animation: none !important;
 }
 :root[data-fx-animations="off"] .loading-spinner,
-:root[data-fx-animations="off"] [style*="animation: spin"] {
+:root[data-fx-animations="off"] .spin-forever {
   animation: fx-pulse 1.4s ease-in-out infinite !important;
 }
 @keyframes fx-pulse {
   50% { opacity: 0.45; }
 }
 
+/* Hero art changes without a cross-fade (A sheet: "Reduced motion: no
+   fade"). */
+:root[data-fx-animations="off"] .hero-backdrop {
+  transition: none !important;
+}
+
 /* Blur/transparency off: solid panels instead of blur. */
 :root[data-fx-blur="off"] {
   --overlay-blur: none;
   --overlay-bg: var(--bg-1);
+  --player-overlay-bg: var(--player-overlay-solid);
 }
 :root[data-fx-blur="off"] *,
 :root[data-fx-blur="off"] *::before,

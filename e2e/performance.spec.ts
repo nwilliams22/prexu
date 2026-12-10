@@ -45,7 +45,7 @@ test.describe("Performance: Dashboard", () => {
     await page.goto("/");
     // Measure when the page becomes interactive by checking a clickable element
     const startTime = Date.now();
-    const homeButton = page.getByTitle("Home");
+    const homeButton = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
     await expect(homeButton).toBeVisible();
     await expect(homeButton).toBeEnabled();
     const tti = Date.now() - startTime;

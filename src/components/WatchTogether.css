@@ -1,0 +1,467 @@
+/* Watch Together in the A · Cinema style (BAD-720): session creator, invite
+   notification, in-player lobby and participant overlay.
+
+   Effects levels come from useVisualEffects via the data-fx-* attributes on
+   <html> (styles.css): Reduced drops the scrim blur and turns movement into a
+   fade; layout, art and colours stay the same. Blur is only used on fixed
+   layers (the modal scrim and the participant pill over the player), never on
+   the scrolling lobby. */
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.wt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-btn);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.wt-btn:hover:not(:disabled) { background: var(--bg-3); }
+.wt-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wt-btn:disabled { opacity: 0.5; cursor: default; }
+.wt-btn svg { flex-shrink: 0; }
+.wt-btn-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wt-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.wt-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+.wt-btn-ghost:hover:not(:disabled) { background: var(--bg-2); color: var(--text-1); }
+.wt-btn-sm { min-height: 32px; padding: var(--space-1) var(--space-3); font-size: 13px; }
+.wt-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.wt-icon-btn:hover:not(:disabled) { background: var(--bg-2); color: var(--text-1); }
+.wt-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wt-icon-btn:disabled { opacity: 0.3; cursor: default; }
+
+/* ── Avatars ─────────────────────────────────────────────────────────────── */
+.wt-avatar {
+  --wt-avatar-size: 40px;
+  position: relative;
+  flex-shrink: 0;
+  width: var(--wt-avatar-size);
+  height: var(--wt-avatar-size);
+  border-radius: 50%;
+}
+.wt-avatar > img,
+.wt-avatar > .wt-avatar-initial {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.wt-avatar > img { display: block; object-fit: cover; }
+.wt-avatar > .wt-avatar-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-3);
+  color: var(--text-1);
+  font-size: calc(var(--wt-avatar-size) * 0.4);
+  font-weight: 700;
+}
+/* Gradient ring (the Watch Together mark's viewer colours). */
+.wt-avatar-ring {
+  padding: 2px;
+  background: var(--accent-grad);
+}
+.wt-avatar-ring > img,
+.wt-avatar-ring > .wt-avatar-initial { border: 2px solid var(--bg-1); }
+
+/* ── State chips ─────────────────────────────────────────────────────────── */
+.wt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.wt-chip svg { flex-shrink: 0; }
+.wt-chip-host { background: rgb(var(--accent-rgb) / 0.16); color: var(--accent-hover); }
+.wt-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex-shrink: 0;
+}
+.wt-state-ready .wt-dot,
+.wt-state-playing .wt-dot { background: var(--success); }
+.wt-state-joined-buffering .wt-dot,
+.wt-state-buffering .wt-dot { background: var(--accent-2); }
+.wt-state-reconnecting .wt-dot { background: var(--error); }
+.wt-state-ready { color: var(--text-1); }
+
+/* ── Modal (session creator, invite) ─────────────────────────────────────── */
+.wt-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: color-mix(in srgb, var(--bg-0) 72%, transparent);
+  /* Fixed overlay: blur allowed (BAD-639); removed when blur is off. */
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+  animation: overlayFadeIn var(--motion-fade) ease-out;
+}
+.wt-scrim-invite { z-index: 1100; }
+.wt-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 440px;
+  max-width: 100%;
+  max-height: min(80vh, 720px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-1);
+  color: var(--text-1);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--bg-0) 70%, transparent);
+  animation: modalSlideUp 0.25s ease-out;
+}
+/* Gradient hairline along the top edge, as on the A post-play panel. */
+.wt-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent-grad);
+}
+.wt-panel-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.wt-panel-header > div { flex: 1; min-width: 0; }
+.wt-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.wt-panel-title {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-subsection);
+  font-weight: var(--fw-display);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.wt-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.wt-muted { margin: 0; color: var(--text-2); font-size: 13px; }
+.wt-error { margin: var(--space-2) var(--space-5) 0; color: var(--error); font-size: 13px; }
+
+/* Session creator */
+.wt-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-5) var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-0);
+  color: var(--text-3);
+}
+.wt-search:focus-within { border-color: var(--accent); }
+.wt-search input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border: none;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-body);
+  outline: none;
+}
+.wt-friends {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-3) var(--space-2);
+}
+.wt-friends-empty { padding: var(--space-6) var(--space-4); text-align: center; color: var(--text-2); }
+.wt-friend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.wt-friend:hover { background: var(--bg-2); }
+.wt-friend:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wt-friend[aria-checked="true"] { background: rgb(var(--accent-rgb) / 0.14); }
+.wt-friend-name { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.wt-friend-name > span:first-child { font-weight: 600; overflow-wrap: anywhere; }
+.wt-friend-name > span + span { color: var(--text-2); font-size: var(--fs-caption); }
+.wt-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  color: var(--on-accent);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.wt-friend[aria-checked="true"] .wt-check { border-color: var(--accent); background: var(--accent); }
+.wt-relay { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-5) 0; }
+
+/* Invite notification */
+.wt-invite { gap: var(--space-4); padding: var(--space-6) var(--space-5) var(--space-5); text-align: center; align-items: center; }
+.wt-invite .wt-avatar { --wt-avatar-size: 72px; }
+.wt-invite-from { display: flex; flex-direction: column; gap: 2px; }
+.wt-invite-from > span:first-child { font-size: var(--fs-subsection); font-weight: 700; }
+.wt-invite-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  font-weight: var(--fw-display);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.wt-countdown { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.wt-invite-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); width: 100%; }
+.wt-invite-actions .wt-btn-primary { flex: 1 1 100%; }
+.wt-invite-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ── In-player lobby (scrolls: no blur) ──────────────────────────────────── */
+.watch-lobby-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  overflow-y: auto;
+  background: var(--bg-0);
+}
+.watch-lobby-back { position: absolute; top: var(--space-4); left: var(--page-gutter); z-index: 2; }
+.watch-lobby {
+  position: relative;
+  min-height: 100%;
+  padding: var(--space-8) var(--page-gutter) var(--space-7);
+  color: var(--text-1);
+  isolation: isolate;
+}
+/* Backdrop art fills the top of the window and fades into the page. */
+.watch-lobby-backdrop {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: min(72vh, 760px);
+  overflow: hidden;
+  pointer-events: none;
+}
+.watch-lobby-backdrop img { width: 100%; height: 100%; object-fit: cover; opacity: 0.55; }
+.watch-lobby-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, var(--bg-0) 0%, color-mix(in srgb, var(--bg-0) 55%, transparent) 45%, transparent 80%),
+    linear-gradient(to right, color-mix(in srgb, var(--bg-0) 85%, transparent) 0%, color-mix(in srgb, var(--bg-0) 30%, transparent) 60%, transparent 100%);
+}
+.watch-lobby-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  gap: var(--space-7);
+  align-items: start;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+@media (max-width: 1100px) {
+  .watch-lobby-inner { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); max-width: 760px; }
+}
+.watch-lobby h1 {
+  margin: var(--space-2) 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(var(--fs-section), 3.4vw, var(--fs-title));
+  font-weight: var(--fw-display);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.watch-lobby-status { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-2); font-size: var(--fs-body); }
+.watch-lobby-details { display: flex; gap: var(--space-5); align-items: flex-start; margin-top: var(--space-6); }
+.watch-lobby-details img {
+  width: clamp(120px, 12vw, 180px);
+  flex-shrink: 0;
+  border-radius: var(--r-card);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--bg-0) 60%, transparent);
+}
+.watch-lobby-details p { margin: 0 0 var(--space-3); color: var(--text-2); line-height: 1.6; }
+.watch-lobby-details .watch-lobby-context { color: var(--text-1); font-weight: 600; }
+.watch-lobby-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  max-width: 62ch;
+}
+.watch-lobby-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-1);
+}
+.watch-lobby-card > h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.watch-lobby-card > h2 span { color: var(--text-3); font-weight: 600; }
+.watch-lobby-participants { margin: 0; padding: var(--space-2) 0; list-style: none; }
+.watch-lobby-participants > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+}
+.watch-lobby-participants > li + li { border-top: 1px solid var(--border); }
+.watch-lobby-person { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.watch-lobby-person > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.watch-lobby-name { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; overflow-wrap: anywhere; }
+.watch-lobby-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.watch-lobby-messages { padding: 0 var(--space-5); }
+.watch-lobby-messages p { margin: 0 0 var(--space-3); font-size: 13px; color: var(--text-2); }
+.watch-lobby-messages p[role="alert"] { color: var(--error); }
+.watch-lobby-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.watch-lobby-footer .wt-btn-primary { flex: 1 1 100%; }
+
+/* ── Over the player (fixed layers: glass pills) ─────────────────────────── */
+.wt-glass {
+  border: 1px solid var(--player-overlay-border);
+  background: var(--player-overlay-bg);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+  color: var(--player-overlay-text);
+}
+.wt-participants {
+  position: absolute;
+  /* Below the Manage session pill (4rem + 36px + gap). */
+  top: calc(4rem + 44px);
+  right: var(--space-4);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: 999px;
+}
+.wt-participant { position: relative; display: flex; align-items: center; gap: 6px; }
+.wt-participant .wt-avatar { --wt-avatar-size: 32px; }
+.wt-participant .wt-avatar > img,
+.wt-participant .wt-avatar > .wt-avatar-initial { border: 2px solid var(--text-3); }
+.wt-participant.wt-state-playing .wt-avatar > * { border-color: var(--success); }
+.wt-participant.wt-state-buffering .wt-avatar > * { border-color: var(--accent-2); }
+.wt-participant.wt-state-reconnecting .wt-avatar > * { border-color: var(--error); }
+.wt-host-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wt-participant-note { font-size: var(--fs-caption); font-weight: 600; color: var(--player-overlay-text); padding-right: var(--space-1); }
+.wt-pill-btn {
+  position: absolute;
+  top: 4rem;
+  right: var(--space-4);
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wt-pill-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

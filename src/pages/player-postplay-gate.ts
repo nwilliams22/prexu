@@ -9,6 +9,8 @@
  *      the currently playing item is the queue's current entry
  *      (prexu-9yn — movies inside an explicit playlist/collection should
  *      get PostPlay too)
+ *   4. ANY type + a user-built queue with no current entry yet — items the
+ *      user queued while something outside the queue played (BAD-718)
  *
  * For non-episode items we additionally require the playing ratingKey to
  * be the queue's currentIndex item, so a stale user-built queue from an
@@ -51,10 +53,17 @@ export function hasNextItem({
     queue.currentIndex >= 0 &&
     queue.items[queue.currentIndex]?.ratingKey === ratingKey;
 
+  // Items the user queued while something outside the queue was playing
+  // (no current entry yet): the whole queue is "next" (BAD-718).
+  const userQueuePending =
+    queue.source === "user-built" &&
+    queue.currentIndex < 0 &&
+    queue.items.length > 0;
+
   if (itemType === "episode") {
     return queueHasNext || hasPlexNextEpisode || playingFromUserBuiltQueue;
   }
-  return playingFromUserBuiltQueue;
+  return playingFromUserBuiltQueue || userQueuePending;
 }
 
 /**

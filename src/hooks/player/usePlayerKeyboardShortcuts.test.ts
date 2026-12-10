@@ -53,3 +53,32 @@ it("leaves Space and arrows to a focused <select> such as the speed menu (BAD-62
   act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: " " })));
   expect(deps.togglePlay).toHaveBeenCalledTimes(1);
 });
+
+it("Escape closes the innermost layer: open panel, then shortcuts overlay, then fullscreen, then the player", () => {
+  const deps: KeyboardShortcutDeps = {
+    togglePlay: vi.fn(), seek: vi.fn(), currentTime: 60, duration: 120,
+    volume: 1, setVolume: vi.fn(), toggleFullscreen: vi.fn(), toggleMute: vi.fn(),
+    isFullscreen: true, onBack: vi.fn(), resetHideTimer: vi.fn(), chapters: [],
+    volumeBoost: 1, normalizationPreset: "none", onAudioEnhancementChange: vi.fn(),
+    onToggleShortcuts: vi.fn(),
+  };
+  const escape = () => act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+  const { rerender } = renderHook((props: Partial<KeyboardShortcutDeps>) => usePlayerKeyboardShortcuts({ ...deps, ...props }), {
+    initialProps: { panelOpen: true, shortcutsOpen: true },
+  });
+  escape();
+  expect(deps.onToggleShortcuts).not.toHaveBeenCalled();
+  expect(deps.toggleFullscreen).not.toHaveBeenCalled();
+  expect(deps.onBack).not.toHaveBeenCalled();
+  rerender({ panelOpen: false, shortcutsOpen: true });
+  escape();
+  expect(deps.onToggleShortcuts).toHaveBeenCalledTimes(1);
+  expect(deps.toggleFullscreen).not.toHaveBeenCalled();
+  rerender({ panelOpen: false, shortcutsOpen: false });
+  escape();
+  expect(deps.toggleFullscreen).toHaveBeenCalledTimes(1);
+  expect(deps.onBack).not.toHaveBeenCalled();
+  rerender({ panelOpen: false, shortcutsOpen: false, isFullscreen: false });
+  escape();
+  expect(deps.onBack).toHaveBeenCalledTimes(1);
+});

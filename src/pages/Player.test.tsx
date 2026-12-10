@@ -135,12 +135,17 @@ vi.mock("../hooks/player/usePlayerKeyboardShortcuts", () => ({
 
 
 
+const queueState = vi.hoisted(() => ({
+  queue: { items: [], currentIndex: -1 } as import("../types/queue").PlaybackQueue,
+  playNext: vi.fn(() => null),
+  playPrev: vi.fn(() => null),
+}));
 vi.mock("../contexts/QueueContext", () => ({
   useQueue: () => ({
-    queue: { items: [], currentIndex: -1 },
+    queue: queueState.queue,
     remainingCount: 0,
-    playNext: vi.fn(),
-    playPrev: vi.fn(),
+    playNext: queueState.playNext,
+    playPrev: queueState.playPrev,
   }),
 }));
 
@@ -193,7 +198,7 @@ vi.mock("../components/PlayerControls", () => ({
     suppressTransition?: boolean;
     onNextEpisode?: () => void;
     onPrevEpisode?: () => void;
-    queue?: unknown;
+    queue?: { count?: number };
     pip?: { onToggle?: () => void };
   }) => (
     <div
@@ -201,6 +206,7 @@ vi.mock("../components/PlayerControls", () => ({
       data-next={String(Boolean(onNextEpisode))}
       data-prev={String(Boolean(onPrevEpisode))}
       data-queue={String(Boolean(queue))}
+      data-queue-count={String(queue?.count ?? "")}
       data-reflow-tick={reflowTick}
       data-visible={String(visible)}
       data-suppress-transition={String(suppressTransition)}
@@ -208,6 +214,8 @@ vi.mock("../components/PlayerControls", () => ({
       <button data-testid="transport-toggle" onClick={onTogglePlay} />
       <button data-testid="transport-seek" onClick={() => onSeek(30)} />
       <button data-testid="pip-toggle" onClick={() => pip?.onToggle?.()} />
+      <button data-testid="next-item" onClick={() => onNextEpisode?.()} />
+      <button data-testid="prev-item" onClick={() => onPrevEpisode?.()} />
     </div>
   ),
 }));
@@ -774,4 +782,63 @@ it("advances the host at EOF once next-episode metadata arrives without a confir
     watchState.isInSession = false; watchState.isHost = false;
     episodeEnd.ended = false; episodeEnd.next = null;
   }
+});
+
+describe("Player – saved queue that does not belong to the playing movie (BAD-718)", () => {
+  const ep = (rk: string) => ({
+    ratingKey: rk, title: "Bag of Bones", subtitle: `S01E0${rk}`, thumb: "/t",
+    duration: 1, type: "episode" as const,
+  });
+  const movie = (rk: string) => ({
+    ratingKey: rk, title: `Movie ${rk}`, subtitle: "", thumb: "/t",
+    duration: 1, type: "movie" as const,
+  });
+
+  afterEach(() => {
+    queueState.queue = { items: [], currentIndex: -1 };
+    queueState.playNext.mockClear();
+    queueState.playPrev.mockClear();
+  });
+
+  it("ignores an old episode queue: no Up Next count, Next/Previous do not touch it", () => {
+    queueState.queue = { items: [ep("1"), ep("2")], currentIndex: 0, source: "auto-episodes" };
+    const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    expect(getByTestId("player-controls")).toHaveAttribute("data-queue-count", "0");
+    act(() => getByTestId("next-item").click());
+    act(() => getByTestId("prev-item").click());
+    expect(queueState.playNext).not.toHaveBeenCalled();
+    expect(queueState.playPrev).not.toHaveBeenCalled();
+  });
+
+  it("ignores a source-less queue saved by an older build", () => {
+    queueState.queue = { items: [ep("1"), ep("2")], currentIndex: 0 };
+    const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    expect(getByTestId("player-controls")).toHaveAttribute("data-queue-count", "0");
+    act(() => getByTestId("next-item").click());
+    expect(queueState.playNext).not.toHaveBeenCalled();
+  });
+
+  it("follows a user-built queue the movie is part of", () => {
+    queueState.queue = { items: [movie("123"), movie("124"), movie("125")], currentIndex: 0, source: "user-built" };
+    const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    expect(getByTestId("player-controls")).toHaveAttribute("data-queue-count", "2");
+    act(() => getByTestId("next-item").click());
+    expect(queueState.playNext).toHaveBeenCalledOnce();
+  });
+
+  it("offers items the user queued during the movie as Up Next", () => {
+    queueState.queue = { items: [movie("200")], currentIndex: -1, source: "user-built" };
+    const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    expect(getByTestId("player-controls")).toHaveAttribute("data-queue-count", "1");
+    act(() => getByTestId("next-item").click());
+    expect(queueState.playNext).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an old user-built queue without the movie, but does not play from it", () => {
+    queueState.queue = { items: [movie("300"), movie("301")], currentIndex: 0, source: "user-built" };
+    const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    expect(getByTestId("player-controls")).toHaveAttribute("data-queue-count", "0");
+    act(() => getByTestId("next-item").click());
+    expect(queueState.playNext).not.toHaveBeenCalled();
+  });
 });

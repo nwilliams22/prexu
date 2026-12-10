@@ -105,6 +105,8 @@ function WatchedToggleButton({
 const styles: Record<string, React.CSSProperties> = {
   button: {
     display: "inline-flex",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
     alignItems: "center",
     padding: "0.65rem 1.5rem",
     fontSize: "0.95rem",

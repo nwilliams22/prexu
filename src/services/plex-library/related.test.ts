@@ -1,4 +1,4 @@
-import { getRelatedItems, getMediaByActor } from "./related";
+import { getRelatedItems, getMediaByActor, RELATED_ROW_SIZE } from "./related";
 import { cacheClear } from "../api-cache";
 
 vi.mock("../plex-api", () => ({
@@ -139,6 +139,75 @@ describe("getRelatedItems", () => {
       const calledPath: string = mockServerFetch.mock.calls[0][2] as string;
       expect(calledPath).toContain("/similar");
     });
+  });
+});
+
+// ── Limited related request (BAD-712) ──
+
+describe("getRelatedItems request size (BAD-712)", () => {
+  beforeEach(() => {
+    mockServerFetch.mockReset();
+    cacheClear();
+  });
+
+  const many = (n: number, prefix: string) =>
+    Array.from({ length: n }, (_, i) => ({
+      ratingKey: `${prefix}${i}`,
+      title: `${prefix} ${i}`,
+      type: "movie",
+    }));
+
+  it("asks /similar for only the row size with count=, not the 200-item default", async () => {
+    mockServerFetch.mockResolvedValueOnce(
+      jsonResponse({ MediaContainer: { Metadata: many(3, "s") } }),
+    );
+
+    await getRelatedItems(SERVER, TOKEN, KEY, "movie");
+
+    const path = mockServerFetch.mock.calls[0][2] as string;
+    expect(path).toBe(`/library/metadata/${KEY}/similar?count=${RELATED_ROW_SIZE}`);
+  });
+
+  it("limits the /related and /hubs fallbacks the same way", async () => {
+    mockServerFetch
+      .mockResolvedValueOnce(jsonResponse({ MediaContainer: { Metadata: [] } }))
+      .mockResolvedValueOnce(jsonResponse({ MediaContainer: { Metadata: [] } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          MediaContainer: {
+            Hub: [
+              { hubIdentifier: "movie.similar", title: "Similar", Metadata: many(15, "a") },
+              { hubIdentifier: "movie.related", title: "More", Metadata: many(15, "b") },
+            ],
+          },
+        }),
+      );
+
+    const result = await getRelatedItems(SERVER, TOKEN, KEY, "movie");
+
+    const paths = mockServerFetch.mock.calls.map((c) => c[2] as string);
+    expect(paths).toEqual([
+      `/library/metadata/${KEY}/similar?count=${RELATED_ROW_SIZE}`,
+      `/library/metadata/${KEY}/related?count=${RELATED_ROW_SIZE}`,
+      `/hubs/metadata/${KEY}?count=${RELATED_ROW_SIZE}`,
+    ]);
+    // Two hubs of 15 are merged, then trimmed to the row size in order.
+    expect(result).toHaveLength(RELATED_ROW_SIZE);
+    expect(result[0].ratingKey).toBe("a0");
+    expect(result[RELATED_ROW_SIZE - 1].ratingKey).toBe("b4");
+  });
+
+  it("trims a server that ignores count to the row size, keeping server order", async () => {
+    mockServerFetch.mockResolvedValueOnce(
+      jsonResponse({ MediaContainer: { Metadata: many(200, "s") } }),
+    );
+
+    const result = await getRelatedItems(SERVER, TOKEN, KEY, "show");
+
+    expect(result).toHaveLength(RELATED_ROW_SIZE);
+    expect(result.map((r) => r.ratingKey)).toEqual(
+      many(RELATED_ROW_SIZE, "s").map((r) => r.ratingKey),
+    );
   });
 });
 

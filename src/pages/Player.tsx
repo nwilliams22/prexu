@@ -35,8 +35,10 @@ import { usePictureInPicture } from "../hooks/player/usePictureInPicture";
 import { usePopOutPlayer } from "../hooks/player/usePopOutPlayer";
 import { usePlayerLifecycle } from "../hooks/player/usePlayerLifecycle";
 import { usePostPlay } from "../hooks/player/usePostPlay";
+import { usePostPlayContext } from "../hooks/player/usePostPlayContext";
 import PlayerControls from "../components/PlayerControls";
 import WatchTogetherMediaDetails from "../components/WatchTogetherMediaDetails";
+import { ArrowLeft, Users } from "lucide-react";
 import WatchTogetherLobby from "../components/WatchTogetherLobby";
 import ParticipantOverlay from "../components/ParticipantOverlay";
 import SyncIndicator from "../components/SyncIndicator";
@@ -53,8 +55,10 @@ import MinimizedPlayer from "../components/player/MinimizedPlayer";
 import type { NormalizationPreset } from "../types/preferences";
 import { logger } from "../services/logger";
 import { hasNextItem as computeHasNextItem } from "./player-postplay-gate";
+import { activeQueueFor, queueRelation, remainingIn } from "../utils/queue-relation";
 import {
   derivePostPlayDetailProps,
+  derivePostPlaySidePanelProps,
   deriveUpNextSlice,
 } from "./player-postplay-props";
 import { playQueueItem } from "./player-queue-navigation";
@@ -413,7 +417,16 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
   );
 
   // Playback queue
-  const { queue, remainingCount, playNext, playPrev } = useQueue();
+  const { queue: savedQueue, playNext: queuePlayNext, playPrev: queuePlayPrev } = useQueue();
+  // Only the part of the saved queue that belongs to the playing item drives
+  // Up Next, Next/Previous and PostPlay. A leftover episode queue or an old
+  // Play All that does not contain this item is "detached" and ignored here
+  // (BAD-718).
+  const queueIsActive = queueRelation(savedQueue, ratingKey) !== "detached";
+  const queue = useMemo(() => activeQueueFor(savedQueue, ratingKey), [savedQueue, ratingKey]);
+  const remainingCount = remainingIn(queue);
+  const playNext = useCallback(() => (queueIsActive ? queuePlayNext() : null), [queueIsActive, queuePlayNext]);
+  const playPrev = useCallback(() => (queueIsActive ? queuePlayPrev() : null), [queueIsActive, queuePlayPrev]);
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
   const toggleQueuePanel = useCallback(() => setQueuePanelOpen((v) => !v), []);
 
@@ -632,6 +645,8 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
     toggleFullscreen: toggleFullscreenWithTransition,
     toggleMute: player.toggleMute,
     isFullscreen: player.isFullscreen,
+    panelOpen: panelPinned || (queuePanelOpen && !wt.isInSession),
+    shortcutsOpen: showShortcuts,
     onBack: lifecycle.exit,
     resetHideTimer,
     chapters: player.chapters,
@@ -713,6 +728,14 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
   const postPlayDetailProps = useMemo(
     () => derivePostPlayDetailProps(postPlay.postPlayDetail),
     [postPlay.postPlayDetail],
+  );
+  const postPlayContext = usePostPlayContext(
+    postPlay.showPostPlay ? server : null,
+    postPlay.showPostPlay ? postPlay.postPlayDetail : null,
+  );
+  const postPlaySidePanelProps = useMemo(
+    () => derivePostPlaySidePanelProps(postPlayContext),
+    [postPlayContext],
   );
   const upNextSlice = useMemo(
     () => deriveUpNextSlice(queue),
@@ -913,6 +936,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
       {!player.isLoading && !player.playbackError && (
         <PlayerControls
           player={player}
+          stillUrl={postPlayPosterUrl}
           onTogglePlay={togglePlay}
           onExit={lifecycle.exit}
           onPrevious={hasPrevious ? handlePreviousFromTopBar : undefined}
@@ -968,6 +992,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
             updatePreferences({ playback: { autoPlayEnabled: enabled } })
           }
           {...postPlayDetailProps}
+          {...postPlaySidePanelProps}
           upNext={upNextSlice}
         />
       )}
@@ -975,18 +1000,20 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
       {/* Queue panel */}
       {queuePanelOpen && server && !wt.isInSession && (
         <QueuePanel
+          playingRatingKey={ratingKey}
           onClose={() => setQueuePanelOpen(false)}
           posterUrl={queuePanelPosterUrl}
         />
       )}
       </div>
       {wt.isInSession && !inLobby && !showSessionRoster && chromeVisible && (
-        <button type="button" style={{ position: "absolute", top: "4rem", right: "1rem", zIndex: 100 }}
-          onClick={() => setShowSessionRoster(true)}>Manage session</button>
+        <button type="button" className="wt-glass wt-pill-btn"
+          onClick={() => setShowSessionRoster(true)}><Users size={16} aria-hidden="true" />Manage session</button>
       )}
       {(inLobby || showSessionRoster) && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 1000, overflowY: "auto", background: "var(--bg-primary)" }}>
-          {!inLobby && <button type="button" onClick={() => setShowSessionRoster(false)}>Back to playback</button>}
+        <div className="watch-lobby-layer">
+          {!inLobby && <button type="button" className="wt-btn wt-btn-ghost watch-lobby-back"
+            onClick={() => setShowSessionRoster(false)}><ArrowLeft size={16} aria-hidden="true" />Back to playback</button>}
           <WatchTogetherLobby
             snapshot={wt.lobby ?? {
               sessionId: wt.sessionId ?? "", phase: "lobby", hostAway: false,

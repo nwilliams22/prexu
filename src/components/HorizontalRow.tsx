@@ -5,9 +5,11 @@ interface HorizontalRowProps {
   title: string;
   children: ReactNode;
   onSeeAll?: () => void;
+  /** Small caption after the title: an item count or a scope ("Movies"). */
+  meta?: string | number;
 }
 
-function HorizontalRow({ title, children, onSeeAll }: HorizontalRowProps) {
+function HorizontalRow({ title, children, onSeeAll, meta }: HorizontalRowProps) {
   const bp = useBreakpoint();
   const showScrollButtons = isDesktopOrAbove(bp);
   const isTouchDevice = isTabletOrBelow(bp);
@@ -120,7 +122,10 @@ function HorizontalRow({ title, children, onSeeAll }: HorizontalRowProps) {
   return (
     <section role="group" aria-label={title} style={styles.section}>
       <div style={styles.header}>
-        <h3 style={styles.title}>{title}</h3>
+        <h3 style={styles.title}>
+          {title}
+          {meta !== undefined && meta !== "" && <span style={styles.meta}>{meta}</span>}
+        </h3>
         {onSeeAll && (
           <button onClick={onSeeAll} style={styles.seeAll}>
             See All
@@ -136,6 +141,7 @@ function HorizontalRow({ title, children, onSeeAll }: HorizontalRowProps) {
             style={{
               ...styles.scrollButton,
               left: 0,
+              bottom: "30px",
               opacity: canScrollLeft ? 1 : 0,
               pointerEvents: canScrollLeft ? "auto" : "none",
             }}
@@ -184,6 +190,7 @@ function HorizontalRow({ title, children, onSeeAll }: HorizontalRowProps) {
             style={{
               ...styles.scrollButton,
               right: 0,
+              bottom: "30px",
               opacity: canScrollRight ? 1 : 0,
               pointerEvents: canScrollRight ? "auto" : "none",
             }}
@@ -201,7 +208,7 @@ function HorizontalRow({ title, children, onSeeAll }: HorizontalRowProps) {
 
 const styles: Record<string, React.CSSProperties> = {
   section: {
-    marginBottom: "1.75rem",
+    marginBottom: "var(--space-6)",
   },
   header: {
     display: "flex",
@@ -210,8 +217,20 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: "0.75rem",
   },
   title: {
-    fontSize: "1.15rem",
-    fontWeight: 600,
+    fontFamily: "var(--font-display)",
+    fontSize: "var(--fs-subsection)",
+    fontWeight: 700,
+    letterSpacing: "-0.01em",
+    display: "flex",
+    alignItems: "baseline",
+    gap: "var(--space-3)",
+  },
+  meta: {
+    fontFamily: "var(--font-sans)",
+    fontSize: "var(--fs-caption)",
+    fontWeight: 500,
+    color: "var(--text-3)",
+    letterSpacing: 0,
   },
   seeAll: {
     background: "transparent",
@@ -244,7 +263,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: "rgba(0,0,0,0.7)",
     color: "var(--text-primary)",
     zIndex: 2,
-    borderRadius: "4px",
+    borderRadius: "var(--r-sm)",
     padding: 0,
     transition: "opacity 0.2s ease",
   },

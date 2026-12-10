@@ -6,6 +6,8 @@ import {
   getMediaSubtitleShort,
   getMediaPoster,
   getProgress,
+  getTimeLeftLabel,
+  getContinueWatchingPoster,
   isWatched,
   getUnwatchedCount,
   formatResumeTime,
@@ -369,5 +371,57 @@ describe("media-helpers", () => {
     it("handles multiple entities in one string", () => {
       expect(decodeHtmlEntities("A &amp; B &amp; C")).toBe("A & B & C");
     });
+  });
+});
+
+describe("getTimeLeftLabel", () => {
+  const at = (viewOffset: number | undefined, duration: number | undefined) =>
+    ({ ...createPlexMovie(), viewOffset, duration }) as Parameters<typeof getTimeLeftLabel>[0];
+
+  it("formats minutes and hours left", () => {
+    expect(getTimeLeftLabel(at(60_000, 8 * 60_000))).toBe("7m left");
+    expect(getTimeLeftLabel(at(0.5 * 60_000, 73 * 60_000 + 30_000))).toBe("1h 13m left");
+    expect(getTimeLeftLabel(at(60_000, 121 * 60_000))).toBe("2h left");
+    expect(getTimeLeftLabel(at(60_000, 60_000 + 10_000))).toBe("<1m left");
+  });
+
+  it("is undefined without a resume position", () => {
+    expect(getTimeLeftLabel(at(undefined, 60_000))).toBeUndefined();
+    expect(getTimeLeftLabel(at(60_000, undefined))).toBeUndefined();
+    expect(getTimeLeftLabel(at(60_000, 60_000))).toBeUndefined();
+  });
+});
+
+describe("getContinueWatchingPoster (BAD-717)", () => {
+  it("uses the show poster for an episode, not the episode still", () => {
+    const ep = createPlexEpisode({
+      thumb: "/ep/still",
+      grandparentThumb: "/show/poster",
+      grandparentArt: "/show/art",
+    });
+    expect(getContinueWatchingPoster(ep)).toBe("/show/poster");
+  });
+
+  it("uses the movie poster for a movie, not its backdrop", () => {
+    const movie = createPlexMovie({ thumb: "/movie/poster", art: "/movie/art" });
+    expect(getContinueWatchingPoster(movie)).toBe("/movie/poster");
+  });
+
+  it("falls back season poster -> episode still -> show art when the show poster is missing", () => {
+    const base = { grandparentThumb: "", grandparentArt: "/show/art", art: "" };
+    expect(
+      getContinueWatchingPoster(createPlexEpisode({ ...base, parentThumb: "/season/poster", thumb: "/ep/still" })),
+    ).toBe("/season/poster");
+    expect(getContinueWatchingPoster(createPlexEpisode({ ...base, parentThumb: undefined, thumb: "/ep/still" }))).toBe(
+      "/ep/still",
+    );
+    expect(getContinueWatchingPoster(createPlexEpisode({ ...base, parentThumb: undefined, thumb: "" }))).toBe(
+      "/show/art",
+    );
+  });
+
+  it("returns an empty path (no image request) when there is no picture at all", () => {
+    const ep = createPlexEpisode({ thumb: "", art: "", grandparentThumb: "", grandparentArt: "", parentThumb: undefined });
+    expect(getContinueWatchingPoster(ep)).toBe("");
   });
 });

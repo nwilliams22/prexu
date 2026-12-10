@@ -8,8 +8,10 @@
  * PlayerControls keeps fresh.
  */
 
+import { ChevronsLeft, ChevronsRight, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Square } from "lucide-react";
 import { memo, useRef, useCallback, useState } from "react";
 import type { PlexChapter } from "../../types/library";
+import { chapterLabel } from "./SeekBar";
 import { useHoldToSkip } from "../../hooks/useHoldToSkip";
 
 const SKIP_SECONDS = 10;
@@ -109,7 +111,7 @@ function SkipButtons({
           const next = chapters.find((c) => c.startTimeOffset > currentMs + 1000);
           if (next) {
             seekFn(next.startTimeOffset / 1000);
-            showSkipIndicator(next.tag);
+            showSkipIndicator(chapterLabel(next));
             return;
           }
         } else {
@@ -117,7 +119,7 @@ function SkipButtons({
           const prev = sorted.find((c) => c.startTimeOffset < currentMs - 2000);
           if (prev) {
             seekFn(prev.startTimeOffset / 1000);
-            showSkipIndicator(prev.tag);
+            showSkipIndicator(chapterLabel(prev));
             return;
           }
         }
@@ -156,10 +158,7 @@ function SkipButtons({
           "extras" relative to the core stop/skip/play-pause transport. */}
       {onPrevEpisode && !hideEpisodeNav && (
         <button onClick={onPrevEpisode} style={btnStyle} aria-label="Previous episode">
-          <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="currentColor">
-            <rect x={4} y={5} width={3} height={14} rx={0.5} />
-            <polygon points="18,5 9,12 18,19" />
-          </svg>
+          <SkipBack size={iconSmall} aria-hidden="true" />
         </button>
       )}
 
@@ -171,10 +170,7 @@ function SkipButtons({
           style={btnStyle}
           aria-label={chapters && chapters.length > 0 ? "Previous chapter" : "Rewind 30 seconds"}
         >
-          <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="11 17 6 12 11 7" />
-            <polyline points="18 17 13 12 18 7" />
-          </svg>
+          <ChevronsLeft size={iconSmall} aria-hidden="true" />
         </button>
       )}
 
@@ -187,39 +183,28 @@ function SkipButtons({
         style={btnStyle}
         aria-label={`Rewind ${SKIP_SECONDS} seconds`}
       >
-        <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
-          <path d="M4 12a8 8 0 1 1 2.3 5.7" />
-          <polyline points="4 8 4 12 8 12" />
-          <text x="12" y="14.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none">10</text>
-        </svg>
+        <RotateCcw size={iconSmall} aria-hidden="true" />
       </button>
 
       {/* Stop — leaves the player route entirely. Sits immediately left of
           Play/Pause to match the classic transport layout (⏹ ⏯). */}
       {onStop && (
         <button onClick={onStop} style={btnStyle} aria-label="Stop" title="Stop">
-          <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="currentColor">
-            <rect x={5} y={5} width={14} height={14} rx={1} />
-          </svg>
+          <Square size={iconSmall} fill="currentColor" aria-hidden="true" />
         </button>
       )}
 
       {/* Play / Pause */}
       <button
         onClick={togglePlay}
-        style={btnStyle}
+        style={mobile ? { ...styles.playButton, width: "44px", height: "44px" } : styles.playButton}
         aria-label={isPlaying ? "Pause" : "Play"}
         data-reflow-tick={reflowTick}
       >
         {isPlaying ? (
-          <svg width={iconLarge} height={iconLarge} viewBox="0 0 24 24" fill="currentColor">
-            <rect x={6} y={4} width={4} height={16} rx={1} />
-            <rect x={14} y={4} width={4} height={16} rx={1} />
-          </svg>
+          <Pause size={iconLarge} fill="currentColor" aria-hidden="true" />
         ) : (
-          <svg width={iconLarge} height={iconLarge} viewBox="0 0 24 24" fill="currentColor">
-            <polygon points="6,4 20,12 6,20" />
-          </svg>
+          <Play size={iconLarge} fill="currentColor" aria-hidden="true" />
         )}
       </button>
 
@@ -232,11 +217,7 @@ function SkipButtons({
         style={btnStyle}
         aria-label={`Forward ${SKIP_SECONDS} seconds`}
       >
-        <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
-          <path d="M20 12a8 8 0 1 0-2.3 5.7" />
-          <polyline points="20 8 20 12 16 12" />
-          <text x="12" y="14.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none">10</text>
-        </svg>
+        <RotateCw size={iconSmall} aria-hidden="true" />
       </button>
 
       {/* Chapter forward / 30s */}
@@ -246,20 +227,14 @@ function SkipButtons({
           style={btnStyle}
           aria-label={chapters && chapters.length > 0 ? "Next chapter" : "Forward 30 seconds"}
         >
-          <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="13 17 18 12 13 7" />
-            <polyline points="6 17 11 12 6 7" />
-          </svg>
+          <ChevronsRight size={iconSmall} aria-hidden="true" />
         </button>
       )}
 
       {/* Next episode */}
       {onNextEpisode && !hideEpisodeNav && (
         <button onClick={onNextEpisode} style={btnStyle} aria-label="Next episode">
-          <svg width={iconSmall} height={iconSmall} viewBox="0 0 24 24" fill="currentColor">
-            <polygon points="6,5 15,12 6,19" />
-            <rect x={17} y={5} width={3} height={14} rx={0.5} />
-          </svg>
+          <SkipForward size={iconSmall} aria-hidden="true" />
         </button>
       )}
     </>
@@ -267,14 +242,30 @@ function SkipButtons({
 }
 
 const styles: Record<string, React.CSSProperties> = {
+  // A · Cinema: round, transparent button inside a glass pill (BAD-665).
   controlButton: {
     background: "transparent",
-    color: "var(--text-primary)",
-    padding: "0.35rem",
+    color: "var(--player-overlay-text)",
+    minWidth: "40px",
+    height: "40px",
+    padding: "0 0.5rem",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: "4px",
+    borderRadius: "999px",
+  },
+  // Play/Pause: the one solid accent button in the bar.
+  playButton: {
+    background: "var(--accent-grad)",
+    color: "var(--on-accent)",
+    width: "52px",
+    height: "52px",
+    margin: "0 0.25rem",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "50%",
+    flexShrink: 0,
   },
   skipOverlay: {
     position: "absolute",

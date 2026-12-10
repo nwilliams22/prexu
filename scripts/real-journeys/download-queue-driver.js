@@ -3,10 +3,14 @@ import { clickSignIn } from '/scripts/real-journeys/driver-ui.js';
 import { getAuth, getServer, saveRelayUrl, getDownloadItems, saveServer } from '/src/services/storage/index.ts';
 import { getLocalFilePath } from '/src/services/downloads.ts';
 import { listen } from '/node_modules/@tauri-apps/api/event.js';
+import { setEffectsLevel } from '/src/hooks/useVisualEffects.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
 const fixtures = __QUEUE_FIXTURES__;
 const restarted = __JOURNEY_RESTARTED__;
 const queueProxy = __QUEUE_PROXY__;
+// BAD-721: capture every Downloads state in Full and Reduced at this size.
+const dlScreens = __DL_SCREENS__;
+const size = __EFFECTS_SIZE__;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000, interval = 20) {
   const end = Date.now() + timeout;
@@ -61,6 +65,26 @@ async function shot(label) {
   const response = await fetch(`${endpoint}/screenshot`, { method: 'POST', body: label });
   if (!response.ok) throw new Error('screenshot');
 }
+const fx = () => ['animations', 'blur', 'backdrops'].map(n => document.documentElement.getAttribute(`data-fx-${n}`) ?? 'on').join(',');
+async function dlShot(name) {
+  if (!dlScreens) return;
+  for (const level of ['full', 'reduced']) {
+    setEffectsLevel(level);
+    await until(() => fx() === (level === 'full' ? 'on,on,on' : 'off,off,off'), 5000);
+    await sleep(1500);
+    const response = await fetch(`${endpoint}/screenshot`, { method: 'POST', body: `dl-${size}-${name}-${level}` });
+    if (!response.ok) throw new Error('screenshot');
+  }
+}
+async function bridge(path) {
+  const response = await fetch(`${endpoint}/${path}`, { method: 'POST' });
+  if (!response.ok) throw new Error(path);
+}
+function go(path) {
+  history.pushState({}, '', path);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+const itemStatus = async key => (await getDownloadItems()).find(d => d.ratingKey === key)?.status;
 async function run() {
   let stage = 'native-login';
   try {
@@ -89,11 +113,17 @@ async function run() {
     await until(() => button('Downloads'));
     const resized = await fetch(`${endpoint}/resize`, { method: 'POST' });
     if (!resized.ok) throw new Error('resize');
-    await until(() => innerWidth >= 1800);
+    await until(() => innerWidth >= (dlScreens ? Number(size.split('x')[0]) - 40 : 1800));
     if (!restarted) {
     // Visit the actual lazy route before starting a local-network transfer.
     await nav('/downloads');
     await until(() => button('Open folder'));
+    if (dlScreens) {
+      stage = 'download-screens-empty';
+      await until(() => document.body.textContent.includes('No downloads'));
+      await dlShot('empty');
+      await emit(stage);
+    }
     await click('Go back');
     await until(() => location.pathname === `/item/${fixtures[0].key}` && button('Download for offline'));
     stage = 'download-queue-paused';
@@ -127,6 +157,7 @@ async function run() {
     await click(`Move ${fixtures[1].title} up`);
     await until(async () => (await getDownloadItems())[0]?.ratingKey === fixtures[1].key);
     await shot('paused');
+    await dlShot('paused');
     await emit(stage);
     const paused = await getDownloadItems();
     if (!paused.some(d => d.bytesDownloaded > 0 && d.bytesDownloaded < d.fileSize)) throw new Error('no-partial-transfer');
@@ -158,13 +189,22 @@ async function run() {
     stage = 'download-queue-resume-all';
     await click('Resume all');
     await emit(stage);
+    if (dlScreens) {
+      stage = 'download-screens-downloading';
+      // Throttled proxy (60 ms per 64 KiB): progress, speed and ETA are live.
+      await until(async () => (await getDownloadItems()).some(d => d.status === 'downloading' && d.bytesDownloaded > 0), 30000);
+      await sleep(2000);
+      await dlShot('downloading');
+      await emit(stage);
+    }
     stage = 'download-queue-complete';
     await until(async () => {
       const items = await getDownloadItems();
       return fixtures.every(f => items.some(d => d.ratingKey === f.key && d.status === 'complete' && d.bytesDownloaded === d.fileSize && d.fileSize > 0));
-    }, 120000);
+    }, dlScreens ? 300000 : 120000);
     for (const fixture of fixtures) if (!await getLocalFilePath(fixture.key)) throw new Error('file');
     await shot('complete');
+    await dlShot('complete');
     await emit(stage);
     stage = 'download-grouping';
     const show = document.querySelector('section[aria-label="Prexu QA Seasons"]');
@@ -178,6 +218,13 @@ async function run() {
     await click('Delete all');
     await until(() => document.querySelector('dialog[open]'));
     if (document.querySelector('dialog').querySelectorAll('li').length !== 2) throw new Error('selection');
+    if (dlScreens) {
+      stage = 'download-screens-delete-dialog';
+      await dlShot('delete-dialog');
+      if (!document.querySelector('dialog[open]')) throw new Error('dialog-closed');
+      await emit(stage);
+      stage = 'download-grouping';
+    }
     await click('Cancel');
     if ((await getDownloadItems()).length !== 2) throw new Error('cancel');
     await click('Delete watched');
@@ -200,6 +247,45 @@ async function run() {
     for (const fixture of fixtures) await until(async () => !await getLocalFilePath(fixture.key));
     await until(async () => (await getDownloadItems()).length === 0);
     await emit(stage);
+    if (dlScreens) {
+      // A real failed transfer: the run-owned proxy answers media parts with 500.
+      stage = 'download-failed';
+      const first = fixtures[0];
+      await bridge('proxy-fail');
+      go(`/item/${first.key}`);
+      await until(() => location.pathname === `/item/${first.key}` && button('Download for offline'));
+      await click('Download for offline');
+      await until(async () => await itemStatus(first.key) === 'error', 60000);
+      await nav('/downloads');
+      await until(() => [...document.querySelectorAll('h3')].some(h => h.textContent.trim() === 'Failed') && button(`Retry download: ${first.title}`));
+      await dlShot('failed');
+      await emit(stage);
+      stage = 'download-retry';
+      await bridge('proxy-pass');
+      await click(`Retry download: ${first.title}`);
+      await until(async () => await itemStatus(first.key) === 'complete', 120000);
+      if (!await getLocalFilePath(first.key)) throw new Error('file');
+      await until(() => button(`Delete download: ${first.title}`) && button(`Play: ${first.title}`));
+      await dlShot('retried');
+      await click(`Delete download: ${first.title}`);
+      await until(async () => (await getDownloadItems()).length === 0);
+      await until(async () => !await getLocalFilePath(first.key));
+      await emit(stage);
+      // BAD-732: the Movies section, with a real QA movie download (QA Pattern).
+      stage = 'download-screens-movie';
+      go('/item/2');
+      await until(() => location.pathname === '/item/2' && button('Download for offline'));
+      await click('Download for offline');
+      await until(async () => await itemStatus('2') === 'complete', 120000);
+      if (!await getLocalFilePath('2')) throw new Error('file');
+      await nav('/downloads');
+      await until(() => [...document.querySelectorAll('h3')].some(h => /^Movies \(1\)$/.test(h.textContent.trim())) && button('Play: Prexu QA Pattern'));
+      await dlShot('movie');
+      await click('Delete download: Prexu QA Pattern');
+      await until(async () => (await getDownloadItems()).length === 0);
+      await until(async () => !await getLocalFilePath('2'));
+      await emit(stage);
+    }
     stage = 'download-queue-settings';
     await nav('/settings');
     await nav('/settings/connections');

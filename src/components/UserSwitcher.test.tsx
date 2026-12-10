@@ -7,6 +7,10 @@ import type { HomeUsersContextValue } from "../hooks/useHomeUsers";
 import type { HomeUser } from "../types/home-user";
 
 // Mock the hooks
+vi.mock("../hooks/useServerHealth", () => ({
+  useServerHealth: () => ({ status: "online", latencyMs: 12, lastChecked: null }),
+}));
+
 vi.mock("../hooks/useAuth", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../hooks/useAuth");
   return {
@@ -85,14 +89,19 @@ describe("UserSwitcher", () => {
     mockUseHomeUsers.mockReturnValue(defaultHomeUsers);
   });
 
-  it("renders the server name", () => {
+  it("names the server and its health on the avatar and in the menu", async () => {
+    const user = userEvent.setup();
     renderUserSwitcher();
-    expect(screen.getByText("My Server")).toBeInTheDocument();
+    const avatar = screen.getByRole("button", { name: /^Account: Alice/ });
+    expect(avatar).toHaveAccessibleName("Account: Alice. Server My Server, Connected (12 ms)");
+    await user.click(avatar);
+    expect(screen.getByTestId("account-menu-server")).toHaveTextContent("My Server");
+    expect(screen.getByTestId("account-menu-server")).toHaveTextContent("Connected (12 ms)");
   });
 
   it("shows user avatar button", () => {
     renderUserSwitcher();
-    const avatarButton = screen.getByTitle("Alice");
+    const avatarButton = screen.getByRole("button", { name: /^Account: Alice/ });
     expect(avatarButton).toBeInTheDocument();
   });
 
@@ -100,7 +109,7 @@ describe("UserSwitcher", () => {
     const user = userEvent.setup();
     renderUserSwitcher();
 
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
 
     // Dropdown should show current user name + actions
     expect(screen.getByText("Settings")).toBeInTheDocument();
@@ -111,7 +120,7 @@ describe("UserSwitcher", () => {
     const user = userEvent.setup();
     renderUserSwitcher();
 
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     expect(screen.getByText("Admin")).toBeInTheDocument();
   });
 
@@ -119,7 +128,7 @@ describe("UserSwitcher", () => {
     const user = userEvent.setup();
     renderUserSwitcher();
 
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     expect(screen.getByText("Switch User")).toBeInTheDocument();
 
     // All home users should be listed
@@ -132,7 +141,7 @@ describe("UserSwitcher", () => {
     mockUseHomeUsers.mockReturnValue({ ...defaultHomeUsers, isPlexHome: false });
 
     renderUserSwitcher();
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
 
     expect(screen.queryByText("Switch User")).not.toBeInTheDocument();
   });
@@ -143,7 +152,7 @@ describe("UserSwitcher", () => {
     mockUseHomeUsers.mockReturnValue({ ...defaultHomeUsers, switchTo });
 
     renderUserSwitcher();
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     await user.click(screen.getByText("Charlie"));
 
     expect(switchTo).toHaveBeenCalledWith(homeUsers[2]);
@@ -155,7 +164,7 @@ describe("UserSwitcher", () => {
     mockUseHomeUsers.mockReturnValue({ ...defaultHomeUsers, switchTo });
 
     renderUserSwitcher();
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     await user.click(screen.getByText("Bob"));
 
     // switchTo should NOT be called directly — PIN modal is needed first
@@ -168,7 +177,7 @@ describe("UserSwitcher", () => {
     mockUseAuth.mockReturnValue({ ...defaultAuth, logout });
 
     renderUserSwitcher();
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     await user.click(screen.getByText("Sign Out"));
 
     expect(logout).toHaveBeenCalledOnce();
@@ -180,7 +189,7 @@ describe("UserSwitcher", () => {
     mockUseAuth.mockReturnValue({ ...defaultAuth, changeServer });
 
     renderUserSwitcher();
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     await user.click(screen.getByText("Change Server"));
 
     expect(changeServer).toHaveBeenCalledOnce();
@@ -192,7 +201,7 @@ describe("UserSwitcher", () => {
     mockUseHomeUsers.mockReturnValue({ ...defaultHomeUsers, switchTo });
 
     renderUserSwitcher();
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
 
     // Find and click the "Alice" user item in the list
     const aliceItems = screen.getAllByText("Alice");
@@ -208,7 +217,7 @@ describe("UserSwitcher", () => {
     const user = userEvent.setup();
     renderUserSwitcher();
 
-    await user.click(screen.getByTitle("Alice"));
+    await user.click(screen.getByRole("button", { name: /^Account: Alice/ }));
     expect(screen.getByText("Watch History")).toBeInTheDocument();
   });
 

@@ -48,6 +48,7 @@ impl WebContextImpl {
     }
     // prexu-eokk: let the embedding app set construct-only properties.
     let context = super::apply_web_context_builder_hook(context_builder).build();
+    super::apply_web_context_hook(&context);
 
     Self::create_context(context)
   }

@@ -92,6 +92,23 @@ async fn ws_try_recv(ws: &mut WsStream, dur: Duration) -> Option<serde_json::Val
     .ok()
 }
 
+/// Host invites an online guest, who consumes the `invite_received` it is sent.
+/// Joining a session requires the host's invite.
+async fn invite_guest(
+    host: &mut WsStream,
+    guest: &mut WsStream,
+    guest_name: &str,
+    session_id: &str,
+) {
+    ws_send(
+        host,
+        &serde_json::json!({"type":"invite","target_username":guest_name,"session_id":session_id}),
+    )
+    .await;
+    let received = ws_recv(guest).await;
+    assert_eq!(received["type"], "invite_received", "got: {}", received);
+}
+
 /// Perform the auth handshake and return the auth_ok response.
 async fn authenticate(ws: &mut WsStream, username: &str) -> serde_json::Value {
     ws_send(
@@ -120,7 +137,49 @@ async fn test_health_endpoint() {
     let resp = reqwest::get(&url).await.unwrap();
     assert!(resp.status().is_success());
     let body = resp.text().await.unwrap();
-    assert!(body.starts_with("OK"));
+    // Unauthenticated: liveness only, no session or connection counts.
+    assert_eq!(body, "OK");
+}
+
+/// Open `/ws` with an explicit `Origin` header and return the HTTP status
+/// of the upgrade (101 on success).
+async fn ws_upgrade_status_with_origin(addr: SocketAddr, origin: &str) -> u16 {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut req = format!("ws://{}/ws", addr).into_client_request().unwrap();
+    req.headers_mut().insert("origin", origin.parse().unwrap());
+    match connect_async(req).await {
+        Ok((_, resp)) => resp.status().as_u16(),
+        Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => resp.status().as_u16(),
+        Err(e) => panic!("unexpected upgrade error: {e}"),
+    }
+}
+
+#[tokio::test]
+async fn test_ws_rejects_foreign_origin() {
+    let addr = start_test_server().await;
+    assert_eq!(
+        ws_upgrade_status_with_origin(addr, "https://evil.example").await,
+        403
+    );
+    assert_eq!(
+        ws_upgrade_status_with_origin(addr, "http://tauri.localhost.evil.example").await,
+        403
+    );
+}
+
+#[tokio::test]
+async fn test_ws_accepts_app_origins_and_authenticates() {
+    let addr = start_test_server().await;
+    for origin in prexu_relay::origin::ALLOWED_ORIGINS {
+        assert_eq!(
+            ws_upgrade_status_with_origin(addr, origin).await,
+            101,
+            "{origin}"
+        );
+    }
+    // No Origin (non-browser client) still upgrades and authenticates.
+    let mut ws = ws_connect(addr).await;
+    authenticate(&mut ws, "origin-user").await;
 }
 
 #[tokio::test]
@@ -266,6 +325,7 @@ async fn test_join_session() {
     // Guest joins session
     let mut guest_ws = ws_connect(addr).await;
     authenticate(&mut guest_ws, "guest_user").await;
+    invite_guest(&mut host_ws, &mut guest_ws, "guest_user", "join-test").await;
 
     ws_send(
         &mut guest_ws,
@@ -355,6 +415,7 @@ async fn test_switch_session_removes_old_membership() {
     create_test_session(&mut host, "switch-a").await;
     let mut guest = ws_connect(addr).await;
     authenticate(&mut guest, "switch_guest").await;
+    invite_guest(&mut host, &mut guest, "switch_guest", "switch-a").await;
     ws_send(
         &mut guest,
         &serde_json::json!({"type":"join_session","session_id":"switch-a"}),
@@ -403,6 +464,7 @@ async fn test_reconnected_socket_survives_old_socket_cleanup() {
     create_test_session(&mut host, "reconnect-session").await;
     let mut old = ws_connect(addr).await;
     authenticate(&mut old, "reconnect_guest").await;
+    invite_guest(&mut host, &mut old, "reconnect_guest", "reconnect-session").await;
     ws_send(
         &mut old,
         &serde_json::json!({"type":"join_session","session_id":"reconnect-session"}),
@@ -454,6 +516,7 @@ async fn test_leave_session() {
     // Guest joins
     let mut guest_ws = ws_connect(addr).await;
     authenticate(&mut guest_ws, "guest_user").await;
+    invite_guest(&mut host_ws, &mut guest_ws, "guest_user", "leave-test").await;
     ws_send(
         &mut guest_ws,
         &serde_json::json!({
@@ -543,6 +606,7 @@ async fn test_disconnect_cleans_up_session() {
     // Guest joins
     let mut guest_ws = ws_connect(addr).await;
     authenticate(&mut guest_ws, "guest_dc").await;
+    invite_guest(&mut host_ws, &mut guest_ws, "guest_dc", "dc-test").await;
     ws_send(
         &mut guest_ws,
         &serde_json::json!({
@@ -587,6 +651,7 @@ async fn test_play_pause_seek_relay() {
     // Guest joins
     let mut guest_ws = ws_connect(addr).await;
     authenticate(&mut guest_ws, "guest_sync").await;
+    invite_guest(&mut host_ws, &mut guest_ws, "guest_sync", "sync-test").await;
     ws_send(
         &mut guest_ws,
         &serde_json::json!({
@@ -668,6 +733,7 @@ async fn test_buffering_and_ready_relay() {
 
     let mut guest_ws = ws_connect(addr).await;
     authenticate(&mut guest_ws, "guest_br").await;
+    invite_guest(&mut host_ws, &mut guest_ws, "guest_br", "br-test").await;
     ws_send(
         &mut guest_ws,
         &serde_json::json!({
@@ -730,6 +796,7 @@ async fn test_new_media_relay() {
 
     let mut guest_ws = ws_connect(addr).await;
     authenticate(&mut guest_ws, "guest_nm").await;
+    invite_guest(&mut host_ws, &mut guest_ws, "guest_nm", "nm-test").await;
     ws_send(
         &mut guest_ws,
         &serde_json::json!({
@@ -968,6 +1035,7 @@ async fn test_multiple_participants_playback_relay() {
     // Guest A joins
     let mut guest_a = ws_connect(addr).await;
     authenticate(&mut guest_a, "guest_a").await;
+    invite_guest(&mut host_ws, &mut guest_a, "guest_a", "multi-test").await;
     ws_send(
         &mut guest_a,
         &serde_json::json!({
@@ -982,6 +1050,7 @@ async fn test_multiple_participants_playback_relay() {
     // Guest B joins
     let mut guest_b = ws_connect(addr).await;
     authenticate(&mut guest_b, "guest_b").await;
+    invite_guest(&mut host_ws, &mut guest_b, "guest_b", "multi-test").await;
     ws_send(
         &mut guest_b,
         &serde_json::json!({
@@ -1338,7 +1407,13 @@ async fn test_tmdb_proxy_reuses_shared_http_client() {
             _ => format!("/tmdb/search/movie?query=test{i}&page=1"),
         };
         let url = format!("http://{relay_addr}{path}");
-        let resp = reqwest::get(&url).await.expect("proxy request failed");
+        // test-mode treats the Plex token as the username.
+        let resp = reqwest::Client::new()
+            .get(&url)
+            .header("X-Plex-Token", "alice")
+            .send()
+            .await
+            .expect("proxy request failed");
         assert!(
             resp.status().is_success(),
             "request {} failed: {}",

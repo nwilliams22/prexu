@@ -396,4 +396,24 @@ describe("PosterCard", () => {
       expect(container.querySelector(".shimmer")).not.toBeInTheDocument();
     });
   });
+
+  describe("Cinema layouts (BAD-663)", () => {
+    it("fills its cell and keeps the 2:3 art ratio with width=fill", () => {
+      const { container } = render(<PosterCard imageUrl="/a.jpg" title="Fill" width="fill" />);
+      const card = container.querySelector(".poster-card") as HTMLElement;
+      expect(card.style.width).toBe("100%");
+      const art = card.firstElementChild as HTMLElement;
+      expect(art.style.aspectRatio).toBe("1 / 1.5");
+      expect(art.style.height).toBe("");
+    });
+
+    it("shows a caption line below the subtitle (Continue Watching time left)", () => {
+      render(
+        <PosterCard imageUrl="/a.jpg" title="Show" subtitle="S01E02 · Pilot" caption="7m left" progress={0.4} />,
+      );
+      expect(screen.getByText("Show")).toBeInTheDocument();
+      expect(screen.getByText("S01E02 · Pilot")).toBeInTheDocument();
+      expect(screen.getByText("7m left")).toBeInTheDocument();
+    });
+  });
 });

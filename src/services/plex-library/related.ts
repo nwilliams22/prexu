@@ -11,6 +11,14 @@ import type { PlexMediaItem, PlexHub } from "../../types/library";
 // ── Related Items ──
 
 /**
+ * Items the "Related" row shows. Plex's /similar returns 200 full items
+ * (~2.4-3.8 MB, ~1 s) unless told otherwise; `count` is the parameter it
+ * honours there (`limit` is ignored, `X-Plex-Container-Size` is ~4x slower
+ * than `count` for the same 20 items) (BAD-712).
+ */
+export const RELATED_ROW_SIZE = 20;
+
+/**
  * Fetch items related to a given media item.
  *
  * Plex only computes /similar for movies and shows — episodes return 404.
@@ -28,16 +36,17 @@ export async function getRelatedItems(
     return [];
   }
 
+  const limited = `count=${RELATED_ROW_SIZE}`;
   // Try the /library/metadata/{id}/similar endpoint first (most reliable)
   try {
     const items = await fetchMetadata(
       serverUri,
       serverToken,
-      `/library/metadata/${ratingKey}/similar`,
+      `/library/metadata/${ratingKey}/similar?${limited}`,
       "getRelatedItems:similar",
       signal,
     );
-    if (items.length > 0) return items;
+    if (items.length > 0) return items.slice(0, RELATED_ROW_SIZE);
   } catch {
     // Fall through
   }
@@ -46,11 +55,11 @@ export async function getRelatedItems(
     const items = await fetchMetadata(
       serverUri,
       serverToken,
-      `/library/metadata/${ratingKey}/related`,
+      `/library/metadata/${ratingKey}/related?${limited}`,
       "getRelatedItems:related",
       signal,
     );
-    if (items.length > 0) return items;
+    if (items.length > 0) return items.slice(0, RELATED_ROW_SIZE);
   } catch {
     // Fall through to hubs endpoint
   }
@@ -59,7 +68,7 @@ export async function getRelatedItems(
     const hubs = await fetchHubs(
       serverUri,
       serverToken,
-      `/hubs/metadata/${ratingKey}`,
+      `/hubs/metadata/${ratingKey}?${limited}`,
       "getRelatedItems:hubs",
       signal,
     );
@@ -85,11 +94,13 @@ export async function getRelatedItems(
     }
     // Deduplicate by ratingKey
     const seen = new Set<string>();
-    return items.filter((item) => {
-      if (seen.has(item.ratingKey)) return false;
-      seen.add(item.ratingKey);
-      return true;
-    });
+    return items
+      .filter((item) => {
+        if (seen.has(item.ratingKey)) return false;
+        seen.add(item.ratingKey);
+        return true;
+      })
+      .slice(0, RELATED_ROW_SIZE);
   } catch {
     return [];
   }
