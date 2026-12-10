@@ -146,8 +146,10 @@ async fn proxy_uses_the_credential_key_and_status_reflects_it() {
             .await;
     let client = reqwest::Client::new();
 
+    // /tmdb/status is gated like the proxy routes (test-mode token).
     let status = client
         .get(format!("http://{addr}/tmdb/status"))
+        .header("X-Plex-Token", "cred-user")
         .send()
         .await
         .unwrap()
@@ -178,6 +180,7 @@ async fn proxy_without_a_key_reports_unavailable() {
     let addr = serve(AppState::new().with_tmdb_api_key(None)).await;
     let status = reqwest::Client::new()
         .get(format!("http://{addr}/tmdb/status"))
+        .header("X-Plex-Token", "status-user")
         .send()
         .await
         .unwrap()

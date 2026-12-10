@@ -7,10 +7,11 @@ use tokio::sync::mpsc;
 use tokio::time::{interval_at, Duration, Instant};
 use tracing::{debug, info, warn};
 
+use crate::access::NOT_AUTHORIZED;
 use crate::client_limits::ClientKey;
 use crate::listener::ConnectionSlot;
 use crate::messages::{ClientMessage, ServerMessage};
-use crate::plex_auth;
+use crate::plex_auth::{self, AuthFailure};
 use crate::session;
 use crate::state::{ConnectionHandle, SharedState};
 
@@ -60,15 +61,14 @@ pub async fn handle_connection(
         }
     };
 
-    // Validate the Plex token server-side
-    let identity = match plex_auth::authenticate(&state, &token, &client).await {
-        Ok(id) => id,
+    // Validate the Plex token server-side and, on a friends-only relay,
+    // check friendship. Every refusal but rate limiting reads the same.
+    let record = match plex_auth::authenticate(&state, &token, &client).await {
+        Ok(record) => record,
         Err(failure) => {
             let reason = match failure {
-                plex_auth::AuthFailure::Invalid => "Invalid or expired Plex token",
-                plex_auth::AuthFailure::RateLimited => {
-                    "Too many authentication attempts; try again later"
-                }
+                AuthFailure::Denied(_) => NOT_AUTHORIZED,
+                AuthFailure::RateLimited => "Too many authentication attempts; try again later",
             };
             let err = ServerMessage::AuthError {
                 reason: reason.into(),
@@ -82,8 +82,8 @@ pub async fn handle_connection(
 
     drop(pre_auth_slot);
 
-    let username = identity.username;
-    let thumb = identity.thumb;
+    let username = record.identity.username;
+    let thumb = record.identity.thumb;
 
     info!("User authenticated via Plex token");
     debug!(user = %username, "[relay:auth] authenticated user");
@@ -148,7 +148,7 @@ pub async fn handle_connection(
     }
 
     // Phase 2: Spawn writer task (channel rx → WebSocket)
-    let writer_handle = tokio::spawn(async move {
+    let mut writer_handle = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
             // `msg` is `Arc<String>`; borrow the inner str for the frame so a
             // shared broadcast payload is not cloned again on the way out.
@@ -174,6 +174,14 @@ pub async fn handle_connection(
     let username_clone = username.clone();
     let thumb_clone = thumb.clone();
     let mut msg_timestamps: VecDeque<Instant> = VecDeque::new();
+
+    // Friends-only relays re-check an open socket, so unfriending also ends a
+    // connection that is already up (see `state::ACCESS_RECHECK_INTERVAL`).
+    let friends_only = state.owner_plex_uuid.is_some();
+    let mut recheck = interval_at(
+        Instant::now() + state.access_recheck_interval,
+        state.access_recheck_interval,
+    );
 
     let mut last_activity = Instant::now();
     loop {
@@ -206,6 +214,22 @@ pub async fn handle_connection(
                         }
                         msg_timestamps.push_back(now);
 
+                        if let Ok(ClientMessage::Invite { target_username, .. }) =
+                            serde_json::from_str::<ClientMessage>(&text)
+                        {
+                            match check_invite(&state_clone, &token, &client, &target_username).await {
+                                InviteCheck::Allowed => {}
+                                InviteCheck::Refused(reason) => {
+                                    send_json(&tx, &ServerMessage::SessionError { reason: reason.into() });
+                                    continue;
+                                }
+                                InviteCheck::Revoked => {
+                                    send_json(&tx, &ServerMessage::AuthError { reason: NOT_AUTHORIZED.into() });
+                                    break;
+                                }
+                            }
+                        }
+
                         handle_client_message(
                             &state_clone,
                             &username_clone,
@@ -221,6 +245,18 @@ pub async fn handle_connection(
             _ = tokio::time::sleep_until(last_activity + state.read_idle_timeout) => {
                 warn!(user = %username_clone, "WebSocket read idle timeout, disconnecting");
                 break;
+            }
+            _ = recheck.tick(), if friends_only => {
+                match plex_auth::authenticate(&state_clone, &token, &client).await {
+                    Err(AuthFailure::Denied(denial)) if denial.is_definite() => {
+                        info!("[relay:auth] open connection no longer authorized; closing");
+                        send_json(&tx, &ServerMessage::AuthError { reason: NOT_AUTHORIZED.into() });
+                        break;
+                    }
+                    // plex.tv trouble or a rate limit says nothing about the
+                    // account; keep the socket and try again next tick.
+                    _ => {}
+                }
             }
             _ = keepalive.tick() => {
                 let pong = ServerMessage::Pong;
@@ -250,7 +286,52 @@ pub async fn handle_connection(
             debug!(user = %username, "Skipping cleanup of superseded connection");
         }
     }
+    // Let the writer flush what is queued (an auth_error saying why the
+    // socket closes) before tearing it down. Session participants may still
+    // hold a sender clone, so bound the wait rather than wait for the channel
+    // to close.
+    drop(tx);
+    let _ = tokio::time::timeout(Duration::from_millis(250), &mut writer_handle).await;
     writer_handle.abort();
+}
+
+/// Outcome of the server-side invite check.
+enum InviteCheck {
+    Allowed,
+    /// Tell the host why; the connection stays up.
+    Refused(&'static str),
+    /// The host is no longer admitted to this relay.
+    Revoked,
+}
+
+/// A host may invite only people on their own Plex friends list or in their
+/// Plex Home, as plex.tv reports with the host's token — never the client's
+/// say-so. Uses the same cached lookup as authentication.
+async fn check_invite(
+    state: &SharedState,
+    token: &str,
+    client: &ClientKey,
+    target: &str,
+) -> InviteCheck {
+    match plex_auth::authenticate(state, token, client).await {
+        Ok(record) => match record.relations {
+            Some(relations) if relations.may_invite(target) => InviteCheck::Allowed,
+            Some(_) => {
+                info!("[relay:invite] rejected: not_friend");
+                InviteCheck::Refused("You can only invite people on your Plex friends list")
+            }
+            None => InviteCheck::Refused("Couldn't check your Plex friends; try again"),
+        },
+        Err(AuthFailure::Denied(denial)) if denial.is_definite() => InviteCheck::Revoked,
+        Err(_) => InviteCheck::Refused("Couldn't check your Plex friends; try again"),
+    }
+}
+
+/// Queue a server message on this connection's writer.
+fn send_json(tx: &mpsc::Sender<Arc<String>>, msg: &ServerMessage) {
+    if let Ok(json) = serde_json::to_string(msg) {
+        let _ = tx.try_send(Arc::new(json));
+    }
 }
 
 /// Dispatch a parsed client message to the appropriate session handler.

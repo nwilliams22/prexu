@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 use crate::client_limits::{ClientLimitConfig, ClientLimits};
 use crate::limits::{KeyedLimiter, TtlCache};
 use crate::pending_invites::PendingInvites;
-use crate::plex_auth::PlexIdentity;
+use crate::plex_auth::{AuthRecord, PlexEndpoints};
 
 /// Shared application state (wrapped in Arc for thread-safe sharing).
 pub type SharedState = Arc<AppState>;
@@ -24,8 +24,14 @@ pub type SharedState = Arc<AppState>;
 const TMDB_GLOBAL_UPSTREAM_PER_MIN: usize = 600;
 /// plex.tv token validations (auth-cache misses) allowed per client key per minute.
 pub const PLEX_AUTH_MISSES_PER_CLIENT_PER_MIN: usize = 20;
-/// How long a successful plex.tv token validation is reused.
-const PLEX_AUTH_CACHE_TTL: Duration = Duration::from_secs(300);
+/// How long a plex.tv lookup (identity, friends, Plex Home) is reused. An
+/// unfriended account is refused on its next new connection or TMDb request
+/// at most this long after the change.
+pub const PLEX_AUTH_CACHE_TTL: Duration = Duration::from_secs(300);
+/// How often an open WebSocket re-checks its admission on a friends-only
+/// relay. With the cache TTL this bounds an unfriended open socket to
+/// `PLEX_AUTH_CACHE_TTL + ACCESS_RECHECK_INTERVAL` (six minutes).
+pub const ACCESS_RECHECK_INTERVAL: Duration = Duration::from_secs(60);
 /// Max distinct tokens / client keys tracked at once.
 const MAX_TRACKED_KEYS: usize = 4096;
 /// How long a TMDb proxy response is reused.
@@ -65,8 +71,15 @@ pub struct AppState {
     pub tmdb_global_limit: KeyedLimiter<()>,
     /// TMDb responses keyed by upstream URL.
     pub tmdb_cache: TtlCache<String, axum::body::Bytes>,
-    /// Successful plex.tv validations keyed by token, reused for `PLEX_AUTH_CACHE_TTL`.
-    pub plex_auth_cache: TtlCache<String, PlexIdentity>,
+    /// Successful plex.tv lookups keyed by token, reused for `PLEX_AUTH_CACHE_TTL`.
+    pub plex_auth_cache: TtlCache<String, AuthRecord>,
+    /// Operator's plex.tv account uuid. `Some` makes the relay friends-only:
+    /// see [`crate::access`].
+    pub owner_plex_uuid: Option<String>,
+    /// Where identity, friends and Plex Home are looked up.
+    pub plex: PlexEndpoints,
+    /// How often an open WebSocket re-checks admission (friends-only only).
+    pub access_recheck_interval: Duration,
     /// plex.tv validations (cache misses) per client key address.
     pub plex_auth_limit: KeyedLimiter<IpAddr>,
     /// Shared outbound HTTP client (prexu-0szx.12). A `reqwest::Client`
@@ -113,6 +126,9 @@ impl AppState {
             tmdb_global_limit: KeyedLimiter::new(TMDB_GLOBAL_UPSTREAM_PER_MIN, MINUTE, 1),
             tmdb_cache: TtlCache::new(TMDB_CACHE_TTL, TMDB_CACHE_MAX_ENTRIES),
             plex_auth_cache: TtlCache::new(PLEX_AUTH_CACHE_TTL, MAX_TRACKED_KEYS),
+            owner_plex_uuid: None,
+            plex: PlexEndpoints::default(),
+            access_recheck_interval: ACCESS_RECHECK_INTERVAL,
             plex_auth_limit: KeyedLimiter::new(
                 PLEX_AUTH_MISSES_PER_CLIENT_PER_MIN,
                 MINUTE,
@@ -132,6 +148,27 @@ impl AppState {
     /// Replace the TMDb key (`None` disables the proxy).
     pub fn with_tmdb_api_key(mut self, key: Option<String>) -> Self {
         self.tmdb_api_key = key;
+        self
+    }
+
+    /// Make the relay friends-only for this operator account (`None` keeps
+    /// it open to any valid Plex account).
+    pub fn with_owner_plex_uuid(mut self, uuid: Option<&str>) -> Result<Self, String> {
+        self.owner_plex_uuid = uuid.map(crate::access::parse_owner_uuid).transpose()?;
+        Ok(self)
+    }
+
+    /// Point plex.tv lookups at `endpoints` (tests use a local stub).
+    pub fn with_plex_endpoints(mut self, endpoints: PlexEndpoints) -> Self {
+        self.plex = endpoints;
+        self
+    }
+
+    /// Replace the plex.tv lookup cache TTL and the open-socket re-check
+    /// interval (tests only).
+    pub fn with_access_timing(mut self, cache_ttl: Duration, recheck: Duration) -> Self {
+        self.plex_auth_cache = TtlCache::new(cache_ttl, MAX_TRACKED_KEYS);
+        self.access_recheck_interval = recheck;
         self
     }
 

@@ -43,6 +43,13 @@ struct Args {
     /// a reverse proxy or tunnel terminates TLS in front of the relay.
     #[arg(long)]
     insecure_behind_proxy: bool,
+
+    /// Operator's plex.tv account uuid (the `uuid` of plex.tv/api/v2/user).
+    /// When set the relay is friends-only: it admits this account, its
+    /// accepted Plex friends and its Plex Home members, on /ws and /tmdb/*.
+    /// Without it any valid Plex account is admitted.
+    #[arg(long, env = "PREXU_RELAY_OWNER_PLEX_UUID")]
+    owner_plex_uuid: Option<String>,
 }
 
 #[tokio::main]
@@ -75,7 +82,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
-    let mut state = AppState::new().with_tmdb_api_key(tmdb_api_key);
+    let owner = args
+        .owner_plex_uuid
+        .as_deref()
+        .filter(|value| !value.trim().is_empty());
+    let mut state = AppState::new()
+        .with_tmdb_api_key(tmdb_api_key)
+        .with_owner_plex_uuid(owner)?;
+    if state.owner_plex_uuid.is_some() {
+        info!("Access: friends-only (operator account, its Plex friends and Plex Home)");
+    } else {
+        warn!("Access: open to any valid Plex account; set --owner-plex-uuid (PREXU_RELAY_OWNER_PLEX_UUID) to admit only the operator's Plex friends");
+    }
     if let Some(url) = &args.public_url {
         state = state.with_public_url(url)?;
     } else {

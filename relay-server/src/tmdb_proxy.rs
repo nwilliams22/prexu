@@ -7,6 +7,7 @@ use axum::{
 use serde::Deserialize;
 use tracing::{debug, warn};
 
+use crate::access::NOT_AUTHORIZED;
 use crate::client_limits::ClientKey;
 use crate::plex_auth::{self, AuthFailure};
 use crate::state::SharedState;
@@ -73,18 +74,16 @@ fn check_query(query: &str) -> Option<Response> {
     })
 }
 
-/// Serve `GET {tmdb_api_base}{path_and_query}` for a signed-in Plex user.
+/// Admit a TMDb proxy caller: per-client limit first (before any plex.tv
+/// call, so a rejected client costs nothing upstream), then the Plex token
+/// and, on a friends-only relay, friendship (cached, per-client limited).
 ///
-/// Order: per-client limit (before any plex.tv call, so a rejected client
-/// costs nothing upstream) -> Plex token check (cached, per-client limited)
-/// -> response cache -> global upstream ceiling -> TMDb with the shared
-/// client's timeout and a body size cap.
-async fn proxy(
+/// Every refusal except rate limiting is the same 401 [`NOT_AUTHORIZED`].
+async fn admit(
     state: &SharedState,
     headers: &HeaderMap,
     client: &ClientKey,
-    path_and_query: String,
-) -> Response {
+) -> Result<(), Response> {
     if let Err(limit) = state.client_limits.try_tmdb(client) {
         debug!(
             client = %client,
@@ -93,33 +92,46 @@ async fn proxy(
             "[relay:limits] TMDb request rejected: {} exceeded",
             limit
         );
-        return (
+        return Err((
             StatusCode::TOO_MANY_REQUESTS,
             format!(
                 "Rate limit exceeded for TMDb proxy ({} requests/minute per client)",
                 state.client_limits.config().max_tmdb_per_window
             ),
         )
-            .into_response();
+            .into_response());
     }
     let token = headers
         .get(PLEX_TOKEN_HEADER)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    if token.is_empty() {
-        return error(StatusCode::UNAUTHORIZED, "Plex sign-in required");
-    }
     match plex_auth::authenticate(state, token, client).await {
-        Ok(_) => {}
-        Err(AuthFailure::Invalid) => {
-            return error(StatusCode::UNAUTHORIZED, "Invalid or expired Plex token")
-        }
-        Err(AuthFailure::RateLimited) => {
-            return error(
-                StatusCode::TOO_MANY_REQUESTS,
-                "Too many authentication attempts",
-            )
-        }
+        Ok(_) => Ok(()),
+        Err(AuthFailure::Denied(_)) => Err(not_authorized()),
+        Err(AuthFailure::RateLimited) => Err(error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many authentication attempts",
+        )),
+    }
+}
+
+/// The single refusal response for `/tmdb/*`.
+fn not_authorized() -> Response {
+    error(StatusCode::UNAUTHORIZED, NOT_AUTHORIZED)
+}
+
+/// Serve `GET {tmdb_api_base}{path_and_query}` for an admitted Plex user.
+///
+/// Order: [`admit`] -> response cache -> global upstream ceiling -> TMDb with
+/// the shared client's timeout and a body size cap.
+async fn proxy(
+    state: &SharedState,
+    headers: &HeaderMap,
+    client: &ClientKey,
+    path_and_query: String,
+) -> Response {
+    if let Err(resp) = admit(state, headers, client).await {
+        return resp;
     }
 
     let url = format!("{}{}", state.tmdb_api_base, path_and_query);
@@ -345,14 +357,23 @@ pub async fn tv_detail(
     proxy(&state, &headers, &client, path).await
 }
 
-/// GET /tmdb/status — check if TMDb API key is configured
-pub async fn tmdb_status(State(state): State<SharedState>) -> impl IntoResponse {
+/// GET /tmdb/status — whether the TMDb key is configured. Gated like every
+/// other `/tmdb/*` route, so a stranger learns nothing about the relay.
+pub async fn tmdb_status(
+    State(state): State<SharedState>,
+    client: ClientKey,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = admit(&state, &headers, &client).await {
+        return resp;
+    }
     if state.tmdb_api_key.is_some() {
-        (StatusCode::OK, "TMDb proxy available")
+        (StatusCode::OK, "TMDb proxy available").into_response()
     } else {
         (
             StatusCode::SERVICE_UNAVAILABLE,
             "TMDb API key not configured",
         )
+            .into_response()
     }
 }
