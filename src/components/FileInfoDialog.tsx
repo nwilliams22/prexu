@@ -10,6 +10,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { getItemFileInfo } from "../services/plex-library";
 import { logger } from "../services/logger";
@@ -171,7 +173,10 @@ export default function FileInfoDialog({
 
   const copyPath = async (path: string) => {
     try {
-      await navigator.clipboard.writeText(path);
+      // Native clipboard in the desktop app (same as the Watch Together
+      // invite link); the web clipboard API elsewhere.
+      if (isTauri()) await writeText(path);
+      else await navigator.clipboard.writeText(path);
       setCopyStatus(`Copied path: ${fileNameOf(path)}`);
     } catch {
       setCopyStatus("Could not copy the path. Select the text and copy it instead.");
