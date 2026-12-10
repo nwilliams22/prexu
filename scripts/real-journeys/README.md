@@ -748,7 +748,12 @@ which is the side list or the narrow-window select (`settings-narrow-nav`, at
 It toggles Show Skip Intro until the row reads "Saved" and then puts it back.
 It opens the subtitle colour picker and cancels it. It also edits the custom
 relay URL and leaves the page, which must raise "Discard unsaved changes?";
-the run picks Keep editing and then Cancel. Without a relay it only opens the
+the run picks Keep editing and then Cancel. Journey `screens-parental` (ST-40)
+needs the QA account's managed Home user "QA Kid" (BAD-731). It opens Edit,
+enables restrictions, picks a rating with the keyboard, cancels, picks again
+and saves, then disables restrictions and saves again, so the user ends on
+"No restrictions". The restrictions live in the app's own profile on this
+device; nothing is written to plex.tv. Without a relay it only opens the
 request form. For the request form end to end (RQ-02, BAD-721), also set
 `PREXU_JOURNEY_ACTOR_RELAY_URL` to a loopback relay that has `TMDB_API_KEY`,
 reached through `relay-cors-proxy.mjs` (it adds CORS for loopback origins and

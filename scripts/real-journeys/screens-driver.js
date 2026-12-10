@@ -311,6 +311,74 @@ async function run() {
     }
     await emit(stage);
 
+    // ST-40 with the QA account's managed Home user "QA Kid" (BAD-731). The
+    // restrictions are stored by the app on this device, not on plex.tv, and
+    // the run ends with the user back on "No restrictions".
+    stage = 'screens-parental';
+    {
+      go('/settings/parental-controls');
+      const editBtn = () => document.querySelector('button[aria-label="Edit QA Kid"]');
+      const section = () => editBtn()?.closest('section');
+      const summary = () => section()?.querySelector('.settings-user-summary p')?.textContent?.trim();
+      const enable = () => document.getElementById('C1');
+      const rating = () => document.getElementById('C2');
+      const formButton = label => [...(section()?.querySelectorAll('form button') || [])].find(b => b.textContent.trim() === label);
+      const parentalFacts = () => ({
+        users: [...main().querySelectorAll('#parental-controls-section section h3')].map(h => h.textContent.trim()),
+        badges: [...main().querySelectorAll('.settings-user-summary > span:not(.settings-user-initial)')].map(s => s.textContent.trim()),
+        summary: summary(),
+        form: section()?.querySelector('form') ? { enabled: enable()?.checked, rating: rating()?.value, ratingDisabled: rating()?.disabled, save: formButton('Save changes')?.disabled === false, cancel: Boolean(formButton('Cancel')) } : null,
+        blurred: blurredInPage(),
+      });
+      await until(() => editBtn(), 30000, 'parental-qa-kid');
+      check('parental-managed-user', summary() === 'No restrictions', parentalFacts());
+      await both('parental-list', parentalFacts);
+
+      // Pick a rating through the keyboard: the checkbox by click, then Tab to
+      // the select and arrow keys (a native select popup is outside the webview).
+      const pickRating = async () => {
+        await reveal(enable());
+        await click(enable());
+        await until(() => enable().checked && !rating().disabled, 5000, 'parental-enabled');
+        await key('Tab');
+        await until(() => document.activeElement === rating(), 5000, 'parental-rating-focus');
+        const start = rating().selectedIndex;
+        for (let i = start; i > 1; i--) await key('Up');
+        if (rating().selectedIndex > 1) report.ratingByKeys = false;
+        return rating().value;
+      };
+
+      await click(editBtn());
+      await until(() => enable(), 5000, 'parental-form');
+      await both('parental-edit', parentalFacts);
+      const cancelled = await pickRating();
+      report.parentalCancelledPick = cancelled;
+      await both('parental-edit-rating', parentalFacts);
+      check('parental-save-enabled', formButton('Save changes')?.disabled === false, parentalFacts());
+      await click(formButton('Cancel'));
+      await until(() => !enable(), 5000, 'parental-cancelled');
+      check('parental-cancel-keeps', summary() === 'No restrictions', parentalFacts());
+
+      await click(editBtn());
+      await until(() => enable(), 5000, 'parental-form-2');
+      const picked = await pickRating();
+      await click(formButton('Save changes'));
+      await until(() => !enable() && /^Maximum rating/.test(summary() || ''), 10000, 'parental-saved');
+      check('parental-saved', summary().includes(picked), { picked, ...parentalFacts() });
+      await both('parental-saved', parentalFacts);
+
+      // Put the user back to "No restrictions".
+      await click(editBtn());
+      await until(() => enable(), 5000, 'parental-form-3');
+      await reveal(enable());
+      await click(enable());
+      await until(() => !enable().checked, 5000, 'parental-disabled');
+      await click(formButton('Save changes'));
+      await until(() => !enable() && summary() === 'No restrictions', 10000, 'parental-reverted');
+      check('parental-reverted', true, parentalFacts());
+    }
+    await emit(stage);
+
     stage = 'screens-search';
     {
       const box = () => document.querySelector('input[type="search"], input[aria-label*="Search" i]');
