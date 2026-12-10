@@ -5,6 +5,7 @@ pub mod plex_auth;
 pub mod server;
 pub mod session;
 pub mod state;
+pub mod tls;
 pub mod tmdb_proxy;
 
 pub use server::{build_router, spawn_cleanup_task};

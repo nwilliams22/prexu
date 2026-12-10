@@ -1,5 +1,3 @@
-use std::fs::File;
-use std::io::BufReader;
 use std::sync::Arc;
 
 use clap::Parser;
@@ -9,6 +7,7 @@ use tokio_rustls::TlsAcceptor;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
+use prexu_relay::tls::{install_crypto_provider, load_tls_config};
 use prexu_relay::{build_router, spawn_cleanup_task, AppState};
 
 #[derive(Parser, Debug)]
@@ -39,31 +38,6 @@ struct Args {
     tls_key: Option<String>,
 }
 
-fn load_tls_config(
-    cert_path: &str,
-    key_path: &str,
-) -> Result<Arc<rustls::ServerConfig>, Box<dyn std::error::Error>> {
-    let cert_file = File::open(cert_path)
-        .map_err(|e| format!("Failed to open TLS cert file '{}': {}", cert_path, e))?;
-    let key_file = File::open(key_path)
-        .map_err(|e| format!("Failed to open TLS key file '{}': {}", key_path, e))?;
-
-    let certs: Vec<_> = rustls_pemfile::certs(&mut BufReader::new(cert_file))
-        .collect::<Result<_, _>>()
-        .map_err(|e| format!("Failed to parse TLS certificates: {}", e))?;
-
-    let key = rustls_pemfile::private_key(&mut BufReader::new(key_file))
-        .map_err(|e| format!("Failed to read TLS private key: {}", e))?
-        .ok_or("No private key found in key file")?;
-
-    let config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|e| format!("Invalid TLS certificate/key pair: {}", e))?;
-
-    Ok(Arc::new(config))
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Cargo tests enable mock authentication through the self dev-dependency.
@@ -79,6 +53,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .init();
+
+    // Before any rustls/reqwest use: aws-lc-rs is the only provider compiled in.
+    install_crypto_provider();
 
     let args = Args::parse();
     let mut state = AppState::new();

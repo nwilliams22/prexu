@@ -87,6 +87,11 @@ prexu-relay --host 0.0.0.0 --port 9847 \
   --tls-key /path/to/privkey.pem
 ```
 
+The TLS listener uses rustls with the aws-lc-rs provider and accepts TLS 1.2
+and 1.3. Clients that offer it negotiate the X25519MLKEM768 post-quantum hybrid
+key exchange; others fall back to X25519 or the NIST curves.
+`cargo test --test tls` in `relay-server` checks that handshake.
+
 The service account must be able to read its certificate and private key.
 The process loads them at startup; restart after replacing them. If a reverse
 proxy or tunnel terminates TLS, the relay can listen on a local HTTP address;

@@ -60,6 +60,8 @@ impl Default for AppState {
 
 impl AppState {
     pub fn new() -> Self {
+        // reqwest is built without a bundled rustls provider (no ring).
+        crate::tls::install_crypto_provider();
         Self {
             session_operations: Mutex::new(()),
             sessions: DashMap::new(),
