@@ -962,10 +962,16 @@ The fixture is QA Pattern; the runner unscrobbles it first when it is watched
 and puts its watched flag back in cleanup (`service-state-restored`). After sign-in
 the profile's server address becomes the run-owned proxy with a client identifier
 discovery cannot match, so the app cannot switch to the direct route on its own.
+That alone is not enough: with only the proxy closed, the server still saw a
+Prexu session playing the download, from this host. So the app is also started
+with `http(s)_proxy` set to a run-owned forward proxy (`network-gate.mjs`;
+loopback exempt) that the cut closes too, and it reaches nothing off-host until
+the restore. The report's `networkGate` counts connections passed and refused
+during the cut, by kind (plex.tv, plex.direct, address, other; never the host).
 The journey downloads QA Pattern and captures a no-match search. It then cuts the
-route by closing the proxy and plays the download to EOF. It checks the pending
+route by closing the proxy and the gate and plays the download to EOF. It checks the pending
 watched sync is queued and the server still reports unwatched, then captures the
-search error. It reopens the proxy on the same port, presses Retry, and waits 45 s
+search error. It reopens the proxy on the same port and the gate, presses Retry, and waits 45 s
 to see whether the watched state reaches the server while the session keeps
 running (`syncedWhileRunning` in the report; recorded, not enforced). Settings
 "Not saved", Retry and Revert come from a real WebKit localStorage quota
@@ -976,6 +982,8 @@ WebKit's localStorage; `e2e/settings-page.spec.ts` remains its only evidence.
 The report's `proxyLog` lists times and digit-masked pathnames (never queries)
 of the app's timeline, status and metadata requests through the proxy, with the
 cut, restore, play and EOF marks, for diagnosing a session the server sees.
+When `service-state-restored` fails, `restoreCheck` says what the server still
+reported (offset and watched flag only) or which request failed.
 
 With `PREXU_JOURNEY_DOWNLOAD_SCREENS=1`, the queue journey also downloads QA
 Pattern after Retry and captures the Movies section (`dl-<size>-movie-*`) before
