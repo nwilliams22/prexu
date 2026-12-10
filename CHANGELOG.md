@@ -228,6 +228,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   totals that survive mpv resetting them, the estimated video and display
   frame rates, the hardware decoder in use, and on Linux the median and 95th
   percentile time mpv takes to draw a frame and the time between drawn frames.
+- Fixed `Player error: Raw(-15)` after a video played to its end with
+  hardware decoding (seen on Linux with NVDEC, on AV1 and 4K HEVC, both in the
+  window and in pop-out). Closing the player freed the video renderer while
+  the finished file was still loaded, so mpv tried to restart video output,
+  failed, and reported that as an error. The player now stops playback before
+  it frees the renderer.
 
 ### Linux
 

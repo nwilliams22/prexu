@@ -823,6 +823,30 @@ impl PlayerState {
         };
         log::info!("[player] destroy: Inner taken, Arc strong_count={}", Arc::strong_count(&inner.mpv));
 
+        // SYNCHRONOUS silence — mute first so audio cuts immediately, then
+        // pause + stop. Mute is the only piece the caller has to wait for.
+        //
+        // This must run BEFORE the render context is freed below
+        // (prexu-wl3b.14). Freeing the render context while a file is still
+        // loaded makes mpv try to re-create the VO, which fails with no
+        // render context. At EOF (keep-open pauses instead of unloading)
+        // that leaves nothing to play, so mpv ends the file with
+        // MPV_ERROR_VO_INIT_FAILED and the pump reported `Raw(-15)` as a
+        // player error on every exit after a clip played to the end. `stop`
+        // marks the file as stopped first, so it ends with reason STOP.
+        match inner.mpv.set_property("mute", true) {
+            Ok(_) => log::info!("[player] destroy: mute=true set"),
+            Err(e) => log::warn!("[player] destroy: mute set failed: {:?}", e),
+        }
+        match inner.mpv.set_property("pause", true) {
+            Ok(_) => log::info!("[player] destroy: pause=true set"),
+            Err(e) => log::warn!("[player] destroy: pause set failed: {:?}", e),
+        }
+        log::info!("[player] destroy: sending stop command");
+        if let Err(e) = inner.mpv.command("stop", &[]) {
+            log::warn!("[player] destroy: stop failed: {:?}", e);
+        }
+
         // Linux (prexu-axj4.3): free the mpv render context on the GTK main
         // thread and drop the compositor's `Arc<Mpv>` clone BEFORE the final Arc
         // release below triggers `mpv_terminate_destroy`. This blocks until the
@@ -845,22 +869,8 @@ impl PlayerState {
             log::info!("[player] destroy: video render thread stopped");
         }
 
-        // SYNCHRONOUS silence — mute first so audio cuts immediately, then
-        // pause + queue stop/quit. Mute is the only piece the caller has
-        // to wait for; everything else propagates through mpv's internals
-        // on its own time.
-        match inner.mpv.set_property("mute", true) {
-            Ok(_) => log::info!("[player] destroy: mute=true set"),
-            Err(e) => log::warn!("[player] destroy: mute set failed: {:?}", e),
-        }
-        match inner.mpv.set_property("pause", true) {
-            Ok(_) => log::info!("[player] destroy: pause=true set"),
-            Err(e) => log::warn!("[player] destroy: pause set failed: {:?}", e),
-        }
-        log::info!("[player] destroy: sending stop command");
-        if let Err(e) = inner.mpv.command("stop", &[]) {
-            log::warn!("[player] destroy: stop failed: {:?}", e);
-        }
+        // Quit only after the render context is gone; the final Arc release
+        // in the teardown task triggers `mpv_terminate_destroy`.
         log::info!("[player] destroy: sending quit command");
         lifecycle::quit_and_stop_pump(&inner.event_pump_stop, || inner.mpv.command("quit", &[]));
 

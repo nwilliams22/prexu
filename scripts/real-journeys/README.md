@@ -252,6 +252,21 @@ off, `PREXU_MPV_HWDEC=no exec taskset -c 0-1 /path/to/debug/prexu "$@"`.
 `PREXU_MPV_HWDEC` is a QA-only override of mpv's `hwdec` (default
 `auto-safe`).
 
+## Normal end of playback
+
+`PREXU_JOURNEY_END_EXIT=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
+(driver `end-exit-driver.js`, prexu-wl3b.14) checks that a clip played to its
+end raises no player error. On the QA 4K HEVC Main10 fixture (ratingKey 30) it
+puts a resume point 25 s before the end on the server, clicks "Resume from" on
+the detail page and lets the clip reach EOF, after which the player exits on
+its own. It does this three times as is (`end-exit-resumed`) and three times
+with "Pop out floating player" clicked once playback starts
+(`end-exit-popout`). A try fails if a `player://error` event arrives or player
+error text is on screen in the 6 s after EOF. `perfReport.tries` lists each
+try, screenshots are `end-exit-<path>-<n>.png`, and `PREXU_JOURNEY_PERF_LOG`
+keeps the EOF, teardown, `mpv error` and pop-out lines. The fixture's watch
+state is put back (`end-exit-restore`).
+
 ## Library scroll
 
 Build the debug app from the commit being checked, then run:
