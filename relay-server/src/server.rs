@@ -33,7 +33,11 @@ pub fn build_router(state: SharedState) -> Router {
                 .expect("invalid CORS origin literal"),
         ])
         .allow_methods([axum::http::Method::GET])
-        .allow_headers([axum::http::header::CONTENT_TYPE, axum::http::header::ACCEPT]);
+        .allow_headers([
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::ACCEPT,
+            axum::http::HeaderName::from_static(tmdb_proxy::PLEX_TOKEN_HEADER),
+        ]);
 
     Router::new()
         .route("/ws", get(ws_handler))
@@ -102,7 +106,7 @@ async fn ws_handler(
         .on_upgrade(move |socket| {
             async move {
                 let _guard = guard;
-                handle_connection(socket, state, slot).await
+                handle_connection(socket, state, slot, client).await
             }
             .instrument(span)
         })

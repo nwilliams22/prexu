@@ -126,6 +126,24 @@ clients in one bucket; configure per-client limits in that proxy.
 Connection and rejection logs carry the same client key.
 `cargo test --test client_limits` in `relay-server` checks these limits.
 
+The `/tmdb/*` data routes (not `/tmdb/status`) only serve signed-in Plex users:
+the client sends its Plex token in an `X-Plex-Token` header and the relay
+validates it with plex.tv, as it does for the WebSocket `auth` message. A
+missing or rejected token gets `401`. Further limits protect plex.tv and the
+operator's TMDb quota:
+
+| Limit | Value |
+| --- | --- |
+| Outbound HTTP (plex.tv, TMDb) | 5 s connect, 10 s total |
+| Successful plex.tv validation reused for | 5 minutes (per token) |
+| plex.tv validations (cache misses) per client key | 20 per minute, then `auth_error` / `429` |
+| Upstream TMDb requests, all clients together | 600 per minute (cached responses do not count) |
+| TMDb response cache | 10 minutes, 1024 entries |
+| TMDb response size | 2 MiB; larger answers return `502` |
+| Search `page` / `query` | `page` clamped to 1-500; `query` must be 1-200 characters |
+
+`cargo test --test upstream_limits` in `relay-server` checks these.
+
 ## Desktop configuration
 
 In Settings, set the Relay Server URL to the address clients can actually reach:

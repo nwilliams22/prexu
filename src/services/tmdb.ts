@@ -13,7 +13,7 @@ import type {
   TmdbSearchTvResponse,
   TmdbFindResponse,
 } from "../types/content-request";
-import { getRelayHttpUrl, getServer } from "./storage";
+import { getAuth, getRelayHttpUrl, getServer } from "./storage";
 import { CONNECTIVITY_TIMEOUT_MS, timedFetch } from "./plex-api";
 import { logger, redactUrl } from "./logger";
 
@@ -52,10 +52,15 @@ export class TmdbUnavailableError extends Error {
 async function relayFetch<T>(path: string): Promise<T> {
   const base = await relayBase();
   const url = `${base}${path}`;
+  // The relay only serves signed-in Plex users and validates this token
+  // against plex.tv. Header, not query string, so it never lands in a URL.
+  const auth = await getAuth();
+  const headers: Record<string, string> = {};
+  if (auth?.authToken) headers["X-Plex-Token"] = auth.authToken;
 
   let resp: Response;
   try {
-    resp = await timedFetch(url);
+    resp = await timedFetch(url, { headers });
   } catch (err) {
     logger.warn("tmdb", "Relay TMDb request failed", {
       url: redactUrl(url),

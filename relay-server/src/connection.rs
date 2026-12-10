@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use tokio::time::{interval_at, Duration, Instant};
 use tracing::{info, warn};
 
+use crate::client_limits::ClientKey;
 use crate::listener::ConnectionSlot;
 use crate::messages::{ClientMessage, ServerMessage};
 use crate::plex_auth;
@@ -26,6 +27,7 @@ pub async fn handle_connection(
     ws: WebSocket,
     state: SharedState,
     pre_auth_slot: Option<ConnectionSlot>,
+    client: ClientKey,
 ) {
     let (mut ws_sender, mut ws_receiver) = ws.split();
     // Writer channel carries `Arc<String>` so session broadcasts share one
@@ -59,11 +61,17 @@ pub async fn handle_connection(
     };
 
     // Validate the Plex token server-side
-    let identity = match plex_auth::validate_plex_token(&token, &state.http).await {
-        Some(id) => id,
-        None => {
+    let identity = match plex_auth::authenticate(&state, &token, &client).await {
+        Ok(id) => id,
+        Err(failure) => {
+            let reason = match failure {
+                plex_auth::AuthFailure::Invalid => "Invalid or expired Plex token",
+                plex_auth::AuthFailure::RateLimited => {
+                    "Too many authentication attempts; try again later"
+                }
+            };
             let err = ServerMessage::AuthError {
-                reason: "Invalid or expired Plex token".into(),
+                reason: reason.into(),
             };
             if let Ok(json) = serde_json::to_string(&err) {
                 let _ = ws_sender.send(Message::Text(json.into())).await;

@@ -1365,7 +1365,13 @@ async fn test_tmdb_proxy_reuses_shared_http_client() {
             _ => format!("/tmdb/search/movie?query=test{i}&page=1"),
         };
         let url = format!("http://{relay_addr}{path}");
-        let resp = reqwest::get(&url).await.expect("proxy request failed");
+        // test-mode treats the Plex token as the username.
+        let resp = reqwest::Client::new()
+            .get(&url)
+            .header("X-Plex-Token", "alice")
+            .send()
+            .await
+            .expect("proxy request failed");
         assert!(
             resp.status().is_success(),
             "request {} failed: {}",
