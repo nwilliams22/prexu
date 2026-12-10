@@ -51,4 +51,22 @@ describe("pending invites", () => {
     await user.click(screen.getByRole("button", { name: "Join by link" }));
     expect(navigate).toHaveBeenCalledWith("/play/17?session=AB12CD34");
   });
+  it("closes on Escape from the input or the pill and returns focus to the pill", async () => {
+    render(<PendingInvites />);
+    const user = userEvent.setup();
+    const summary = screen.getByText("Watch Together").closest("summary")!;
+    const details = summary.closest("details")!;
+    await user.click(summary);
+    expect(details.open).toBe(true);
+    await user.click(screen.getByLabelText("Paste invite link"));
+    await user.keyboard("{Escape}");
+    expect(details.open).toBe(false);
+    expect(summary).toHaveFocus();
+    await user.click(summary);
+    expect(details.open).toBe(true);
+    summary.focus(); // a real browser focuses the pill on click; jsdom does not
+    await user.keyboard("{Escape}");
+    expect(details.open).toBe(false);
+    expect(summary).toHaveFocus();
+  });
 });

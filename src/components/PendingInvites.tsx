@@ -1,5 +1,5 @@
 import "./PendingInvites.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Users } from "lucide-react";
 import { useInvites } from "../hooks/useInvites";
@@ -11,12 +11,24 @@ export default function PendingInvites() {
   const [link, setLink] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <details className="pending-invites">
-    <summary aria-label={invites.length > 0 ? `Watch Together, ${invites.length} pending invite${invites.length === 1 ? "" : "s"}` : "Watch Together"}>
+  // Escape closes the open panel from anywhere inside it and hands focus back
+  // to the pill, matching the account menu in the same shell.
+  const closeOnEscape = (event: React.KeyboardEvent<HTMLDetailsElement>) => {
+    const details = detailsRef.current;
+    if (event.key !== "Escape" || !details?.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    details.open = false;
+    summaryRef.current?.focus();
+  };
+  return <details ref={detailsRef} className="pending-invites" onKeyDown={closeOnEscape}>
+    <summary ref={summaryRef} aria-label={invites.length > 0 ? `Watch Together, ${invites.length} pending invite${invites.length === 1 ? "" : "s"}` : "Watch Together"}>
       <span className="pending-invites-icon">
         <Users size={18} strokeWidth={2} aria-hidden="true" />
         {invites.length > 0 && <span className="pending-invites-badge" aria-hidden="true">{invites.length}</span>}
