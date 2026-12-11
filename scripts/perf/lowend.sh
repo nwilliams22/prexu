@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Low-end profile run (BAD-674): the whole process tree (Xvfb, driver, sampler, Prexu, WebKit, mpv)
+# runs in ONE transient systemd scope. One scope per run, so cgroup counters are per run.
+#   scripts/perf/lowend.sh <scenario> [N=3] [extra scenarios.mjs args]
+# Profile: 4 pinned CPUs, CPUQuota=200%, MemoryMax=3G, MemorySwapMax=1G.
+# AllowedCPUs= needs the cpuset controller, which the user manager on bd-server does not delegate
+# (user@UID.service cgroup.controllers = "cpu memory pids"), so pinning is done with taskset inside the scope.
+# Results: scripts/perf/results-lowend/<scenario>/run<i>.json, run<i>-cgroup.json, summary.json.
+set -u
+sc=$1; n=${2:-3}; shift 2 || true
+CPUS=${LOWEND_CPUS:-0-3}
+d=scripts/perf/results-lowend/$sc; mkdir -p "$d"
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
+for i in $(seq 1 "$n"); do
+  systemd-run --user --scope --quiet -p AllowedCPUs=$CPUS -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
+    -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -- \
+    bash -c '
+      cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+      sc=$1; d=$2; i=$3; cpus=$4; shift 4
+      taskset -c "$cpus" node scripts/perf/scenarios.mjs "$sc" --out "$d/tmp$i" "$@"; code=$?
+      node -e "
+        const fs=require(\"fs\"),cg=process.argv[1];
+        const kv=(f)=>Object.fromEntries(fs.readFileSync(cg+\"/\"+f,\"utf8\").trim().split(\"\n\").map(l=>l.split(\" \")).map(([k,v])=>[k,+v]));
+        const one=(f)=>{try{return fs.readFileSync(cg+\"/\"+f,\"utf8\").trim()}catch{return null}};
+        fs.writeFileSync(process.argv[2],JSON.stringify({cgroup:cg.replace(\"/sys/fs/cgroup\",\"\"),cpuMax:one(\"cpu.max\"),memoryMax:one(\"memory.max\"),memorySwapMax:one(\"memory.swap.max\"),
+          memoryPeakBytes:+one(\"memory.peak\"),memorySwapPeakBytes:one(\"memory.swap.peak\")==null?null:+one(\"memory.swap.peak\"),memoryEvents:kv(\"memory.events\"),cpuStat:kv(\"cpu.stat\"),
+          allowedCpusEffective:one(\"cpuset.cpus.effective\"),taskset:process.argv[3],exitCode:+process.argv[4]},null,2));
+      " "$cg" "$d/run$i-cgroup.json" "$cpus" "$code"
+      exit $code' _ "$sc" "$d" "$i" "$CPUS" "$@"
+  echo "run $i exit $?"
+  [ -f "$d/tmp$i/$sc.json" ] && mv -f "$d/tmp$i/$sc.json" "$d/run$i.json"
+  for f in "$d"/tmp$i/*.png; do [ -f "$f" ] && mv -f "$f" "$d/run$i-$(basename "$f")"; done
+  for f in "$d"/tmp$i/*-proxy.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-proxy.json"; done
+  rm -rf "$d/tmp$i"
+done
+node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null

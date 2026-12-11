@@ -1,0 +1,8 @@
+{
+  "scenario": "cold-start",
+  "app": "/srv/projects/prexu/.bad674-target/release/prexu",
+  "window_ms": 792,
+  "app_ready_ms": 1443,
+  "home_settled_ms": 7541,
+  "note": "home_settled = first frame stable x3 polls (~1.5 s granularity). Xvfb/llvmpipe software rendering."
+}

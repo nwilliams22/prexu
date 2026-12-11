@@ -119,6 +119,7 @@ function proc(pid) {
   } catch {}
   return {
     pid, name, cpu: (+f[11] + +f[12]) / CLK, rssKb: num('VmRSS'),
+    pssKb: +(/^Pss:\s+(\d+)/m.exec(read(`/proc/${pid}/smaps_rollup`) ?? '')?.[1] ?? 0),
     ctx: num('voluntary_ctxt_switches') + num('nonvoluntary_ctxt_switches'),
     rbytes: ion('read_bytes'), wbytes: ion('write_bytes'), rchar: ion('rchar'), wchar: ion('wchar'), fds, sockets, timerfds, threads: num('Threads'),
   };
@@ -138,20 +139,24 @@ const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const before = machine(); const fpBefore = footprint();
 const samples = []; const machineMid = [];
 let prev = null; let prevT = Date.now(); let rootExited = false;
-const ioFirst = {}; const ioLast = {};
+const ioFirst = {}; const ioLast = {}; const byProc = {};
 const end = Date.now() + duration * 1000;
 while (Date.now() < end) {
   if (!fs.existsSync(`/proc/${rootPid}`)) { rootExited = true; break; }
   const pids = children(); const procs = pids.map(proc).filter(Boolean); const now = Date.now();
-  const cur = { rss: procs.reduce((a, p) => a + p.rssKb, 0), n: procs.length, fds: procs.reduce((a, p) => a + p.fds, 0),
+  const cur = { rss: procs.reduce((a, p) => a + p.rssKb, 0), pss: procs.reduce((a, p) => a + p.pssKb, 0), n: procs.length, fds: procs.reduce((a, p) => a + p.fds, 0),
     sockets: procs.reduce((a, p) => a + p.sockets, 0), timerfds: procs.reduce((a, p) => a + p.timerfds, 0),
     thr: procs.reduce((a, p) => a + p.threads, 0), byName: Object.fromEntries(procs.map((p) => [`${p.name}:${p.pid}`, p])) };
   if (prev) {
     const dt = (now - prevT) / 1000; let cpu = 0, ctx = 0;
     for (const [k, p] of Object.entries(cur.byName)) { const q = prev.byName[k]; if (q) { cpu += p.cpu - q.cpu; ctx += p.ctx - q.ctx; } }
-    samples.push({ t: now, rssMb: cur.rss / 1024, procs: cur.n, fds: cur.fds, sockets: cur.sockets, timerfds: cur.timerfds, threads: cur.thr, cpuPct: (cpu / dt) * 100, wakeups: ctx / dt });
+    samples.push({ t: now, rssMb: cur.rss / 1024, pssMb: cur.pss / 1024, procs: cur.n, fds: cur.fds, sockets: cur.sockets, timerfds: cur.timerfds, threads: cur.thr, cpuPct: (cpu / dt) * 100, wakeups: ctx / dt });
   }
   for (const [k, p] of Object.entries(cur.byName)) { ioFirst[k] ??= p; ioLast[k] = p; }
+  // Per process name (PSS apportions shared pages; summed RSS double-counts them).
+  const perName = {};
+  for (const p of procs) { const e = (perName[p.name] ??= { rssKb: 0, pssKb: 0 }); e.rssKb += p.rssKb; e.pssKb += p.pssKb; }
+  for (const [n, e] of Object.entries(perName)) { const a = (byProc[n] ??= { rss: [], pss: [] }); a.rss.push(e.rssKb / 1024); a.pss.push(e.pssKb / 1024); }
   machineMid.push(machine());
   prev = cur; prevT = now; await sleep(interval);
 }
@@ -196,6 +201,8 @@ if (stealRun > STEAL_MAX_RESOURCES) invalid.push(`resource class: cpu steal aver
 if (!complete) invalid.push('root process exited before the sampling duration ended');
 const result = {
   scenario, rootPid, durationS: duration, intervalS: interval, nSamples: samples.length,
+  pssMb: { avg: avg(samples.map((s) => s.pssMb)), peak: Math.max(...samples.map((s) => s.pssMb), 0) },
+  perProcessMb: Object.fromEntries(Object.entries(byProc).map(([n, a]) => [n, { rssAvg: avg(a.rss), rssPeak: Math.max(...a.rss), pssAvg: avg(a.pss), pssPeak: Math.max(...a.pss), samples: a.rss.length }])),
   rssMb: { avg: avg(rss), peak: Math.max(...rss, 0), slopeMbPerHour: slope },
   procs: { avg: avg(samples.map((s) => s.procs)), peak: Math.max(...samples.map((s) => s.procs), 0) },
   cpuPct: { avg: avg(samples.map((s) => s.cpuPct)), peak: Math.max(...samples.map((s) => s.cpuPct), 0), p95: pct(samples.map((s) => s.cpuPct), 0.95) },

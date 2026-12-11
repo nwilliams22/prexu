@@ -10,7 +10,7 @@ const cls = process.argv.includes('--timing') ? 'timing' : 'resources'; // resou
 const valid = runs.filter((x) => (cls === 'timing' ? x.r.valid : (x.r.validResources ?? (x.r.machine.stealPct <= 10))));
 const med = (a) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
 const metrics = {
-  'rssMb.avg': (r) => r.rssMb.avg, 'rssMb.peak': (r) => r.rssMb.peak, 'procs.peak': (r) => r.procs.peak,
+  'rssMb.avg': (r) => r.rssMb.avg, 'rssMb.peak': (r) => r.rssMb.peak, 'pssMb.avg': (r) => r.pssMb?.avg, 'pssMb.peak': (r) => r.pssMb?.peak, 'procs.peak': (r) => r.procs.peak,
   'cpuPct.avg': (r) => r.cpuPct.avg, 'cpuPct.peak': (r) => r.cpuPct.peak, 'wakeupsPerS.avg': (r) => r.wakeupsPerS.avg,
   'io.rchar': (r) => r.ioDelta.rchar, 'io.wchar': (r) => r.ioDelta.wchar, 'fds.peak': (r) => r.fds.peak,
 };

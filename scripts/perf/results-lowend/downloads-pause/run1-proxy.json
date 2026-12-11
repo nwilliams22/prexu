@@ -1,0 +1,48 @@
+{
+  "rate_bytes_per_s": 500000,
+  "throttle_port": "32500",
+  "started": "2026-12-11T00:04:33.628Z",
+  "endpoints": {
+    "CONNECT clients.plex.tv:443": {
+      "requests": 3,
+      "bytes_down": 12621,
+      "bytes_up": 5285
+    },
+    "CONNECT server.plex.direct:32500": {
+      "requests": 24,
+      "bytes_down": 257323338,
+      "bytes_up": 129696
+    },
+    "CONNECT plex.tv:443": {
+      "requests": 1,
+      "bytes_down": 4196,
+      "bytes_up": 1065
+    },
+    "lan:9847/ws": {
+      "requests": 4,
+      "bytes_down": 0,
+      "bytes_up": 0
+    },
+    "CONNECT secure.gravatar.com:443": {
+      "requests": 1,
+      "bytes_down": 5113,
+      "bytes_up": 1147
+    },
+    "CONNECT i0.wp.com:443": {
+      "requests": 1,
+      "bytes_down": 5451,
+      "bytes_up": 1042
+    },
+    "CONNECT github.com:443": {
+      "requests": 2,
+      "bytes_down": 29250,
+      "bytes_up": 1564
+    },
+    "CONNECT release-assets.githubusercontent.com:443": {
+      "requests": 2,
+      "bytes_down": 22218,
+      "bytes_up": 2918
+    }
+  },
+  "written": "2026-12-11T00:15:01.795Z"
+}

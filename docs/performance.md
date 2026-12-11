@@ -89,6 +89,75 @@ Build `25e1799` (before `005ed0e` "use WebKit's CPU renderer on software GL") me
 shows 0.89 %, 15/s, 638 MB, 1.3 KB. The idle CPU waste was the software-GL path and is fixed on main; it is not a
 carousel, timer or polling problem. Raw 25e1799 JSONs were not kept, so treat those figures as historical.
 
+### Low-end profile (BAD-674, bead `prexu-wl3b.17`)
+
+Profile: 4 slow cores, 8 GB RAM shared with the OS and a browser, integrated graphics, mapped on bd-server to one
+transient cgroup scope per run holding the whole tree (Xvfb, driver, sampler, Prexu UI, WebKit web and network
+processes, mpv). Same build as the baseline (`b9b690c`, release, `--features tauri/custom-protocol`), same scenarios,
+same resource-class gate, 3 runs each, 13 scenarios, 39 runs. Command (from `scripts/perf/lowend.sh`):
+
+```
+systemd-run --user --scope -p AllowedCPUs=0-3 -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
+  -- taskset -c 0-3 node scripts/perf/scenarios.mjs <scenario> --out <dir>
+bash scripts/perf/lowend.sh <scenario> 3      # then: node scripts/perf/aggregate.mjs scripts/perf/results-lowend/<scenario>
+```
+
+The user manager on bd-server delegates only `cpu memory pids` (no `cpuset`), so **`AllowedCPUs=` is silently ignored**;
+4-CPU pinning is done with `taskset -c 0-3` inside the scope. `cpu.max` = `200000 100000`, `memory.max` = 3 GiB,
+`memory.swap.max` = 1 GiB were read back from each run's cgroup.
+
+Median of 3 runs. PSS is from `/proc/<pid>/smaps_rollup`, summed over the 3 processes; summed RSS double-counts shared
+pages (idle Home: RSS 644 vs PSS 441 MB). Cgroup columns are per-run values (run 1 / 2 / 3). `memory.events` high / max /
+oom / oom_kill were **0 in all 39 runs**; swap peak was 0 except one `movies-scroll` run (52 MB). `throttled` is
+`cpu.stat` `throttled_usec` over the run, in seconds.
+
+| Scenario | RSS avg / peak MB | PSS avg / peak MB | CPU avg % | CPU peak % | cgroup memory.peak MB | throttled s |
+|---|---|---|---|---|---|---|
+| idle-home | 644 / 653 | 441 / 449 | 1.0 | 15 | 366 / 358 / 358 | 4.4 / 6.7 / 7.5 |
+| minimised | 645 / 654 | 442 / 450 | 0.9 | 10 | 368 / 368 / 366 | 3.4 / 3.5 / 3.0 |
+| grid-scroll | 659 / 688 | 452 / 484 (PSS avg spread 22%*) | 33.8 | 111 | 385 / 424 / 380 | 22 / 35 / 37 |
+| movies-scroll | 648 / 665 | 444 / 461 | 12.0 | 100 | 362 / 365 / 362 | 9.9 / 4.3 / 8.5 |
+| tv-scroll | 657 / 670 | 400 / 463 (PSS avg spread 8%) | 33.3 | 115 | 393 / 369 / 368 | 29 / 28 / 17 |
+| search | 669 / 690 | 457 / 486 | 27.8 | 161 | 397 / 394 / 387 | 20 / 14 / 10 |
+| filters | 649 / 660 | 445 / 456 | 59.7 | 150 | 367 / 369 / 368 | 29 / 93 / 68 |
+| detail | 659 / 683 | 452 / 481 | 18.9 | 161 | 391 / 392 / 387 | 13 / 8.5 / 11 |
+| downloads | 665 / 715 (RSS avg spread 12%) | 459 / 509 | 5.6 | 150 | 507 / 454 / 464 | 16 / 16 / 17 |
+| downloads-pause | 662 / 705 | 457 / 500 | 8.3 | 152 | 625 / 641 / 631 | 6.5 / 5.7 / 6.1 |
+| offline | 584 / 600 | 382 / 398 | 1.4 | 11 | 349 / 370 / 369 | 4.6 / 4.0 / 2.1 |
+| watch-together (host only) | 852 / 868 | 631 / 647 | 12.7 | 185 | 554 / 553 / 553 | 41 / 48 / 48 |
+
+| Cold start (3 runs) | window ms | app_ready ms | home settled ms |
+|---|---|---|---|
+| 1 / 2 / 3 | 804 / 1088 / 792 | 1442 / 1729 / 1443 | 7485 / 7877 / 7541 |
+
+Cold start in the profile: median settled 7541 ms (baseline 7897 ms), throttled 3.5-4.4 s, cgroup peak 360-372 MB.
+It is indicative (about 1.5 s granularity, no per-run PSI), as in the baseline. **No frame times are published**: the
+strict timing gate was not applied to these runs.
+
+Reading it:
+
+- Memory is not a problem in this profile. Peak cgroup memory was 625-641 MB at most (`downloads-pause`) against a 3 GB
+  limit; no `high`, `max` or OOM event in any run. RSS and PSS match the baseline within 1-3%, so the cap changes nothing
+  about memory use, only proves headroom.
+- CPU is the cost. Throttling was present in every run. The heaviest are `filters` (29-93 s throttled in 10 min) and
+  `watch-together` (41-48 s). The baseline CPU peaks (`filters` 199%, `watch-together` 322%, downloads 184-188%) are cut
+  to 150%, 185% and 150% by the 200% quota. CPU average is lower than baseline for `grid-scroll`, `tv-scroll`, `filters`
+  and `watch-together` (for example `filters` 59.7% vs 72.3%), which means less work got done per second, not that the app
+  became cheaper. Slower frames also stretch the scroll, so the scroll rows are not like-for-like with the baseline.
+- No numeric budget for this profile exists in the repository, so no run is recorded as "missed a budget"; the throttled
+  seconds are the figures to set one against.
+- `tv-scroll` and `grid-scroll` have one run each with a lower PSS average (369 / 366 MB against 400-464 MB). The RSS
+  of those runs does not differ, so this is a PSS accounting difference, not less memory; treat the PSS average of those two
+  rows as indicative.
+
+What this cannot reproduce: weak integrated GPUs (there is none; Xvfb with Mesa llvmpipe renders in software, so
+compositing and CSS cost appear as CPU, the worst case for the GPU side and not a measure of an iGPU), slow disks and
+eMMC (bd-server storage is fast), thermal throttling and sustained-clock loss, and slower memory bandwidth. The
+200% quota with 4 pinned cores approximates an N100 by CPU time only. The host also shares CPU with other jobs; every
+run passed the resource-class gate (steal <= 10%), but the timing gate was not used. Raw sampler output:
+`scripts/perf/results-lowend/<scenario>/run<N>.json` (RSS and PSS total and per process, CPU, per-sample machine data),
+`run<N>-cgroup.json` (memory.peak, memory.events, cpu.stat), screenshots, `summary.json`.
+
 ## Not yet measured
 
 - **Watch Together** is measured (row above, `scripts/perf/scenarios.mjs watch-together`, 3 runs, resource-class gate, steal
