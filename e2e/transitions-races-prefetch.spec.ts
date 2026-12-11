@@ -328,22 +328,58 @@ test.describe("hover-intent prefetch", () => {
 
     const card100 = page.locator(".poster-card", { hasText: "Test Movie 1" }).first();
     const card101 = page.locator(".poster-card", { hasText: "Test Movie 2" }).first();
-    const box100 = await card100.boundingBox();
-    const box101 = await card101.boundingBox();
-    if (!box100 || !box101) throw new Error("cards not laid out");
 
-    // Fast sweep over card 101 (dwell < HOVER_INTENT_DELAY_MS = 150ms): no prefetch.
-    await page.mouse.move(box101.x + box101.width / 2, box101.y + box101.height / 2);
-    await page.mouse.move(5, 5); // sweep away
-    await page.waitForTimeout(300);
-    expect(hits101.length).toBe(0);
+    // Deterministic, not wall-clock (prexu-jwvg, prexu-s54f). The old version
+    // aimed raw mouse.move() at boundingBox() coordinates read once, right
+    // after the first title attached, and never checked what the cursor
+    // landed on; and it left the 150 ms dwell to real setTimeout timing, so
+    // runner load decided "fast sweep" vs "sustained hover". Now
+    // locator.hover() waits for a stable box and checks the card is the hit
+    // target when the cursor lands, and the dwell timer runs on Playwright's
+    // paused clock, so dwell length is set by runFor(), not by the runner.
+    // Installed only after startup so the library load runs on real time.
+    await page.clock.install();
+    // Pause relative to the page's own clock (Node's Date can trail it).
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 
-    // Sustained hover over card 100 (dwell > 150ms): exactly one prefetch.
-    await page.mouse.move(box100.x + box100.width / 2, box100.y + box100.height / 2);
-    await expect.poll(() => hits100.length).toBe(1);
+    // What was really under the cursor, for failure messages: a recurrence
+    // should name its cause instead of reporting only "0 hits".
+    const diagnostics = () =>
+      page.evaluate(() => {
+        const card = Array.from(document.querySelectorAll(".poster-card")).find((el) =>
+          el.textContent?.includes("Test Movie 1"),
+        );
+        const r = card?.getBoundingClientRect();
+        const hovered = document.querySelectorAll(":hover");
+        const inner = hovered[hovered.length - 1];
+        return JSON.stringify({
+          card100Hovered: card?.matches(":hover") ?? null,
+          card100Rect: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null,
+          innermostHovered: inner ? `${inner.tagName}.${String(inner.className)}`.slice(0, 120) : null,
+        });
+      });
+
+    // Fast sweep over card 101: the cursor rests 100 ms of clock time, under
+    // the 150 ms dwell, then leaves; mouseleave cancels the timer.
+    await card101.hover();
+    await page.clock.runFor(100);
     await page.mouse.move(5, 5);
-    await page.waitForTimeout(300);
-    expect(hits100.length).toBe(1);
+    await page.clock.runFor(1000);
+    expect(hits101, "a fast sweep must not prefetch").toHaveLength(0);
+
+    // Sustained hover over card 100: one full dwell (HOVER_INTENT_DELAY_MS =
+    // 150) passes on the paused clock -> exactly one prefetch.
+    await card100.hover();
+    expect(await card100.evaluate((el) => el.matches(":hover")), await diagnostics()).toBe(true);
+    await page.clock.runFor(200);
+    const afterDwell = await diagnostics();
+    await expect.poll(() => hits100.length, { message: `card 100 prefetch after dwell; ${afterDwell}` }).toBe(1);
+
+    // Leaving and letting much more time pass adds nothing.
+    await page.mouse.move(5, 5);
+    await page.clock.runFor(1000);
+    expect(hits100).toHaveLength(1);
+    expect(hits101).toHaveLength(0);
   });
 });
 
