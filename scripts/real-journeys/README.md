@@ -230,6 +230,13 @@ pause window, the `mpv-event-pump` thread's context switches. Set
 `[player:stats]`, `[player:hwdec]`, `core-idle` and `paused` log lines; nothing
 else from the app log is exported.
 
+`PREXU_JOURNEY_PERF_TRANSCODE=1` plays the same fixture with the *Always
+transcode* preference (`directPlayPreference: "never"`), so the app calls
+`/decision` and mpv reads the server's HLS transcode. The perf log then also
+keeps the `transcodeDecision` line and any `ffmpeg: https: HTTP error` lines,
+which is how the segment-fetch errors of bead `prexu-y2mq` are counted: before
+the fix three starts logged 13, 8 and 11, after it 0, 0 and 0.
+
 Drops need a starved decoder. Under Xvfb there is no GPU, so the fixture
 decodes in software (`hwdec-current=no`). Limit the app, not the harness, to two
 cores with a wrapper set as `PREXU_JOURNEY_APP`:

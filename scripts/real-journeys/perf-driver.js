@@ -9,6 +9,8 @@ import { listen } from '/node_modules/@tauri-apps/api/event.js';
 import { PLAYER_PERF_EVENT } from '/src/types/player-perf.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
 const FIXTURE_KEY = '30'; // Prexu QA 4K Subtitled 2027: HEVC Main 10, 3840x2160
+// PREXU_JOURNEY_PERF_TRANSCODE=1: play through a forced server transcode (prexu-y2mq).
+const FORCE_TRANSCODE = __PERF_TRANSCODE__;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000) {
   const end = Date.now() + timeout;
@@ -61,7 +63,7 @@ async function run() {
     const count = () => samples.length;
 
     stage = 'native-perf-playing';
-    const prepared = await prepareSource({ server, ratingKey: FIXTURE_KEY, preferences: (await getPreferences()).playback,
+    const prepared = await prepareSource({ server, ratingKey: FIXTURE_KEY, preferences: { ...(await getPreferences()).playback, ...(FORCE_TRANSCODE ? { directPlayPreference: 'never' } : {}) },
       offsetOverride: 0, skipCodecCheck: true });
     await invoke('player_load_url', { url: prepared.url, headers: {}, startOffsetMs: 0 });
     // Autoplay: pause is already false before the load, so mpv sends no

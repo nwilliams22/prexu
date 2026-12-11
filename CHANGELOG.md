@@ -257,6 +257,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Native player
 
+- A forced server transcode no longer logs a burst of `HTTP error 400 Bad
+  Request` lines as playback starts. Loads without custom HTTP headers left an
+  empty entry in mpv's header list, which ended every request with an extra
+  blank line; the Plex server rejected the next request on the same
+  connection, so each HLS segment after the second was fetched twice. The
+  list is now cleared instead (three starts on the QA server: 13, 8 and 11
+  errors before, 0 after).
 - The Linux and Windows native players now measure dropped and late video
   frames. While a video plays and is on screen, the app reads mpv's
   dropped-frame, decoder-drop and late-frame counters, the active hardware

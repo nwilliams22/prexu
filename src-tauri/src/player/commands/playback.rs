@@ -109,7 +109,7 @@ pub async fn player_load_url(
 
     state.with_mpv(|mpv| {
         // Clear headers left by an earlier network item for local playback.
-        mpv.set_property("http-header-fields", header_str.as_str())?;
+        crate::player::loadfile::set_http_header_fields(mpv, &header_str)?;
         // Linux reveal-mute (prexu-axj4.5): audio decode starts ~1s before the
         // first video frame, audible under the loading screen (Linux-only —
         // Windows does not exhibit it). Mute here, at the earliest point a
