@@ -38,8 +38,10 @@ try {
   }
   // PERF_FX_LEVEL=full|reduced stores that Visual effects level before the measured launch (BAD-677).
   // Unset = Auto, which is Reduced under Xvfb/llvmpipe.
+  // PERF_FX_OVERRIDES='{"backdrops":false}' adds per-switch overrides on top of it, to split a level's cost.
   const fxLevel = process.env.PERF_FX_LEVEL;
-  await s.relaunch(fxLevel ? async () => { console.log('fx level', fxLevel, setFxLevel(s.root, fxLevel).length, 'db'); } : undefined);
+  const fxOverrides = JSON.parse(process.env.PERF_FX_OVERRIDES || '{}');
+  await s.relaunch(fxLevel ? async () => { console.log('fx level', fxLevel, JSON.stringify(fxOverrides), setFxLevel(s.root, fxLevel, fxOverrides).length, 'db'); } : undefined);
 
   // 2. cold start: app_ready log line, window visible, then home content settled
   //    (screen differs from the first frame and is unchanged for 3 consecutive 500 ms polls).

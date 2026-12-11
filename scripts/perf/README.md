@@ -43,6 +43,10 @@ Discard those; never put them in a baseline table. `ioDelta` has per-run `read_b
 `detail`, `downloads`, `offline`); `repeat.sh <scenario> 3` runs it three times and `aggregate.mjs` prints
 medians and spread (> 20 % marks a figure indicative). Results: `docs/performance.md`.
 
+Visual effects: Auto resolves to Reduced under Xvfb, so set `PERF_FX_LEVEL=full|reduced` to measure a level, and
+`PERF_FX_OVERRIDES='{"backdrops":false}'` (switches `animations`, `blur`, `backdrops`) to turn single effects off on
+top of it. `lowend.sh` passes both into its scope; `LOWEND_OUT` changes its results directory.
+
 ## CI regression gates (check-size.mjs, gate-headless.sh)
 
 Budgets: `budgets.json` (one file), justified in `docs/performance.md` "CI regression gates".

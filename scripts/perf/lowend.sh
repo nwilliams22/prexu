@@ -19,7 +19,7 @@ for i in $(seq 1 "$n"); do
   # turned the inner shell's $$ into a literal "$" and made the backstop below SIGKILL the shell itself
   # (every run exit 137, cgroup JSON never written; BAD-677, 2026-12-11).
   systemd-run --user --scope --quiet --expand-environment=no -p AllowedCPUs=$CPUS -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
-    -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -E PERF_FX_LEVEL -- \
+    -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -E PERF_FX_LEVEL -E PERF_FX_OVERRIDES -- \
     bash -c '
       cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
       sc=$1; d=$2; i=$3; cpus=$4; shift 4

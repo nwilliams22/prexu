@@ -21,9 +21,12 @@ function* walk(dir) {
 }
 
 /** Returns the files written. Throws when no localStorage database holds app keys. */
-export function setFxLevel(root, level) {
+export function setFxLevel(root, level, overrides = {}) {
   if (!['full', 'reduced'].includes(level)) throw new Error(`fx level: ${level}`);
-  const value = JSON.stringify({ level, overrides: {}, autoReducedForChoppiness: false, userChose: true,
+  for (const [k, v] of Object.entries(overrides)) {
+    if (!['animations', 'blur', 'backdrops'].includes(k) || typeof v !== 'boolean') throw new Error(`fx override: ${k}=${v}`);
+  }
+  const value = JSON.stringify({ level, overrides, autoReducedForChoppiness: false, userChose: true,
     noticeShown: true, lastGuess: null });
   const written = [];
   for (const file of walk(root)) {
