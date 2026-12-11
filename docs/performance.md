@@ -226,6 +226,11 @@ BAD-643's own qaHome low-end run on `7dbc006` (3 runs) gave settled 9233 ms, idl
 Home and 644 / 440 MB after the Movies grid: within every limit above, and within 1% of BAD-674 on memory. Home
 settled is slower than BAD-674's 7541 ms on this build; that is inside the 50% margin and was not investigated here.
 
+First GitHub run (ubuntu-24.04 runner, run 48708827298, commit `58fd4ba`): the runner's user manager created the
+scope (`cpu.max=200000 100000`, `memory.max=3G`), so limits were not scaled. Medians: window 524 ms, app_ready 1223 ms,
+settled 2757 ms, idle CPU 0.14%, RSS 566 / PSS 379 / web RSS 281 MB. The runner starts faster than bd-server, so the
+timing limits there have more headroom than the 50% margin; the memory figures are within 4% of the budget baseline.
+
 **Why signed out in CI.** GitHub runners have neither the QA credential (`PREXU_QA_PLEX_AUTH` is not a repository
 secret, and PR runs from forks would not receive it) nor a route to the QA Plex server. The signed-out gate still
 covers the app shell, startup path, WebKit processes and anything that runs on a timer at the root; Home and Movies-grid
