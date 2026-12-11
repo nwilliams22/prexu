@@ -102,6 +102,19 @@ slice reports as well as the required-row verdict. Attach it to the task;
   plex.tv request path (no query strings) from Resource Timing; the
   screenshot is `invite-picker.png`. No relay is needed; the picker loads
   friends while showing the not-set-up state.
+- `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_FIX_MATCH=1 PREXU_STOCK_WEBVIEW=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
+  (driver `fix-match-driver.js`, BAD-793): with the relay address on a closed
+  port, Fix Match on "Prexu QA Detail 0001" (2752) searches "Dark Skies": the
+  same-named films must come first, each poster slot is the same size, cast
+  fills in after the rows render without reordering them, the 2013 film lists
+  Keri Russell and no two candidates share a cast line. A result without a
+  poster must show the placeholder at the same row height (if Plex returns
+  none, one image is pointed at a closed port so the real error path runs).
+  Then IMDb ID `tt2387433` and a show title search on "Prexu QA Seasons" (17).
+  Nothing is applied. `fixMatchReport` lists each row's title, year, cast,
+  poster state and the hosts the webview contacted (no relay or TMDb host may
+  appear); screenshots are `fixmatch-title`, `fixmatch-missing-poster`,
+  `fixmatch-imdb` and `fixmatch-show`.
 - `PREXU_JOURNEY_UP_NEXT=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
   (driver `up-next-driver.js`, BAD-718): plays "Prexu QA Seasons" S01E01
   from its detail page (the automatic episode queue is built and shown in Up
