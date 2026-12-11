@@ -1,0 +1,135 @@
+{
+  "dir": "scripts/perf/results-lowend-effects/detail-reduced",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": false,
+      "invalidReason": "timing class: only 93.9% of machine samples had cpu PSI some avg10 < 10% (need 95%)"
+    },
+    {
+      "file": "run2.json",
+      "valid": false,
+      "invalidReason": "timing class: only 85.0% of machine samples had cpu PSI some avg10 < 10% (need 95%)"
+    },
+    {
+      "file": "run3.json",
+      "valid": false,
+      "invalidReason": "timing class: only 87.4% of machine samples had cpu PSI some avg10 < 10% (need 95%)"
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        646.8854569372852,
+        640.0350354381443,
+        639.893359375
+      ],
+      "median": 640.0350354381443,
+      "spreadPct": 1.0924554399586301,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [
+        668.03515625,
+        665.61328125,
+        665.46484375
+      ],
+      "median": 665.61328125,
+      "spreadPct": 0.38615703328110235,
+      "indicative": false
+    },
+    "pssMb.avg": {
+      "values": [
+        444.3607811157646,
+        438.2130147927405,
+        437.5377862338362
+      ],
+      "median": 438.2130147927405,
+      "spreadPct": 1.5570041627256237,
+      "indicative": false
+    },
+    "pssMb.peak": {
+      "values": [
+        465.7109375,
+        463.7939453125,
+        463.1904296875
+      ],
+      "median": 463.7939453125,
+      "spreadPct": 0.5434542296152024,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        38.49601044568769,
+        37.79040435290679,
+        40.06205144841609
+      ],
+      "median": 38.49601044568769,
+      "spreadPct": 5.900993555460163,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [
+        148.91566265060257,
+        145.27027027027017,
+        159.3204775022955
+      ],
+      "median": 148.91566265060257,
+      "spreadPct": 9.435009710826051,
+      "indicative": false
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        152.66957134291357,
+        135.8907885513703,
+        142.34257237980904
+      ],
+      "median": 142.34257237980904,
+      "spreadPct": 11.787606835411744,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [
+        2139430,
+        1962649,
+        1957261
+      ],
+      "median": 1962649,
+      "spreadPct": 9.281792108522716,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [
+        5796816,
+        5142432,
+        5105964
+      ],
+      "median": 5142432,
+      "spreadPct": 13.434343905762876,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [
+        133,
+        133,
+        133
+      ],
+      "median": 133,
+      "spreadPct": 0,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}

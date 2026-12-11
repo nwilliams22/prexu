@@ -1004,3 +1004,19 @@ Readings:
 - Cold start to usable Home, library browse and scroll soak, playback, Watch Together,
   downloads, offline, 4 h session, GPU. The release app has no `PREXU_QA_SOFTWARE_GL` switch,
   so the native player was not exercised. Navigation scenarios need `axui` driving.
+
+## Full vs Reduced visual effects, low-end profile (BAD-790 / BAD-684 part 1)
+
+Command as run: `PERF_APP=<release prexu> scripts/perf/lowend.sh <scenario> 3 --effects full|reduced`, from a BAD-790 branch whose `--effects` flag pinned `prexu.visualEffects.v1` (level, `userChose: true`) before the measured launch. That flag was not merged: `main` already had `PERF_FX_LEVEL` (BAD-677), which stores the same key, so the equivalent command on `main` is `PERF_FX_LEVEL=full|reduced LOWEND_OUT=scripts/perf/results-lowend-effects PERF_APP=<release prexu> scripts/perf/lowend.sh <scenario> 3`. Release build from origin/main 3e1d901. bd-server, Xvfb/llvmpipe software rendering, BAD-674 low-end CPU profile (CPUs 0-3). Run 2026-12-11 16:34-19:10Z. **These are not GPU numbers.**
+
+`cpuPct.avg` per run, then how many of the 3 runs passed the harness validity gate (PSI some avg10 < 10% on 95% of samples, cpu steal ≤ 5%). The machine was shared with other agents' work, so most runs failed that gate.
+
+| Scenario | Full cpuPct.avg (runs) | Valid | Reduced cpuPct.avg (runs) | Valid |
+|---|---|---|---|---|
+| Home idle | 10.4 / 10.0 / 9.6 | 1 of 3 | 1.1 / 1.2 / 1.3 | 0 of 3 |
+| Library scroll (movies) | 32.0 / 32.7 / 31.8 | 0 of 3 | 30.0 / 29.7 / 29.5 | 3 of 3 |
+| Detail | 38.4 / 38.2 / 38.7 | 2 of 3 | 38.5 / 37.8 / 40.1 | 0 of 3 |
+
+Reading it: **no scenario has a gate-valid run in both arms**, so none of these is an accepted comparison. Within-arm spread is tight (under about 5%), which makes the direction credible but indicative only: Reduced idles at roughly a tenth of Full's CPU on Home; library scroll is about 7% lower; detail shows no difference. Full result files: `scripts/perf/results-lowend-effects/*/summary.json`.
+
+Not measured: frame time (the harness has no frame-time metric) and the player overlay (no such scenario). Both need harness work before they can be reported.
