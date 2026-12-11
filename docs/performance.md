@@ -202,7 +202,9 @@ on GitHub runners. `headless-gate.mjs` runs the release app (`--features tauri/c
 software GL, 3 runs, fresh profile each, and gates the **median**. Per run: cold-start timings (window mapped,
 `app_ready` logged, first screen settled = differs from the first frame and then unchanged for 3 polls at 500 ms), then
 20 s settle and 60 s of `/proc` sampling at 1 s: idle CPU % of one core, RSS and PSS summed over the UI, web and
-network processes, web-process RSS (web-process PSS reported, not gated). If no scope can be created, the output says
+network processes, web-process RSS (web-process PSS reported, not gated). A run that fails during setup (Xvfb, window, sign-in) is
+retried, at most 2 extra attempts, and printed as `setup, not a budget`; fewer than 3 completed runs fails the gate. The
+first `main` run lost one run to a 5 s Xvfb start-up wait, now 30 s. If no scope can be created, the output says
 `NOT constrained` and limits are multiplied by the BAD-674 unconstrained/low-end ratio (`unconstrainedScale`: CPU 0.89,
 RSS 0.99, settled 1.05).
 

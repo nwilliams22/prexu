@@ -78,10 +78,15 @@ async function oneRun(i) {
   } finally { await s.stop(); }
 }
 
-const results = [];
-for (let i = 1; i <= runs; i++) {
+// A run that throws (Xvfb, window or sign-in setup) is retried, at most 2 extra attempts in total, and the
+// failure is printed. Budgets are only judged on completed runs; fewer than `runs` completed runs fails the gate.
+const results = [], setupFailures = [];
+for (let i = 1, extra = 0; results.length < runs; i++) {
   try { const r = await oneRun(i); results.push(r); console.log(JSON.stringify(r)); }
-  catch (e) { console.log(`run ${i} FAILED: ${e.message}`); results.push({ run: i, error: e.message }); }
+  catch (e) {
+    console.log(`run ${i} FAILED (setup, not a budget): ${e.message}`); setupFailures.push({ run: i, error: e.message });
+    if (++extra > 2) { results.push({ run: i, error: e.message }); break; }
+  }
 }
 const cg = cgroupInfo();
 const constrained = cg.cpuMax === '200000 100000';
@@ -89,7 +94,8 @@ const b = budgets[profile];
 // Unconstrained host: scale each limit by the BAD-674 unconstrained/low-end ratio for that metric (budgets.json).
 const scale = (k) => (constrained ? 1 : (b.unconstrainedScale?.[k] ?? 1));
 const lines = []; let ok = results.every((r) => !r.error);
-if (!ok) lines.push(`FAIL ${results.filter((r) => r.error).length}/${runs} run(s) did not complete`);
+if (!ok) lines.push(`FAIL only ${results.filter((r) => !r.error).length}/${runs} runs completed (${setupFailures.length} setup failures)`);
+else if (setupFailures.length) lines.push(`INFO ${setupFailures.length} setup failure(s) retried: ${setupFailures.map((f) => f.error).join('; ')}`);
 const summary = {};
 for (const [k, bud] of Object.entries(b.metrics)) {
   const m = median(results.map((r) => r[k]));
@@ -100,7 +106,7 @@ for (const [k, bud] of Object.entries(b.metrics)) {
     ` (baseline ${bud.measured}, limit ${+limit.toFixed(2)} = +${bud.marginPct}%${scale(k) !== 1 ? ` x${scale(k)} unconstrained` : ''})`);
 }
 for (const k of b.reportOnly || []) lines.push(`INFO ${k}: median ${+(median(results.map((r) => r[k])) ?? NaN).toFixed(2)} (reported, not gated)`);
-const report = { profile, runs, settle, duration, constrained, cgroup: cg, results, summary, ok };
+const report = { profile, runs, settle, duration, constrained, cgroup: cg, results, setupFailures, summary, ok };
 writeFileSync(`${outDir}/headless-gate.json`, JSON.stringify(report, null, 2));
 console.log(`profile ${profile}; cgroup ${cg.path} cpu.max=${cg.cpuMax} memory.max=${cg.memoryMax} nproc=${cg.nproc} ` +
   (constrained ? '(low-end profile applied)' : '(NOT constrained: limits scaled by budgets.json unconstrainedScale)'));

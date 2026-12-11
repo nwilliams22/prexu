@@ -27,7 +27,8 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
     { stdio: ['ignore', 'ignore', 'ignore', fh.fd] });
   await fh.close();
   let num = '';
-  for (let i = 0; i < 50; i++) { num = (await readFile(dispFile, 'utf8')).trim(); if (/^\d+$/.test(num)) break; await sleep(100); }
+  // Up to 30 s: a cold CI runner under CPUQuota=200% has taken over 5 s (BAD-643).
+  for (let i = 0; i < 300; i++) { num = (await readFile(dispFile, 'utf8')).trim(); if (/^\d+$/.test(num)) break; await sleep(100); }
   if (!/^\d+$/.test(num)) throw new Error('Xvfb did not report a display');
   const display = `:${num}`;
 
