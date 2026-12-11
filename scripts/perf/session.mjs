@@ -75,10 +75,11 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
   const s = {
     root, display, env, appPath, get launcher() { return launcher; }, get t0() { return t0; }, x,
     // Kill the app and start it again on the same profile (persisted sign-in) = a true cold start.
-    async relaunch() {
+    async relaunch(whileStopped) {
       try { process.kill(-launcher.pid, 'SIGTERM'); } catch {}
       await sleep(2000);
       try { process.kill(-launcher.pid, 'SIGKILL'); } catch {}
+      if (whileStopped) await whileStopped();
       await writeFile(join(root, 'app.log'), '');
       launcher = spawnDet('dbus-run-session', ['--', appPath], { env, stdio: ['ignore', logFd.fd, logFd.fd] });
       t0 = Date.now();

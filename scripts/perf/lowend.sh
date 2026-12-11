@@ -9,12 +9,12 @@
 set -u
 sc=$1; n=${2:-3}; shift 2 || true
 CPUS=${LOWEND_CPUS:-0-3}
-d=scripts/perf/results-lowend/$sc; mkdir -p "$d"
+d=${LOWEND_OUT:-scripts/perf/results-lowend}/$sc; mkdir -p "$d"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
 for i in $(seq 1 "$n"); do
   systemd-run --user --scope --quiet -p AllowedCPUs=$CPUS -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
-    -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -- \
+    -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -E PERF_FX_LEVEL -- \
     bash -c '
       cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
       sc=$1; d=$2; i=$3; cpus=$4; shift 4

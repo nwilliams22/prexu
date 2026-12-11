@@ -6,6 +6,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { startSession, sleep } from './session.mjs';
 import { startGuest } from './wt-guest.mjs';
+import { setFxLevel } from './fx-level.mjs';
 
 const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
@@ -35,7 +36,10 @@ try {
     await sleep(800);
     Object.assign(s.env, { http_proxy: px, https_proxy: px, no_proxy: '' });
   }
-  await s.relaunch();
+  // PERF_FX_LEVEL=full|reduced stores that Visual effects level before the measured launch (BAD-677).
+  // Unset = Auto, which is Reduced under Xvfb/llvmpipe.
+  const fxLevel = process.env.PERF_FX_LEVEL;
+  await s.relaunch(fxLevel ? async () => { console.log('fx level', fxLevel, setFxLevel(s.root, fxLevel).length, 'db'); } : undefined);
 
   // 2. cold start: app_ready log line, window visible, then home content settled
   //    (screen differs from the first frame and is unchanged for 3 consecutive 500 ms polls).
