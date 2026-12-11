@@ -6,12 +6,14 @@
 # AllowedCPUs= needs the cpuset controller, which the user manager on bd-server does not delegate
 # (user@UID.service cgroup.controllers = "cpu memory pids"), so pinning is done with taskset inside the scope.
 # Results: scripts/perf/results-lowend/<scenario>/run<i>.json, run<i>-cgroup.json, summary.json.
+# Exit status: non-zero if any run failed.
 set -u
 sc=$1; n=${2:-3}; shift 2 || true
 CPUS=${LOWEND_CPUS:-0-3}
 d=${LOWEND_OUT:-scripts/perf/results-lowend}/$sc; mkdir -p "$d"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
+worst=0
 for i in $(seq 1 "$n"); do
   systemd-run --user --scope --quiet -p AllowedCPUs=$CPUS -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
     -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -E PERF_FX_LEVEL -- \
@@ -28,10 +30,13 @@ for i in $(seq 1 "$n"); do
           allowedCpusEffective:one(\"cpuset.cpus.effective\"),taskset:process.argv[3],exitCode:+process.argv[4]},null,2));
       " "$cg" "$d/run$i-cgroup.json" "$cpus" "$code"
       exit $code' _ "$sc" "$d" "$i" "$CPUS" "$@"
-  echo "run $i exit $?"
+  code=$?; echo "run $i exit $code"; [ "$code" -ne 0 ] && worst=$code
   [ -f "$d/tmp$i/$sc.json" ] && mv -f "$d/tmp$i/$sc.json" "$d/run$i.json"
   for f in "$d"/tmp$i/*.png; do [ -f "$f" ] && mv -f "$f" "$d/run$i-$(basename "$f")"; done
   for f in "$d"/tmp$i/*-proxy.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-proxy.json"; done
   rm -rf "$d/tmp$i"
 done
 node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null
+# Exit with the last failing run's code, not the aggregator's: a run that dies at startup (no Xvfb
+# display, PIN never linked) used to report exit 0 here because the aggregate step still succeeded.
+exit "$worst"
