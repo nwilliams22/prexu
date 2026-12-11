@@ -66,37 +66,3 @@ pub(crate) fn loadfile_with_pause(
     loadfile(mpv, quoted_url, start_offset_ms)?;
     mpv.set_property("pause", paused)
 }
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-
-    fn header_entries(mpv: &Mpv) -> Vec<String> {
-        let node = mpv.get_property::<MpvNode>("http-header-fields").unwrap();
-        node.array()
-            .into_iter()
-            .flatten()
-            .map(|entry| entry.str().unwrap_or_default().to_owned())
-            .collect()
-    }
-
-    #[test]
-    fn empty_header_string_clears_the_list() {
-        let mpv = Mpv::new().unwrap();
-        set_http_header_fields(&mpv, "A: 1,B: 2").unwrap();
-        assert_eq!(header_entries(&mpv), ["A: 1", "B: 2"]);
-        set_http_header_fields(&mpv, "").unwrap();
-        assert!(
-            header_entries(&mpv).is_empty(),
-            "an empty entry adds a CRLF to every request"
-        );
-    }
-
-    #[test]
-    fn plain_set_of_empty_string_keeps_one_empty_entry() {
-        // Documents the mpv behaviour the helper works around.
-        let mpv = Mpv::new().unwrap();
-        mpv.set_property("http-header-fields", "").unwrap();
-        assert_eq!(header_entries(&mpv), [""]);
-    }
-}

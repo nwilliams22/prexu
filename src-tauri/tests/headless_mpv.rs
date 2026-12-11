@@ -37,6 +37,7 @@ mod loadfile;
 mod inner {
     use libmpv2::{
         events::{Event, EventContext, PropertyData},
+        mpv_node::MpvNode,
         Format, Mpv,
     };
     use std::time::{Duration, Instant};
@@ -80,6 +81,31 @@ mod inner {
             Ok(())
         })
         .expect("headless mpv init failed — is libmpv-2.dll on PATH or in the test binary dir?")
+    }
+
+    /// prexu-y2mq: an empty header string must leave no entry behind. mpv
+    /// stores `""` as one empty entry, which makes FFmpeg end each request
+    /// with an extra CRLF and breaks the next request on a kept-alive
+    /// connection (HTTP 400 on every reused HLS segment fetch).
+    #[test]
+    #[ignore]
+    fn empty_header_string_clears_http_header_fields() {
+        let mpv = headless_mpv();
+        let entries = |mpv: &Mpv| -> Vec<String> {
+            let node = mpv.get_property::<MpvNode>("http-header-fields").unwrap();
+            node.array()
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.str().unwrap_or_default().to_owned())
+                .collect()
+        };
+        crate::loadfile::set_http_header_fields(&mpv, "A: 1,B: 2").unwrap();
+        assert_eq!(entries(&mpv), ["A: 1", "B: 2"]);
+        crate::loadfile::set_http_header_fields(&mpv, "").unwrap();
+        assert!(
+            entries(&mpv).is_empty(),
+            "an empty entry adds a CRLF to every request"
+        );
     }
 
     #[test]
