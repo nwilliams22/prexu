@@ -61,6 +61,9 @@ jobs:
           node --test scripts/check-release-version.test.mjs
           node scripts/check-release-version.mjs
 
+      - name: Perf size gate negative controls
+        run: node --test scripts/perf/check-size.test.mjs
+
       - name: Windows click timing negative controls
         run: node --test scripts/windows-composition/click-timing.test.mjs
 
@@ -462,6 +465,11 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      # Size regression gate (BAD-643): gzip JS / CSS / critical path against
+      # scripts/perf/budgets.json. Budgets are justified in docs/performance.md.
+      - name: Bundle size gate
+        run: node scripts/perf/check-size.mjs bundle
+
       - name: Updater signature and payload compatibility
         run: python3 scripts/check-updater-compatibility.py
 
@@ -687,3 +695,67 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  perf-gates:
+    name: "Perf gates (headless, low-end profile)"
+    runs-on: ubuntu-24.04
+    # BAD-643 / prexu-wl3b.4. Release app under Xvfb, signed out (no QA
+    # credential or QA server here), median of 3 runs against
+    # scripts/perf/budgets.json `headless.signedOut`: cold start (window,
+    # app_ready, first screen settled), idle CPU, RSS/PSS (UI + web + network)
+    # and web-process RSS. gate-headless.sh runs it in one systemd scope with
+    # the BAD-674 low-end limits (CPUQuota=200%, MemoryMax=3G, 4 CPUs); if the
+    # runner cannot create the scope the gate scales its limits by the BAD-674
+    # unconstrained/low-end ratio and prints "NOT constrained". Signed-in Home
+    # and Movies-grid budgets (`headless.qaHome`) are a lab run on bd-server:
+    # see docs/performance.md "CI regression gates".
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux + Xvfb dependencies
+        timeout-minutes: 30
+        run: |
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libmpv-dev \
+            xvfb \
+            xdotool \
+            imagemagick \
+            dbus
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Build src-tauri (release, embedded frontend)
+        working-directory: src-tauri
+        run: cargo build --release --features tauri/custom-protocol
+
+      - name: Headless perf gate
+        run: bash scripts/perf/gate-headless.sh --profile signedOut --runs 3 --settle 20 --duration 60 --out perf-gate
+
+      - name: Upload perf gate evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-gate
+          path: perf-gate/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -435,6 +435,12 @@ jobs:
           mpv.mpv_terminate_destroy(handle)
           PYCODE
 
+      # Size regression gate (BAD-643): AppImage and .deb against
+      # scripts/perf/budgets.json; justified in docs/performance.md.
+      - name: Linux installer size gate
+        if: runner.os == 'Linux'
+        run: node scripts/perf/check-size.mjs installers --bundle "$GITHUB_WORKSPACE/src-tauri/target/${{ matrix.target }}/release/bundle"
+
       - name: Launch Linux AppImage under Xvfb
         if: runner.os == 'Linux'
         run: |

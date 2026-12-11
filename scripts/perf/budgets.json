@@ -1,0 +1,146 @@
+{
+  "_doc": "Perf regression budgets (BAD-643, bead prexu-wl3b.4). limit = measured * (1 + marginPct/100). Justification: docs/performance.md, section 'CI regression gates'. Change a value only together with that section.",
+  "bundle": {
+    "_source": "npm run build on 7dbc006, gzip level 9, scripts/perf/check-size.mjs bundle",
+    "jsGzipBytes": {
+      "measured": 607899,
+      "marginPct": 5
+    },
+    "cssGzipBytes": {
+      "measured": 12046,
+      "marginPct": 5
+    },
+    "criticalGzipBytes": {
+      "measured": 211909,
+      "marginPct": 5
+    }
+  },
+  "linuxInstallers": {
+    "_source": "release.yml Linux candidate for bb64281, run 48665059628",
+    "appImageBytes": {
+      "measured": 117271032,
+      "marginPct": 5
+    },
+    "debBytes": {
+      "measured": 9248728,
+      "marginPct": 5
+    }
+  },
+  "headless": {
+    "_doc": "Median of 3 runs via scripts/perf/gate-headless.sh (CPUQuota=200%, MemoryMax=3G, 4 pinned CPUs). Timings in ms from launch; CPU % of one core; memory MB summed over UI, web and network processes unless prefixed web.",
+    "signedOut": {
+      "_where": "GitHub CI (ci.yml perf-gates job): no credential, fresh profile, sign-in screen",
+      "metrics": {
+        "windowMs": {
+          "measured": 1068,
+          "marginPct": 50,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "appReadyMs": {
+          "measured": 2422,
+          "marginPct": 50,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "settledMs": {
+          "measured": 4395,
+          "marginPct": 50,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "idleCpuPct": {
+          "measured": 0.37,
+          "marginPct": 100,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "rssMb": {
+          "measured": 588,
+          "marginPct": 10,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "pssMb": {
+          "measured": 384,
+          "marginPct": 10,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "webRssMb": {
+          "measured": 287,
+          "marginPct": 10,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        }
+      },
+      "reportOnly": [
+        "webPssMb"
+      ],
+      "unconstrainedScale": {
+        "idleCpuPct": 0.89,
+        "rssMb": 0.99,
+        "settledMs": 1.05
+      },
+      "_scaleDoc": "BAD-674 ratio unconstrained/low-end (idle-home CPU 0.89/1.0, RSS 638/644, cold-start settled 7897/7541); 1 where BAD-674 has no pair"
+    },
+    "qaHome": {
+      "_where": "Lab only (bd-server, PREXU_QA_PLEX_AUTH + QA Plex server): signed-in Home, then the Movies grid",
+      "metrics": {
+        "windowMs": {
+          "measured": 804,
+          "marginPct": 50,
+          "source": "BAD-674 low-end cold start, median window"
+        },
+        "appReadyMs": {
+          "measured": 1443,
+          "marginPct": 50,
+          "source": "BAD-674 low-end cold start"
+        },
+        "settledMs": {
+          "measured": 7541,
+          "marginPct": 50,
+          "source": "BAD-674 low-end cold start"
+        },
+        "idleCpuPct": {
+          "measured": 1,
+          "marginPct": 100,
+          "source": "BAD-674 low-end idle-home CPU avg"
+        },
+        "rssMb": {
+          "measured": 644,
+          "marginPct": 10,
+          "source": "BAD-674 low-end idle-home RSS avg"
+        },
+        "pssMb": {
+          "measured": 441,
+          "marginPct": 10,
+          "source": "BAD-674 low-end idle-home PSS avg"
+        },
+        "webRssMb": {
+          "measured": 337,
+          "marginPct": 10,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        },
+        "moviesRssMb": {
+          "measured": 648,
+          "marginPct": 10,
+          "source": "BAD-674 low-end movies-scroll RSS avg"
+        },
+        "moviesPssMb": {
+          "measured": 444,
+          "marginPct": 10,
+          "source": "BAD-674 low-end movies-scroll PSS avg"
+        },
+        "moviesWebRssMb": {
+          "measured": 334,
+          "marginPct": 10,
+          "source": "BAD-643 low-end run, 3 runs, 7dbc006 release"
+        }
+      },
+      "reportOnly": [
+        "webPssMb",
+        "moviesCpuPct"
+      ],
+      "unconstrainedScale": {
+        "idleCpuPct": 0.89,
+        "rssMb": 0.99,
+        "settledMs": 1.05
+      },
+      "_scaleDoc": "BAD-674 ratio unconstrained/low-end (idle-home CPU 0.89/1.0, RSS 638/644, cold-start settled 7897/7541); 1 where BAD-674 has no pair"
+    }
+  }
+}

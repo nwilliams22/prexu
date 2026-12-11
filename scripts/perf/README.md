@@ -39,6 +39,15 @@ Discard those; never put them in a baseline table. `ioDelta` has per-run `read_b
 `detail`, `downloads`, `offline`); `repeat.sh <scenario> 3` runs it three times and `aggregate.mjs` prints
 medians and spread (> 20 % marks a figure indicative). Results: `docs/performance.md`.
 
+## CI regression gates (check-size.mjs, gate-headless.sh)
+
+Budgets: `budgets.json` (one file), justified in `docs/performance.md` "CI regression gates".
+`check-size.mjs bundle` (after `npm run build`) and `check-size.mjs installers --bundle <dir>` gate gzip JS/CSS and
+AppImage/.deb sizes; `check-size.test.mjs` holds the negative controls. `gate-headless.sh [--profile signedOut|qaHome]`
+runs `headless-gate.mjs` in the BAD-674 low-end cgroup scope (3 runs, median): cold start, idle CPU, RSS/PSS, web RSS.
+`signedOut` runs in GitHub CI; `qaHome` needs `PREXU_QA_PLEX_AUTH` and the QA server, so it is a bd-server lab run.
+Set `PERF_APP` to the release binary (`cargo build --release --features tauri/custom-protocol`).
+
 ## Mixed-session leak run (mixed-session.sh)
 
 Drives the real debug app in Xvfb against the Prexu QA Test Server and samples it:

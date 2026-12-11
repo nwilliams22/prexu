@@ -168,6 +168,86 @@ run passed the resource-class gate (steal <= 10%), but the timing gate was not u
 - **2 h session**: BAD-697.
 - Network request count and bytes per endpoint: only the downloads-pause scenario is proxied, per host not per path (HTTPS).
 
+## CI regression gates (BAD-643, bead `prexu-wl3b.4`)
+
+Budgets live in one file, `scripts/perf/budgets.json`: `limit = measured x (1 + marginPct/100)`. Change a value
+only together with this section and say why in the commit. A miss fails the job and prints every metric.
+
+| Gate | Where it runs | Command |
+|---|---|---|
+| JS / CSS / critical-path gzip | `ci.yml` `linux-build`, every push and PR | `node scripts/perf/check-size.mjs bundle` (after `npm run build`) |
+| Size-gate negative controls | `ci.yml` `ci`, every push and PR | `node --test scripts/perf/check-size.test.mjs` |
+| Headless, signed out | `ci.yml` `perf-gates`, every push and PR | `bash scripts/perf/gate-headless.sh --profile signedOut` |
+| AppImage / `.deb` size | `release.yml` Linux job (main pushes that touch packaging, tags, manual runs) | `node scripts/perf/check-size.mjs installers --bundle <tauri bundle dir>` |
+| Headless, signed-in Home + Movies | lab only, bd-server | `PREXU_QA_PLEX_AUTH=… bash scripts/perf/gate-headless.sh --profile qaHome` |
+
+**Size budgets.** gzip level 9, so the measure is deterministic for a given build. Critical path = the JS/CSS files
+`dist/index.html` loads before first paint (entry, `vendor-react`, `vendor-tauri`, CSS). Margin 5%: a build is
+byte-stable, so 5% (about 30 KB of JS gzip, 5.6 MB of AppImage) is real growth, not noise.
+
+| Metric | Measured | Source | Limit |
+|---|---:|---|---:|
+| JS gzip, all chunks | 607,899 B | `npm run build` on `7dbc006` | 638,293 B |
+| CSS gzip | 12,046 B | same | 12,648 B |
+| Critical path gzip | 211,909 B | same | 222,504 B |
+| AppImage | 117,271,032 B | release run 48665059628 (`bb64281`) | 123,134,583 B |
+| `.deb` | 9,248,728 B | same | 9,711,164 B |
+
+The AppImage is only built by `release.yml` (it compiles LGPL mpv/FFmpeg, about 15 min), which does not run on every
+push or PR. So the installer gate runs whenever a Linux candidate is built, not per PR.
+
+**Headless budgets.** `gate-headless.sh` starts one systemd scope with the BAD-674 low-end limits (`CPUQuota=200%`,
+`MemoryMax=3G`, `MemorySwapMax=1G`, `taskset -c 0-3`): the user manager on bd-server, root systemd through `sudo -n`
+on GitHub runners. `headless-gate.mjs` runs the release app (`--features tauri/custom-protocol`) in Xvfb with Mesa
+software GL, 3 runs, fresh profile each, and gates the **median**. Per run: cold-start timings (window mapped,
+`app_ready` logged, first screen settled = differs from the first frame and then unchanged for 3 polls at 500 ms), then
+20 s settle and 60 s of `/proc` sampling at 1 s: idle CPU % of one core, RSS and PSS summed over the UI, web and
+network processes, web-process RSS (web-process PSS reported, not gated). If no scope can be created, the output says
+`NOT constrained` and limits are multiplied by the BAD-674 unconstrained/low-end ratio (`unconstrainedScale`: CPU 0.89,
+RSS 0.99, settled 1.05).
+
+Margins: memory 10% (3-run spread under 1% in every measurement, so 10% is about 60 MB of growth); timings 50% (home
+settled has about 1.5 s granularity and the window time spread 34% across 3 clean runs, 815-1093 ms); idle CPU 100% (values under 1.2% where one stray
+wake-up moves the figure by 0.1 point; a real idle-work regression is several times larger, see the demo below).
+
+| Profile | Metric | Measured (median of 3) | Source | Limit |
+|---|---|---:|---|---:|
+| signedOut | window / app_ready / settled ms | 1068 / 2422 / 4395 | BAD-643 low-end run on `7dbc006` (BAD-674 did not measure signed out) | 1602 / 3633 / 6593 |
+| signedOut | idle CPU % | 0.37 | same | 0.74 |
+| signedOut | RSS / PSS / web RSS MB | 588 / 384 / 287 | same | 647 / 422 / 316 |
+| qaHome | window / app_ready / settled ms | 804 / 1443 / 7541 | BAD-674 low-end cold start | 1206 / 2165 / 11312 |
+| qaHome | idle CPU % on Home | 1.0 | BAD-674 low-end `idle-home` | 2.0 |
+| qaHome | RSS / PSS on Home MB | 644 / 441 | BAD-674 low-end `idle-home` | 708 / 485 |
+| qaHome | web RSS on Home MB | 337 | BAD-643 low-end run (not in the BAD-674 table) | 371 |
+| qaHome | RSS / PSS after Movies grid MB | 648 / 444 | BAD-674 low-end `movies-scroll` | 713 / 488 |
+| qaHome | web RSS after Movies grid MB | 334 | BAD-643 low-end run | 367 |
+
+BAD-643's own qaHome low-end run on `7dbc006` (3 runs) gave settled 9233 ms, idle CPU 1.09%, RSS 647 / PSS 444 MB on
+Home and 644 / 440 MB after the Movies grid: within every limit above, and within 1% of BAD-674 on memory. Home
+settled is slower than BAD-674's 7541 ms on this build; that is inside the 50% margin and was not investigated here.
+
+**Why signed out in CI.** GitHub runners have neither the QA credential (`PREXU_QA_PLEX_AUTH` is not a repository
+secret, and PR runs from forks would not receive it) nor a route to the QA Plex server. The signed-out gate still
+covers the app shell, startup path, WebKit processes and anything that runs on a timer at the root; Home and Movies-grid
+budgets run on bd-server with `--profile qaHome`. Extending CI to a signed-in Home needs a credential-free Plex stand-in
+and is not done.
+
+**Failing-gate demonstrations (bd-server, low-end scope, 2026-12-11).**
+
+- Inflated build: a 64 KB random-string module imported from `src/main.tsx`. `check-size.mjs bundle` exit 1:
+  `FAIL jsGzipBytes: 674315 B (+10.93%; limit 638293 B)`, `FAIL criticalGzipBytes: 278305 B (+31.33%; limit 222504 B)`.
+- Planted idle timer: `setInterval` that busy-waits 20 ms every 250 ms in `src/main.tsx`, release rebuild. Gate exit 1:
+  `FAIL idleCpuPct: median 8.29 [8.23, 8.29, 8.32] (limit 0.74)`; every other metric passed. The unmodified build
+  passed all metrics in the same session (idle CPU 0.35).
+
+**GPU-only scenarios (manual lab check, not CI).** Playback CPU/GPU, dropped frames and frame times need a real GPU and
+compositor, which no CI runner has. Before a release, or after a change to the player, compositor or WebKit flags,
+run on the GPU lab (nvidia-pc) and compare with the tables in "Linux GPU playback, RTX 5090" and "Dropped-frame
+fallback" below: `scripts/perf/gpu-lab-idle5.sh` (idle Home, hardware GL), `scripts/perf/linux-gpu-scroll-soak.sh` and
+`linux-gpu-detail-soak.sh` (scroll and detail soaks), and the BAD-673 playback runs. Record the result in this file.
+A figure worse than the published one by more than the margins above (memory 10%, CPU or frame time 50%) is a
+regression bead.
+
 ---
 
 # Static footprint (BAD-642, bead `prexu-wl3b.3`)
