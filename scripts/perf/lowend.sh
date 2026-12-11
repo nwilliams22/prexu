@@ -21,6 +21,9 @@ for i in $(seq 1 "$n"); do
       cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
       sc=$1; d=$2; i=$3; cpus=$4; shift 4
       taskset -c "$cpus" node scripts/perf/scenarios.mjs "$sc" --out "$d/tmp$i" "$@"; code=$?
+      # Backstop: if node died without cleaning up (SIGKILL, OOM kill), its detached Xvfb/app/dbus
+      # are still in this scope. Kill everything here except this shell, so nothing outlives the run.
+      for p in $(cat "$cg/cgroup.procs"); do [ "$p" != $$ ] && kill -9 "$p" 2>/dev/null; done
       node -e "
         const fs=require(\"fs\"),cg=process.argv[1];
         const kv=(f)=>Object.fromEntries(fs.readFileSync(cg+\"/\"+f,\"utf8\").trim().split(\"\n\").map(l=>l.split(\" \")).map(([k,v])=>[k,+v]));

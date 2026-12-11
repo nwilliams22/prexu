@@ -11,6 +11,17 @@ import { join, resolve } from 'node:path';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PIN_RE = /^[a-zA-Z0-9]{4,64}$/;
 
+// Every process group a session starts is detached (its own group), so nothing kills it when node
+// dies. Track them here and kill them on any way out: a throw during startup, a normal exit, or a
+// signal (node's default SIGTERM/SIGINT handling skips the callers' `finally { s.stop() }`).
+// A leaked Xvfb here once blocked a whole batch whose quiet gate waits for no Xvfb (BAD-677).
+const liveGroups = new Set();
+const killGroups = (sig, pids = liveGroups) => { for (const pid of pids) { try { process.kill(-pid, sig); } catch {} } };
+process.on('exit', () => killGroups('SIGKILL'));
+for (const [sig, n] of [['SIGTERM', 15], ['SIGINT', 2], ['SIGHUP', 1]]) {
+  process.on(sig, () => { killGroups('SIGTERM'); setTimeout(() => process.exit(128 + n), 1000).unref(); });
+}
+
 export async function startSession({ app, size = '1600x1000', login = true } = {}) {
   const token = process.env.PREXU_QA_PLEX_AUTH;
   if (login && !token) throw new Error('PREXU_QA_PLEX_AUTH not set');
@@ -18,7 +29,21 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
   const root = await mkdtemp(join(tmpdir(), 'prexu-perf-'));
   for (const d of ['bin', 'config', 'data', 'cache']) await mkdir(join(root, d), { recursive: true });
   const children = [];
-  const spawnDet = (cmd, args, opts) => { const c = spawn(cmd, args, { detached: true, ...opts }); children.push(c); return c; };
+  const cleanups = [];
+  const spawnDet = (cmd, args, opts) => {
+    const c = spawn(cmd, args, { detached: true, ...opts });
+    children.push(c); if (c.pid) liveGroups.add(c.pid);
+    c.once('exit', () => liveGroups.delete(c.pid));
+    return c;
+  };
+  try { return await setup(); }
+  catch (e) {
+    for (const f of cleanups) { try { f(); } catch {} }
+    killGroups('SIGTERM', children.map(c => c.pid)); await sleep(500); killGroups('SIGKILL', children.map(c => c.pid));
+    if (!process.env.PERF_KEEP_ROOT) await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    throw e;
+  }
+  async function setup() {
 
   // Display: let Xvfb pick a free number.
   const dispFile = join(root, 'display');
@@ -48,6 +73,7 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
       linked = true; res.end('ok');
     } catch (e) { res.statusCode = 400; res.end('failed'); }
   });
+  cleanups.push(() => bridge.close());
   await new Promise(r => bridge.listen(0, '127.0.0.1', r));
   const port = bridge.address().port;
   await writeFile(join(root, 'bin/xdg-open'),
@@ -59,6 +85,7 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
     DISPLAY: display, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' };
   if (process.env.LD_LIBRARY_PATH) env.LD_LIBRARY_PATH = process.env.LD_LIBRARY_PATH;
   const logFd = await open(join(root, 'app.log'), 'a');
+  cleanups.push(() => { logFd.close().catch(() => {}); });
   let launcher = spawnDet('dbus-run-session', ['--', appPath], { env, stdio: ['ignore', logFd.fd, logFd.fd] });
   let t0 = Date.now();
 
@@ -99,4 +126,5 @@ export async function startSession({ app, size = '1600x1000', login = true } = {
     },
   };
   return s;
+  }
 }
