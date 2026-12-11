@@ -71,6 +71,7 @@ export const paginatedResponseSchema = z.object({
 
 export const plexUserResponseSchema = z.object({
   id: z.number(),
+  uuid: z.string().optional(),
   username: z.string().optional(),
   email: z.string().optional(),
   title: z.string().optional(),

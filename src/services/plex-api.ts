@@ -637,19 +637,23 @@ export async function getServerAccountId(
 
 export interface PlexUser {
   id: number;
+  /** plex.tv account uuid; empty if plex.tv did not send one. */
+  uuid: string;
   username: string;
   email: string;
   friendlyName: string;
   thumb: string;
 }
 
+/** Someone the user may invite to Watch Together. */
 export interface PlexFriend {
-  id: number;
+  /** plex.tv account uuid (lower-case); `home:<id>` for a managed Home user without one. */
+  id: string;
+  /** The name the relay matches an invite against. */
   username: string;
-  email: string;
   friendlyName: string;
   thumb: string;
-  status: string;
+  /** A member of the user's Plex Home. */
   home: boolean;
 }
 
@@ -666,6 +670,7 @@ export async function getPlexUser(authToken: string): Promise<PlexUser> {
   const data = validateResponse(plexUserResponseSchema, rawData, "getPlexUser");
   return {
     id: data.id,
+    uuid: data.uuid ?? "",
     username: data.username ?? data.title ?? "",
     email: data.email ?? "",
     friendlyName: data.friendlyName ?? data.title ?? "",
@@ -673,95 +678,110 @@ export async function getPlexUser(authToken: string): Promise<PlexUser> {
   };
 }
 
-/** /api/v2/friends — mutual Plex social-graph friends (people who friended
- *  you back). Returns [] on a 200 with non-array body or a non-200; throws
- *  on network/parse failure so the caller can decide whether to surface it. */
-async function fetchV2Friends(authToken: string): Promise<PlexFriend[]> {
-  const headers = await getAuthHeaders(authToken);
-  const response = await timedFetch(`${PLEX_TV_API}/friends`, { headers });
-  if (!response.ok) return [];
-  const data = await response.json();
-  if (!Array.isArray(data)) return [];
-  return data.map((f: Record<string, unknown>) => ({
-    id: (f.id as number) ?? 0,
-    username: (f.username as string) ?? (f.title as string) ?? "",
-    email: (f.email as string) ?? "",
-    friendlyName: (f.friendlyName as string) ?? (f.title as string) ?? "",
-    thumb: (f.thumb as string) ?? "",
-    status: (f.status as string) ?? "accepted",
-    home: (f.home as boolean) ?? false,
-  }));
-}
+const COMMUNITY_API = "https://community.plex.tv/api";
+const FRIENDS_QUERY = "query { allFriendsV2 { user { id username displayName avatar } } }";
 
-/** /api/users (v1 XML) — users you have shared a library with (whether or
- *  not they are mutual social friends). Returns [] on non-200; throws on
- *  network/parse failure. */
-async function fetchV1SharedUsers(authToken: string): Promise<PlexFriend[]> {
+/** community.plex.tv `allFriendsV2` — the token holder's accepted Plex
+ *  friends. `user.id` is the plex.tv account uuid. Throws on a non-200, a
+ *  GraphQL error or an unexpected body so the caller can report it.
+ *  (`plex.tv/api/v2/friends` answers 410 Gone since late 2026.) */
+async function fetchCommunityFriends(authToken: string): Promise<PlexFriend[]> {
   const headers = await getAuthHeaders(authToken);
-  const xmlHeaders = { ...headers, Accept: "application/xml" };
-  const response = await timedFetch("https://plex.tv/api/users", {
-    headers: xmlHeaders,
+  const response = await timedFetch(COMMUNITY_API, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ query: FRIENDS_QUERY }),
   });
-  if (!response.ok) return [];
-  const xml = await response.text();
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xml, "text/xml");
-  const userElements = doc.querySelectorAll("User");
-  return Array.from(userElements).map((el) => ({
-    id: parseInt(el.getAttribute("id") ?? "0", 10),
-    username: el.getAttribute("username") ?? el.getAttribute("title") ?? "",
-    email: el.getAttribute("email") ?? "",
-    friendlyName:
-      el.getAttribute("friendlyName") ?? el.getAttribute("title") ?? "",
-    thumb: el.getAttribute("thumb") ?? "",
-    status: el.getAttribute("status") ?? "accepted",
-    home: el.getAttribute("home") === "1",
-  }));
+  if (!response.ok) {
+    throw new Error(`friends lookup failed: ${response.status}`);
+  }
+  const body = (await response.json()) as {
+    data?: { allFriendsV2?: Array<{ user?: Record<string, unknown> }> };
+  };
+  const list = body?.data?.allFriendsV2;
+  if (!Array.isArray(list)) throw new Error("unexpected friends response");
+  const friends: PlexFriend[] = [];
+  for (const entry of list) {
+    const u = entry?.user;
+    const id = typeof u?.id === "string" ? u.id.toLowerCase() : "";
+    const username = typeof u?.username === "string" ? u.username : "";
+    if (!id || !username) continue;
+    friends.push({
+      id,
+      username,
+      friendlyName: typeof u?.displayName === "string" ? u.displayName : "",
+      thumb: typeof u?.avatar === "string" ? u.avatar : "",
+      home: false,
+    });
+  }
+  return friends;
 }
 
 /**
- * Fetch the user's Plex Watch-Together-eligible friend list.
+ * Fetch the people the user may invite to Watch Together: accepted Plex
+ * friends (community.plex.tv `allFriendsV2`) and members of the user's Plex
+ * Home, minus the user. This is the same set the relay checks an invite
+ * against (`relay-server/src/plex_auth.rs`), so the picker never offers
+ * someone the relay refuses. Shared-library users who are not friends are
+ * not invitable and are not listed.
  *
- * Merges TWO different Plex APIs because each surfaces a different subset:
- *   - /api/v2/friends   → mutual Plex social-graph friends
- *   - /api/users (v1)   → people the user has shared their server with
+ * A Home member is listed by username, or by title for a managed user with
+ * no username (the relay matches the same name). De-duplicated by account
+ * uuid; a friend entry wins over the Home entry for the same account.
  *
- * Plex Web aggregates both. Pre-prexu-0wq the code only called v2 (with v1
- * as a fallback ONLY if v2 threw) which silently truncated the list — users
- * who were shared-with but not mutually friended were invisible. Now both
- * run in parallel and are merged by `id` (v2 wins on duplicate since it's
- * the canonical newer API).
- *
- * Returns whatever subset succeeded if one endpoint fails. Throws only when
- * BOTH endpoints fail — preserves the old single-error behavior for the
- * worst case.
+ * Returns whichever half succeeded; throws only when both fail.
  */
 export async function getPlexFriends(
   authToken: string
 ): Promise<PlexFriend[]> {
-  const [v2Result, v1Result] = await Promise.allSettled([
-    fetchV2Friends(authToken),
-    fetchV1SharedUsers(authToken),
+  const [friendsResult, homeResult, selfResult] = await Promise.allSettled([
+    fetchCommunityFriends(authToken),
+    getHomeUsers(authToken, true),
+    getPlexUser(authToken),
   ]);
 
-  const v2 = v2Result.status === "fulfilled" ? v2Result.value : [];
-  const v1 = v1Result.status === "fulfilled" ? v1Result.value : [];
-
-  if (v2Result.status === "rejected" && v1Result.status === "rejected") {
-    const v2Err = v2Result.reason instanceof Error
-      ? v2Result.reason.message
-      : String(v2Result.reason);
-    const v1Err = v1Result.reason instanceof Error
-      ? v1Result.reason.message
-      : String(v1Result.reason);
-    throw new Error(`Failed to fetch friends (v2: ${v2Err}; v1: ${v1Err})`);
+  if (friendsResult.status === "rejected" && homeResult.status === "rejected") {
+    const msg = (r: unknown) => (r instanceof Error ? r.message : String(r));
+    throw new Error(
+      `Failed to fetch friends (friends: ${msg(friendsResult.reason)}; home: ${msg(homeResult.reason)})`,
+    );
+  }
+  if (friendsResult.status === "rejected") {
+    void logger.warn("api", "friends lookup failed; listing Plex Home only", friendsResult.reason);
+  }
+  if (homeResult.status === "rejected") {
+    void logger.warn("api", "Plex Home lookup failed; listing friends only", homeResult.reason);
   }
 
-  // Merge: v2 entries first (they win on id-collision since Map.set is last-
-  // write-wins and we set v1 after, but reversing the order keeps v2 fields).
-  const byId = new Map<number, PlexFriend>();
-  for (const u of v1) byId.set(u.id, u);
-  for (const u of v2) byId.set(u.id, u); // v2 overrides v1 on dup
+  const self = selfResult.status === "fulfilled" ? selfResult.value : null;
+  const selfUuid = self?.uuid.toLowerCase() ?? "";
+  const selfName = self?.username.toLowerCase() ?? "";
+
+  const byId = new Map<string, PlexFriend>();
+  if (homeResult.status === "fulfilled") {
+    for (const h of homeResult.value) {
+      const uuid = h.uuid.toLowerCase();
+      const username = h.username || h.title;
+      if (!username) continue;
+      if ((selfUuid && uuid === selfUuid) || (!uuid && username.toLowerCase() === selfName)) {
+        continue;
+      }
+      const id = uuid || `home:${h.id}`;
+      byId.set(id, {
+        id,
+        username,
+        friendlyName: h.title !== username ? h.title : "",
+        thumb: h.thumb,
+        home: true,
+      });
+    }
+  }
+  if (friendsResult.status === "fulfilled") {
+    for (const f of friendsResult.value) {
+      if (selfUuid && f.id === selfUuid) continue;
+      byId.set(f.id, { ...f, home: byId.has(f.id) });
+    }
+  }
   return Array.from(byId.values());
 }
 

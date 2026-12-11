@@ -23,19 +23,6 @@ function jsonResponse(data: unknown, status = 200): Response {
   return make();
 }
 
-function xmlResponse(xml: string, status = 200): Response {
-  const make = (): Response =>
-    ({
-      ok: status >= 200 && status < 300,
-      status,
-      statusText: status === 200 ? "OK" : "Error",
-      json: () => Promise.reject(new Error("not json")),
-      text: () => Promise.resolve(xml),
-      clone: make,
-    }) as unknown as Response;
-  return make();
-}
-
 describe("plex-api", () => {
   beforeEach(() => {
     mockFetch.mockReset();
@@ -648,115 +635,120 @@ describe("plex-api", () => {
     });
   });
 
-  // ── getPlexFriends (prexu-0wq: merges v2 friends + v1 shared users) ──
+  // ── getPlexFriends (prexu-9a2z: allFriendsV2 + Plex Home, same set as the relay) ──
 
   describe("getPlexFriends", () => {
-    /** Route mockFetch by URL so the order of v2/v1 resolution doesn't matter. */
+    const SELF = { id: 7, uuid: "SELF-UUID", username: "host", title: "Host" };
+
+    /** Route mockFetch by URL so resolution order doesn't matter. */
     function setupFetch(routes: {
-      v2?: () => Promise<Response>;
-      v1?: () => Promise<Response>;
+      friends?: () => Promise<Response>;
+      home?: () => Promise<Response>;
+      self?: () => Promise<Response>;
     }) {
       mockFetch.mockImplementation((url: string) => {
-        if (typeof url === "string" && url.includes("/api/v2/friends")) {
-          return routes.v2?.() ?? Promise.reject(new Error("v2 not stubbed"));
+        if (url === "https://community.plex.tv/api") {
+          return routes.friends?.() ?? Promise.reject(new Error("friends not stubbed"));
         }
-        if (typeof url === "string" && url.includes("/api/users")) {
-          return routes.v1?.() ?? Promise.reject(new Error("v1 not stubbed"));
+        if (url.endsWith("/api/v2/home/users")) {
+          return routes.home?.() ?? Promise.resolve(new Response("", { status: 401 }));
+        }
+        if (url.endsWith("/api/v2/user")) {
+          return routes.self?.() ?? Promise.resolve(jsonResponse(SELF));
         }
         return Promise.reject(new Error(`Unexpected URL: ${url}`));
       });
     }
 
-    it("merges v2 friends + v1 shared users, de-duped by id (v2 wins on collision)", async () => {
+    const community = (users: Array<Record<string, unknown>>) =>
+      jsonResponse({ data: { allFriendsV2: users.map((user) => ({ user })) } });
+
+    it("lists allFriendsV2 friends and Home members, minus the user, de-duped by uuid", async () => {
       setupFetch({
-        v2: () =>
+        friends: () =>
           Promise.resolve(
-            jsonResponse([
-              { id: 1, username: "alice-v2", email: "a@v2", friendlyName: "Alice V2", thumb: "t1" },
-              { id: 2, username: "bob", email: "b@e", friendlyName: "Bob", thumb: "t2" },
+            community([
+              { id: "AAA", username: "alice", displayName: "Alice", avatar: "a.png" },
+              { id: "bbb", username: "bob", displayName: "", avatar: "" },
             ]),
           ),
-        v1: () =>
+        home: () =>
           Promise.resolve(
-            xmlResponse(`<?xml version="1.0"?><MediaContainer>
-              <User id="1" username="alice-v1" email="a@v1" friendlyName="Alice V1" thumb="t1v1" status="accepted" home="0" />
-              <User id="3" username="carol" email="c@e" friendlyName="Carol" thumb="t3" status="accepted" home="0" />
-            </MediaContainer>`),
+            jsonResponse({
+              users: [
+                { id: 7, uuid: "self-uuid", username: "host", title: "Host" },
+                { id: 8, uuid: "aaa", username: "alice", title: "Alice" },
+                { id: 9, uuid: "kid-uuid", username: null, title: "Kid" },
+              ],
+            }),
           ),
       });
 
       const friends = await getPlexFriends("token");
-
-      // 3 unique users: alice (1), bob (2), carol (3)
-      expect(friends).toHaveLength(3);
       const byId = Object.fromEntries(friends.map((f) => [f.id, f]));
-      // v2 wins for alice (collision on id=1)
-      expect(byId[1].username).toBe("alice-v2");
-      expect(byId[1].friendlyName).toBe("Alice V2");
-      // bob comes from v2 only
-      expect(byId[2].username).toBe("bob");
-      // carol comes from v1 only
-      expect(byId[3].username).toBe("carol");
+      expect(Object.keys(byId).sort()).toEqual(["aaa", "bbb", "kid-uuid"]);
+      expect(byId.aaa).toMatchObject({ username: "alice", friendlyName: "Alice", thumb: "a.png", home: true });
+      expect(byId.bbb).toMatchObject({ username: "bob", home: false });
+      // A managed user is invited by title, as the relay matches it.
+      expect(byId["kid-uuid"]).toMatchObject({ username: "Kid", home: true });
     });
 
-    it("returns v1 results when v2 fails", async () => {
-      setupFetch({
-        v2: () => Promise.reject(new Error("v2 down")),
-        v1: () =>
-          Promise.resolve(
-            xmlResponse(`<?xml version="1.0"?><MediaContainer>
-              <User id="3" username="carol" email="c@e" friendlyName="Carol" thumb="t3" status="accepted" home="0" />
-            </MediaContainer>`),
-          ),
-      });
+    it("never calls the retired /api/v2/friends or the shared-users list", async () => {
+      setupFetch({ friends: () => Promise.resolve(community([])) });
+      await getPlexFriends("token");
+      const urls = mockFetch.mock.calls.map((c) => String(c[0]));
+      expect(urls.some((u) => u.includes("/api/v2/friends"))).toBe(false);
+      expect(urls.some((u) => u.endsWith("plex.tv/api/users"))).toBe(false);
+    });
 
+    it("sends the allFriendsV2 query as a POST with the Plex token", async () => {
+      setupFetch({ friends: () => Promise.resolve(community([])) });
+      await getPlexFriends("token");
+      const call = mockFetch.mock.calls.find((c) => c[0] === "https://community.plex.tv/api");
+      const init = call?.[1] as RequestInit;
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(String(init.body)).query).toContain("allFriendsV2");
+      expect((init.headers as Record<string, string>)["X-Plex-Token"]).toBe("token");
+    });
+
+    it("lists Home members when the friends lookup fails", async () => {
+      setupFetch({
+        friends: () => Promise.resolve(new Response("", { status: 500 })),
+        home: () =>
+          Promise.resolve(jsonResponse({ users: [{ id: 9, uuid: "kid", username: "kidname", title: "Kid" }] })),
+      });
       const friends = await getPlexFriends("token");
-      expect(friends).toHaveLength(1);
-      expect(friends[0].username).toBe("carol");
+      expect(friends.map((f) => f.username)).toEqual(["kidname"]);
     });
 
-    it("returns v2 results when v1 fails", async () => {
-      setupFetch({
-        v2: () =>
-          Promise.resolve(
-            jsonResponse([
-              { id: 1, username: "alice", email: "a@e", friendlyName: "Alice", thumb: "t1" },
-            ]),
-          ),
-        v1: () => Promise.reject(new Error("v1 down")),
-      });
-
+    it("lists friends when the user is in no Plex Home", async () => {
+      setupFetch({ friends: () => Promise.resolve(community([{ id: "c", username: "carol" }])) });
       const friends = await getPlexFriends("token");
-      expect(friends).toHaveLength(1);
-      expect(friends[0].username).toBe("alice");
+      expect(friends.map((f) => f.username)).toEqual(["carol"]);
     });
 
-    it("throws a combined error when both endpoints fail", async () => {
+    it("throws when both the friends and Home lookups fail", async () => {
       setupFetch({
-        v2: () => Promise.reject(new Error("v2 down")),
-        v1: () => Promise.reject(new Error("v1 down")),
+        friends: () => Promise.reject(new Error("friends down")),
+        home: () => Promise.reject(new Error("home down")),
       });
-
-      await expect(getPlexFriends("token")).rejects.toThrow(/v2 down/);
-      await expect(getPlexFriends("token")).rejects.toThrow(/v1 down/);
+      await expect(getPlexFriends("token")).rejects.toThrow(/friends down.*home down/);
     });
 
-    it("REGRESSION (prexu-0wq): v2 returning 200 with empty array does NOT prevent v1 from contributing", async () => {
-      // Pre-fix behavior: v2 200 + empty array → return [] without ever trying v1.
-      // Post-fix: v1 results are merged in too.
+    it("treats a GraphQL error body as a failed friends lookup", async () => {
       setupFetch({
-        v2: () => Promise.resolve(jsonResponse([])),
-        v1: () =>
-          Promise.resolve(
-            xmlResponse(`<?xml version="1.0"?><MediaContainer>
-              <User id="3" username="carol" email="c@e" friendlyName="Carol" thumb="t3" status="accepted" home="0" />
-            </MediaContainer>`),
-          ),
+        friends: () => Promise.resolve(jsonResponse({ errors: [{ message: "nope" }] })),
+        home: () => Promise.reject(new Error("home down")),
       });
+      await expect(getPlexFriends("token")).rejects.toThrow(/unexpected friends response/);
+    });
 
+    it("skips friend entries without an id or username", async () => {
+      setupFetch({
+        friends: () => Promise.resolve(community([{ id: "", username: "x" }, { id: "y" }, { id: "z", username: "zed" }])),
+      });
       const friends = await getPlexFriends("token");
-      expect(friends).toHaveLength(1);
-      expect(friends[0].username).toBe("carol");
+      expect(friends.map((f) => f.id)).toEqual(["z"]);
     });
   });
 

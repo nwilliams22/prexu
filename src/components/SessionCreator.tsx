@@ -35,7 +35,7 @@ function SessionCreator({
     new Set()
   );
   const [filter, setFilter] = useState("");
-  const [failedAvatars, setFailedAvatars] = useState<Set<number>>(new Set());
+  const [failedAvatars, setFailedAvatars] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);

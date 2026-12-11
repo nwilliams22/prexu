@@ -71,6 +71,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-address cap is off with `--insecure-behind-proxy`, where every client
   shares the proxy's address.
 
+### Watch Together
+
+- The invite picker lists your accepted Plex friends (from
+  `community.plex.tv`) and your Plex Home members — the same people the relay
+  lets you invite. It no longer calls plex.tv `/api/v2/friends`, which now
+  answers 410 Gone and left the list holding only people you share a library
+  with. Shared-library users who are not friends are no longer listed, because
+  the relay refuses invites to them.
+
 ### File info
 
 - **File Info** for movies and episodes, from the right-click menu and a button
