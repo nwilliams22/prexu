@@ -269,13 +269,13 @@ describe("HeroSlideshow", () => {
     expect(backdrops.length).toBe(1);
   });
 
-  it("mounts additional backdrops as slides are actually visited", () => {
+  it("keeps only the active backdrop and the outgoing one during its fade (BAD-677)", () => {
     render(
       <HeroSlideshow
         slides={[
-          makeSlide({ ratingKey: "1", title: "First" }),
-          makeSlide({ ratingKey: "2", title: "Second" }),
-          makeSlide({ ratingKey: "3", title: "Third" }),
+          makeSlide({ ratingKey: "1", title: "First", backdropUrl: "https://example.com/1.jpg" }),
+          makeSlide({ ratingKey: "2", title: "Second", backdropUrl: "https://example.com/2.jpg" }),
+          makeSlide({ ratingKey: "3", title: "Third", backdropUrl: "https://example.com/3.jpg" }),
         ]}
       />,
     );
@@ -284,9 +284,98 @@ describe("HeroSlideshow", () => {
 
     fireEvent.click(screen.getByLabelText("Go to slide 2"));
 
-    // Slide 2 has now actually been visited, so its backdrop mounts too —
-    // slide 3 (never visited) still doesn't.
-    expect(screen.getAllByTestId("hero-backdrop").length).toBe(2);
+    // Incoming first (opacity 1), outgoing after it (fading to 0) so it
+    // paints on top of the new art.
+    let backdrops = screen.getAllByTestId("hero-backdrop");
+    expect(backdrops.map((b) => b.getAttribute("src"))).toEqual([
+      "https://example.com/2.jpg",
+      "https://example.com/1.jpg",
+    ]);
+    expect(backdrops.map((b) => b.style.opacity)).toEqual(["1", "0"]);
+
+    // The fade ends: only the active backdrop stays mounted.
+    fireEvent.transitionEnd(backdrops[1]!);
+    expect(screen.getAllByTestId("hero-backdrop").length).toBe(1);
+
+    // Slide 3, then back to 1: never more than two mounted, and with no
+    // transitionend (animations off) the fallback timer unmounts the old one.
+    fireEvent.click(screen.getByLabelText("Go to slide 3"));
+    fireEvent.click(screen.getByLabelText("Go to slide 1"));
+    backdrops = screen.getAllByTestId("hero-backdrop");
+    expect(backdrops.length).toBe(2);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getAllByTestId("hero-backdrop").map((b) => b.getAttribute("src"))).toEqual([
+      "https://example.com/1.jpg",
+    ]);
+  });
+
+  it("stops rotating while the window is hidden (BAD-677)", () => {
+    render(
+      <HeroSlideshow
+        slides={[
+          makeSlide({ ratingKey: "1", title: "First" }),
+          makeSlide({ ratingKey: "2", title: "Second" }),
+        ]}
+      />,
+    );
+    const vis = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    act(() => {
+      vi.advanceTimersByTime(20000);
+    });
+    expect(screen.getByText("First")).toBeInTheDocument();
+
+    vis.mockReturnValue("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(screen.getByText("Second")).toBeInTheDocument();
+    vis.mockRestore();
+  });
+
+  it("stops rotating while the hero is scrolled out of view (BAD-677)", () => {
+    let fire: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+    const Original = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        fire = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+    try {
+      render(
+        <HeroSlideshow
+          slides={[
+            makeSlide({ ratingKey: "1", title: "First" }),
+            makeSlide({ ratingKey: "2", title: "Second" }),
+          ]}
+        />,
+      );
+      act(() => fire!([{ isIntersecting: false }]));
+      act(() => {
+        vi.advanceTimersByTime(20000);
+      });
+      expect(screen.getByText("First")).toBeInTheDocument();
+      act(() => fire!([{ isIntersecting: true }]));
+      act(() => {
+        vi.advanceTimersByTime(8000);
+      });
+      expect(screen.getByText("Second")).toBeInTheDocument();
+    } finally {
+      globalThis.IntersectionObserver = Original;
+    }
   });
 
   it("gives the mounted backdrop <img> a decoding=\"async\" hint so decode never blocks a commit (prexu-200v)", () => {

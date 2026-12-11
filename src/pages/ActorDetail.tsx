@@ -11,6 +11,8 @@ import { useFrequentCollaborators } from "../hooks/useFrequentCollaborators";
 import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { calcAge, getYear } from "../utils/actor-helpers";
 import { getImageUrl } from "../services/plex-library";
+import { useBackdropWidth } from "../hooks/useBackdropWidth";
+import { backdropHeightFor } from "../services/plex-library/images";
 import { getTmdbImageUrl, type TmdbCreditEntry } from "../services/tmdb";
 import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
@@ -62,6 +64,8 @@ function ActorDetailView({
   const mobile = isMobile(bp);
   const tablet = isTabletOrBelow(bp) && !mobile;
   useScrollRestoration();
+  // Hero art at display size, not a fixed 1920x1080 (BAD-677).
+  const backdropW = useBackdropWidth();
 
   const thumbPath = (location.state as { thumb?: string } | null)?.thumb;
 
@@ -242,7 +246,7 @@ function ActorDetailView({
   const heroArtItem = [...plex.movies, ...plex.shows].find((i) => i.art);
   const heroArtUrl =
     heroArtItem && server
-      ? getImageUrl(server.uri, server.accessToken, heroArtItem.art, 1920, 1080)
+      ? getImageUrl(server.uri, server.accessToken, heroArtItem.art, backdropW, backdropHeightFor(backdropW))
       : null;
 
   return (

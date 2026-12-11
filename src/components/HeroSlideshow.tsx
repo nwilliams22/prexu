@@ -26,6 +26,8 @@ interface HeroSlideshowProps {
 }
 
 const AUTO_ROTATE_MS = 8000;
+/** Unmounts the outgoing backdrop if its fade never reports an end. */
+const LEAVING_FALLBACK_MS = 1000;
 
 function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
   const bp = useBreakpoint();
@@ -66,33 +68,54 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
     });
   }, []);
 
-  // Backdrops are expensive to paint (each is a full 1920x1080 image), and
-  // this component used to mount a <div> for EVERY slide up front (up to
-  // 10 for the dashboard's hero) just to get an instant opacity-crossfade
-  // between them — all of those images started downloading/decoding on the
-  // very first commit. That first commit is exactly what React Router's
-  // startTransition-wrapped navigation waits on before it can show the new
-  // route at all (see Dashboard.tsx), so paying for 10 backdrops instead of
-  // 1 directly added to the route-transition stall (prexu-r56j).
-  //
-  // Fix: only ever mount a backdrop element for slides the user has actually
-  // reached (`visitedIndices`), which starts as just the first slide. The
-  // "preload next" effect below still warms the upcoming slide's image via
-  // `new Image()` (a plain network+decode fetch, no DOM/paint cost), so by
-  // the time rotation/dot-click actually advances to it, its backdrop
-  // mounts already-cache-warm and still crossfades smoothly against
-  // whichever slides are already visited. The only visible trade-off: the
-  // very first time a given slide is reached, it appears via a plain
-  // mount (no fade-IN) while the outgoing slide still fades out normally —
-  // once visited, a slide crossfades both ways for the rest of the mount.
-  const [visitedIndices, setVisitedIndices] = useState<Set<number>>(
-    () => new Set([0]),
-  );
+  // Backdrops are expensive to paint (each is a full-window decoded image).
+  // Only two are ever mounted: the active slide and, for one cross-fade, the
+  // slide it replaces (BAD-677). Earlier every slide visited so far stayed
+  // mounted at opacity 0 (prexu-r56j), so after one rotation of the
+  // dashboard's 10 slides the hero held 10 full-window decoded bitmaps and
+  // 10 composited layers for the rest of the visit, which is real memory and
+  // compositing cost on integrated graphics. The "preload next" effect below
+  // warms the upcoming image with `new Image()`, so the incoming slide mounts
+  // cache-warm underneath the outgoing one, and the outgoing one fades out on
+  // top: the same cross-fade, one extra layer for 240 ms instead of N forever.
+  const [leavingIndex, setLeavingIndex] = useState<number | null>(null);
+  const shownIndexRef = useRef(activeIndex);
   useEffect(() => {
-    setVisitedIndices((prev) =>
-      prev.has(activeIndex) ? prev : new Set(prev).add(activeIndex),
-    );
+    const prev = shownIndexRef.current;
+    shownIndexRef.current = activeIndex;
+    if (prev === activeIndex) return;
+    setLeavingIndex(prev);
+    // Fallback for when the fade does not run (animations off sets
+    // `transition: none`, so no transitionend fires).
+    const t = setTimeout(() => setLeavingIndex(null), LEAVING_FALLBACK_MS);
+    return () => clearTimeout(t);
   }, [activeIndex]);
+
+  // Rotation stops while nobody can see it (BAD-677): window hidden or
+  // minimised, or the hero scrolled out of view. Each rotation decodes and
+  // composites a full-window image; doing that every 8 s off-screen is pure
+  // cost on a slow machine.
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [pageHidden, setPageHidden] = useState(
+    () => typeof document !== "undefined" && document.visibilityState === "hidden",
+  );
+  const [offscreen, setOffscreen] = useState(false);
+  useEffect(() => {
+    const onVis = () => setPageHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  const hasSlides = slides.length > 0;
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      if (e) setOffscreen(!e.isIntersecting);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasSlides]);
 
   // Preload next image
   useEffect(() => {
@@ -109,11 +132,11 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
   const movingBackdrops = useVisualEffects().switches.backdrops;
   const scheduleNext = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (isPaused || !movingBackdrops || slides.length <= 1) return;
+    if (isPaused || pageHidden || offscreen || !movingBackdrops || slides.length <= 1) return;
     timerRef.current = setTimeout(() => {
       setActiveIndex((prev) => (prev + 1) % slides.length);
     }, AUTO_ROTATE_MS);
-  }, [isPaused, movingBackdrops, slides.length]);
+  }, [isPaused, pageHidden, offscreen, movingBackdrops, slides.length]);
 
   useEffect(() => {
     scheduleNext();
@@ -152,6 +175,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
 
   return (
     <div
+      ref={containerRef}
       style={{ ...styles.container, height: heroHeight }}
       onMouseEnter={() => {
         setIsPaused(true);
@@ -165,32 +189,35 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
       aria-label="Featured content slideshow"
       aria-roledescription="carousel"
     >
-      {/* Backdrop images — only slides actually visited so far are mounted
-          (prexu-r56j); the active one is visible, the rest are kept
-          around at opacity 0 so crossfades stay smooth on repeat visits.
-          A real <img> (rather than a CSS background-image div) so
-          decoding="async" can hint the browser to never let this image's
-          decode block a commit/paint (prexu-200v) — object-fit:cover +
-          absolute positioning reproduce the same full-bleed backdrop look. */}
-      {slides.map((s, i) =>
-        visitedIndices.has(i) ? (
+      {/* Backdrop images: the active slide, plus the slide it replaced while
+          that one fades out on top (BAD-677). A real <img> (rather than a CSS
+          background-image div) so decoding="async" can hint the browser to
+          never let this image's decode block a commit/paint (prexu-200v). */}
+      {/* Active first, outgoing after it, so the outgoing one paints on top
+          of the incoming art but still under the gradient and the text. */}
+      {(leavingIndex === null || leavingIndex === activeIndex
+        ? [activeIndex]
+        : [activeIndex, leavingIndex]
+      ).map((i) => {
+        const s = slides[i];
+        if (!s) return null;
+        const active = i === activeIndex;
+        return (
           <img
             key={s.ratingKey}
             src={s.backdropUrl}
             alt=""
             decoding="async"
-            loading={i === activeIndex ? "eager" : "lazy"}
+            loading="eager"
             data-testid="hero-backdrop"
             className="hero-backdrop"
             onLoad={i === 0 ? handleFirstBackdropLoad : undefined}
-            style={{
-              ...styles.backdrop,
-              opacity: i === activeIndex ? 1 : 0,
-            }}
-            aria-hidden={i !== activeIndex}
+            onTransitionEnd={active ? undefined : () => setLeavingIndex(null)}
+            style={{ ...styles.backdrop, opacity: active ? 1 : 0 }}
+            aria-hidden={!active}
           />
-        ) : null,
-      )}
+        );
+      })}
 
       {/* Gradient overlay */}
       <div style={styles.gradient} />

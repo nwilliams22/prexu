@@ -17,6 +17,8 @@ import {
   getCollectionItems,
   getImageUrl,
 } from "../services/plex-library";
+import { useBackdropWidth } from "../hooks/useBackdropWidth";
+import { backdropHeightFor } from "../services/plex-library/images";
 import { getInitials } from "../utils/text-format";
 import LoadingGrid from "../components/LoadingGrid";
 import ProgressBar from "../components/ProgressBar";
@@ -462,6 +464,8 @@ export function CollectionItemsList({
 function CollectionDetail() {
   const { collectionKey } = useParams<{ collectionKey: string }>();
   const { server } = useAuth();
+  // Page art at display size, not a fixed 1920x1080 (BAD-677).
+  const backdropW = useBackdropWidth();
   const navigate = useNavigate();
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
@@ -516,7 +520,7 @@ function CollectionDetail() {
   const posterUrl = (thumb: string) =>
     getImageUrl(server.uri, server.accessToken, thumb, 300, 450);
   const artUrl = (path: string) =>
-    getImageUrl(server.uri, server.accessToken, path, 1920, 1080);
+    getImageUrl(server.uri, server.accessToken, path, backdropW, backdropHeightFor(backdropW));
 
   const subtypeLabel =
     collection?.subtype === "show"

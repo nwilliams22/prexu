@@ -10,6 +10,8 @@ import { useSeasonCast } from "../hooks/useSeasonCast";
 import { useSeasonSwitch } from "../hooks/useSeasonSwitch";
 import { useMediaContextMenu } from "../hooks/useMediaContextMenu";
 import { getImageUrl, getPlaceholderUrl, getImageSrcSet, getAllShowEpisodes } from "../services/plex-library";
+import { useBackdropWidth } from "../hooks/useBackdropWidth";
+import { backdropHeightFor } from "../services/plex-library/images";
 import BulkDownloadButton from "../components/detail/BulkDownloadButton";
 import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
@@ -107,9 +109,12 @@ function ItemDetail() {
   // only renders once `server` is non-null.
   const serverUri = server?.uri ?? "";
   const serverToken = server?.accessToken ?? "";
+  // Hero art at display size, not a fixed 1920x1080 (BAD-677).
+  const backdropW = useBackdropWidth();
   const artUrl = useCallback(
-    (path: string) => getImageUrl(serverUri, serverToken, path, 1920, 1080),
-    [serverUri, serverToken],
+    (path: string) =>
+      getImageUrl(serverUri, serverToken, path, backdropW, backdropHeightFor(backdropW)),
+    [serverUri, serverToken, backdropW],
   );
   const posterUrl = useCallback(
     (path: string) => getImageUrl(serverUri, serverToken, path, 300, 450),

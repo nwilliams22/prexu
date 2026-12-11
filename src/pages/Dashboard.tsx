@@ -44,6 +44,8 @@ import type {
   GroupedRecentItem,
 } from "../types/library";
 import { getItemMediaBadges } from "../utils/media-badges";
+import { useBackdropWidth } from "../hooks/useBackdropWidth";
+import { backdropHeightFor } from "../services/plex-library/images";
 
 /** Inline error state for a single dashboard section. */
 function SectionError({
@@ -437,6 +439,9 @@ function Dashboard() {
         ) ?? null
       : null;
 
+  // Hero art at display size, not a fixed 1920x1080 (BAD-677).
+  const backdropW = useBackdropWidth();
+
   if (!server) return null;
 
   const posterUrl = (thumb: string) =>
@@ -447,7 +452,7 @@ function Dashboard() {
     getImageSrcSet(server.uri, server.accessToken, thumb, 300);
 
   const backdropUrl = (art: string) =>
-    getImageUrl(server.uri, server.accessToken, art, 1920, 1080);
+    getImageUrl(server.uri, server.accessToken, art, backdropW, backdropHeightFor(backdropW));
 
   // Build hero slides: Continue Watching items + top-rated unwatched movies.
   // Memoised so the filter+sort does not re-run on every render (prexu-bgz.16).
@@ -493,7 +498,7 @@ function Dashboard() {
     }
 
     return slides;
-  }, [onDeck, recentMovies, dismissedKeys]);
+  }, [onDeck, recentMovies, dismissedKeys, backdropW]);
 
   /** Build onDeck-specific extra items (Remove from Continue Watching). */
   const onDeckExtras = (item: PlexMediaItem) => {
