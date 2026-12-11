@@ -64,6 +64,9 @@ jobs:
       - name: Perf size gate negative controls
         run: node --test scripts/perf/check-size.test.mjs
 
+      - name: Perf frame-time summary
+        run: node --test scripts/perf/frames.test.mjs
+
       - name: Windows click timing negative controls
         run: node --test scripts/windows-composition/click-timing.test.mjs
 

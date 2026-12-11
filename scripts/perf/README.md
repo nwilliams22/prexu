@@ -47,6 +47,19 @@ Visual effects: Auto resolves to Reduced under Xvfb, so set `PERF_FX_LEVEL=full|
 `PERF_FX_OVERRIDES='{"backdrops":false}'` (switches `animations`, `blur`, `backdrops`) to turn single effects off on
 top of it. `lowend.sh` passes both into its scope; `LOWEND_OUT` changes its results directory.
 
+Frame times: add `--frames` (`lowend.sh <scenario> 3 --frames`) to record every screen update on the session's Xvfb
+display while the scenario samples. `xframes.c` (built with `cc` into the run's profile; needs the libX11/libXdamage/
+libXfixes headers) timestamps X DAMAGE on the root window; `frames.mjs` splits the recording at still gaps over 250 ms
+and reports `fpsActive`, frame-interval p50/p95/p99/max and the share over 16.7/33.3/50 ms to `<scenario>-frames.json`
+(`run<i>-frames.json` under `lowend.sh`, folded into `summary.json` as `frames.*`). Nothing is injected into the app.
+These are delivered-update intervals of software rendering without vsync, not GPU frame times. The recorder costs a
+little CPU in the cgroup (not in the app's `cpuPct`), so compare CPU between runs with the same flag.
+
+`player-overlay`: Movies library > first card > Play in the native player (software decode, llvmpipe), then every
+15 s the mouse moves over the video so the overlay shows and is left still so it hides; playback that ends is restarted.
+With `--frames` the frames file also carries the app's own `[player:stats]` mpv figures (`mpv.renderMsP95Median`,
+`mpv.frameDrops`, `mpv.plays`).
+
 ## CI regression gates (check-size.mjs, gate-headless.sh)
 
 Budgets: `budgets.json` (one file), justified in `docs/performance.md` "CI regression gates".

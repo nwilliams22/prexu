@@ -2,6 +2,7 @@
 # Low-end profile run (BAD-674): the whole process tree (Xvfb, driver, sampler, Prexu, WebKit, mpv)
 # runs in ONE transient systemd scope. One scope per run, so cgroup counters are per run.
 #   scripts/perf/lowend.sh <scenario> [N=3] [extra scenarios.mjs args]
+#   e.g. scripts/perf/lowend.sh player-overlay 3 --frames   (frame times in run<i>-frames.json)
 # Profile: 4 pinned CPUs, CPUQuota=200%, MemoryMax=3G, MemorySwapMax=1G.
 # AllowedCPUs= needs the cpuset controller, which the user manager on bd-server does not delegate
 # (user@UID.service cgroup.controllers = "cpu memory pids"), so pinning is done with taskset inside the scope.
@@ -41,6 +42,7 @@ for i in $(seq 1 "$n"); do
   [ -f "$d/tmp$i/$sc.json" ] && mv -f "$d/tmp$i/$sc.json" "$d/run$i.json"
   for f in "$d"/tmp$i/*.png; do [ -f "$f" ] && mv -f "$f" "$d/run$i-$(basename "$f")"; done
   for f in "$d"/tmp$i/*-proxy.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-proxy.json"; done
+  for f in "$d"/tmp$i/*-frames.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-frames.json"; done
   rm -rf "$d/tmp$i"
 done
 node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null

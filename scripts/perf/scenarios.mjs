@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Scenario driver. Usage: node scripts/perf/scenarios.mjs <cold-start|idle-home> [--duration S] [--out DIR]
+// Scenario driver. Usage: node scripts/perf/scenarios.mjs <scenario> [--duration S] [--out DIR] [--frames]
+// --frames: also record frame times (X DAMAGE on the Xvfb root, frames.mjs) to <out>/<scenario>-frames.json.
 // Requires PREXU_QA_PLEX_AUTH. Release binary via PERF_APP (default src-tauri/target/release/prexu).
 import { spawnSync, spawn } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -7,17 +8,19 @@ import { createHash } from 'node:crypto';
 import { startSession, sleep } from './session.mjs';
 import { startGuest } from './wt-guest.mjs';
 import { setFxLevel } from './fx-level.mjs';
+import { startFrames } from './frames.mjs';
 
 const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
 const outDir = opt('out', 'scripts/perf/results'); mkdirSync(outDir, { recursive: true });
 const duration = Number(opt('duration', 600));
-if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline', 'watch-together', 'downloads-pause'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
+const withFrames = rest.includes('--frames');
+if (!['cold-start', 'idle-home', 'idle-threads', 'minimised', 'movies-scroll', 'tv-scroll', 'grid-scroll', 'search', 'filters', 'detail', 'downloads', 'offline', 'watch-together', 'downloads-pause', 'player-overlay'].includes(name)) { console.error('scenario: cold-start | idle-home'); process.exit(2); }
 
 const s = await startSession({});
 const frameHash = f => { s.shot(f); return createHash('md5').update(readFileSync(f)).digest('hex'); };
 const shotFile = `${s.root}/f.png`;
-let code = 0, relay, guest, proxy;
+let code = 0, relay, guest, proxy, frames;
 try {
   // 1. sign in once so the profile persists, then relaunch = real cold start with a stored session.
   await s.windowId();
@@ -68,7 +71,11 @@ try {
     if (name === 'offline') { await sleep(15000); s.shot(`${outDir}/offline-page.png`); }
     if (name === 'minimised') { const w = await s.windowId(); s.x('xdotool', 'windowminimize', w); await sleep(3000); }
     // UI coordinates are absolute on the 1600x1000 Xvfb screen; the 1280x800 app window sits at (160,100).
-    const NAV = { 'movies-scroll': [235, 368], 'tv-scroll': [243, 492], 'grid-scroll': [258, 614], filters: [243, 492], detail: [243, 492], downloads: [235, 368], 'downloads-pause': [235, 368] };
+    // The sidebar is an icon rail of libraries (QA server order: Movies, Continue Shows, Recent TV, TV Grid) that
+    // scrolls once a lower library is active, so these clicks hold only from a fresh launch, which is when they run.
+    // Rail positions re-checked on 2026-12-11 (BAD-799): the old (235,368)/(243,492) clicks landed on Home's hero.
+    // grid-scroll, downloads and downloads-pause still use pre-rail coordinates and are not re-checked.
+    const NAV = { 'movies-scroll': [198, 484], 'tv-scroll': [198, 640], 'grid-scroll': [258, 614], filters: [198, 640], detail: [198, 640], downloads: [235, 368], 'downloads-pause': [235, 368], 'player-overlay': [198, 484] };
     if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
     if (name === 'watch-together') {
       // Release relay + protocol guest (PREXU_QA_PLEX_GUEST_AUTH). The host is the release app driven by xdotool:
@@ -92,6 +99,25 @@ try {
       if (!guest.joined) throw new Error('guest did not join the session; events: ' + guest.events.join(','));
       s.shot(`${outDir}/watch-together-playing.png`);
     }
+    // player-overlay: play a Movies-library item in the native player (software decode + llvmpipe under Xvfb),
+    // then show and hide the player overlay by moving the mouse; restart playback whenever the item ends.
+    const PLAY = [332, 374];             // detail page Play button
+    const OVERLAY_ITEM = [360, 500];     // Movies grid, first card
+    let plays = 0, logStart = 0;
+    const play = async () => { s.x('xdotool', 'mousemove', ...PLAY.map(String), 'click', '1'); await sleep(6000); plays++; };
+    // Ended = the player page tore down after the last load: set_timeline_context is logged when a play starts and
+    // clear_timeline_context only when the player is left. (Counting 'unload' or ordering 'stop' misfired: a finished
+    // clip logs 'unload' twice, and a re-click during playback lands on the video and pauses it.)
+    const ended = () => { const l = readFileSync(`${s.root}/app.log`, 'utf8'); return l.lastIndexOf('[player:cmd] clear_timeline_context') > l.lastIndexOf('[player:cmd] set_timeline_context'); };
+    const appLog = () => readFileSync(`${s.root}/app.log`, 'utf8');
+    if (name === 'player-overlay') {
+      s.x('xdotool', 'mousemove', ...OVERLAY_ITEM.map(String), 'click', '1'); await sleep(8000);
+      await play();
+      if (!/\[player:events\] first duration=/.test(appLog())) throw new Error('playback did not start (no stream opened in app.log)');
+      s.shot(`${outDir}/player-overlay-playing.png`);
+    }
+    logStart = appLog().length;
+    if (withFrames) frames = await startFrames(s.display, s.root);
     const pid = s.appPid(); if (!pid) throw new Error('app pid not found');
     const child = spawn('node', ['scripts/perf/sample.mjs', '--root-pid', String(pid), '--duration', String(duration), '--interval', '2',
       '--scenario', name, '--out', `${outDir}/${name}.json`, '--data-dir', `${s.root}/data`, '--data-dir', `${s.root}/config`, '--data-dir', `${s.root}/cache`],
@@ -112,9 +138,18 @@ try {
       console.log('guest events', guest.events.length, 'closed', guest.closed, 'sent', guest.sent);
     }
     while (!finished && (NAV[name] || name === 'search')) {
-      if (name === 'filters') {
+      if (name === 'player-overlay') {
+        // every 15 s: move the mouse over the video (overlay shows), then leave it still so the overlay hides again.
+        // The QA items are short clips: when one ends the app unloads back to its detail page, so press Play again
+        // (checked every second, so the screen is never left on the detail page for long).
+        if (ended()) await play();
+        for (const [x, y] of [[700, 500], [760, 540], [820, 520]]) { s.x('xdotool', 'mousemove', String(x), String(y)); await sleep(300); }
+        if (n++ === 0) { await sleep(500); s.shot(`${outDir}/player-overlay-shown.png`); }
+        for (let i = 0; i < 14 && !finished; i++) { await Promise.race([sleep(1000), done]); if (!finished && ended()) await play(); }
+        if (n === 1 && !finished) s.shot(`${outDir}/player-overlay-hidden.png`);
+      } else if (name === 'filters') {
         // toggle the Unwatched filter on/off every 10 s (re-queries and re-renders the 320-show grid)
-        s.x('xdotool', 'mousemove', '1041', '264', 'click', '1'); if (n++ === 0) { await sleep(3000); s.shot(`${outDir}/filters-on.png`); }
+        s.x('xdotool', 'mousemove', '911', '298', 'click', '1'); if (n++ === 0) { await sleep(3000); s.shot(`${outDir}/filters-on.png`); }
         await Promise.race([sleep(10000), done]);
       } else if (name === 'downloads') {
         // first pass: Download the first 3 movies (12 s per detail page so the layout is settled), then sit on the Downloads page.
@@ -159,7 +194,19 @@ try {
       }
     }
     code = await done;
+    if (frames) {
+      const out = { scenario: name, ...(await frames.stop()) };
+      frames = null;
+      if (name === 'player-overlay') {
+        // the app's own mpv render stats ([player:stats], every 5 s while playing) for the same window
+        const st = [...appLog().slice(logStart).matchAll(/\[player:stats\] frame-drop-count=(\d+).*?render-ms-p50=([\d.]+) render-ms-p95=([\d.]+)/g)]
+          .map(m => ({ drops: +m[1], p50: +m[2], p95: +m[3] }));
+        const med = a => { const v = [...a].sort((x, y) => x - y); return v.length ? v[v.length >> 1] : null; };
+        out.mpv = { samples: st.length, frameDrops: st.reduce((a, b) => a + b.drops, 0), renderMsP50Median: med(st.map(x => x.p50)), renderMsP95Median: med(st.map(x => x.p95)), plays };
+      }
+      writeFileSync(`${outDir}/${name}-frames.json`, JSON.stringify(out, null, 2)); console.log('frames', JSON.stringify(out));
+    }
   }
 } catch (e) { console.error('FAILED:', e.message); code = 1; }
-finally { try { guest?.close(); } catch {} if (relay) try { process.kill(-relay.pid, 'SIGTERM'); } catch {} if (proxy) try { process.kill(-proxy.pid, 'SIGTERM'); } catch {} await s.stop(); }
+finally { try { await frames?.stop(); } catch {} try { guest?.close(); } catch {} if (relay) try { process.kill(-relay.pid, 'SIGTERM'); } catch {} if (proxy) try { process.kill(-proxy.pid, 'SIGTERM'); } catch {} await s.stop(); }
 process.exit(code);
