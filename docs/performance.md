@@ -169,6 +169,52 @@ run passed the resource-class gate (steal <= 10%), but the timing gate was not u
 `scripts/perf/results-lowend/<scenario>/run<N>.json` (RSS and PSS total and per process, CPU, per-sample machine data),
 `run<N>-cgroup.json` (memory.peak, memory.events, cpu.stat), screenshots, `summary.json`.
 
+### Cinema design in the low-end profile, before/after, Full and Reduced (BAD-677, bead `prexu-wl3b.20`)
+
+Builds: **before** = `7dbc006` (Cinema design as landed), **after** = `4b7ee76` (at most two hero backdrops
+mounted, rotation paused while hidden or scrolled away, backdrop art requested at display size). Same profile and
+command as BAD-674 (`PERF_APP=<build> PERF_FX_LEVEL=<full|reduced> bash scripts/perf/lowend.sh <scenario> 1`),
+release builds, Xvfb 1600x1000, llvmpipe. **Full** is the default level; **Reduced** is the BAD-683 level
+(animations, blur and moving backdrops off). Runs were taken 2026-12-11 in two rounds, 2-3 complete 10-minute runs
+per cell, each from a fresh profile. Every run passed the resource-class gate (steal <= 10%, no OOM or `memory.high`
+event, exit 0, cgroup JSON present). Runs voided by the OOM at 06:30Z and by the `lowend.sh` self-kill fixed in
+this branch are not used. Medians, range in brackets. `throttled` is `cpu.stat` `throttled_usec` in seconds.
+
+| Scenario | Build, level | Runs | CPU avg % | CPU p95 % | Wake-ups/s | PSS avg MB | cgroup memory.peak MB | throttled s |
+|---|---|---|---|---|---|---|---|---|
+| idle-home | before, Full | 2 | 9.3 (9.0-9.7) | 34.4 | 35.7 | 570 (564-577) | 504 (492-517) | 29.2 |
+| idle-home | after, Full | 2 | 8.8 (8.6-8.9) | 31.7 | 49.5 | 446 / 589 | 368 / 634 | 14.1 (13.1-15.2) |
+| idle-home | after, Reduced | 3 | 1.2 (0.9-1.2) | 2.9 | 15.9 | 441 (440-442) | 366 (365-369) | 8.5 |
+| grid-scroll | before, Full | 3 | 32.4 (31.4-32.8) | 98.5 | 130 | 532 (532-536) | 458 (451-470) | 50.9 (33.6-52.1) |
+| grid-scroll | after, Full | 2 | 29.9 (29.3-30.6) | 98.3 | 125 | 455 (452-458) | 387 (378-397) | 34.2 (28.6-39.8) |
+| grid-scroll | after, Reduced | 2 | 29.0 (28.2-29.9) | 94.3 | 131 | 449 (445-453) | 374 (372-376) | 28.6 (18.4-38.8) |
+| detail | before, Full | 3 | 38.6 (38.3-39.5) | 142.5 | 165 | 439 (434-450) | 379 (378-401) | 53.2 (17.7-69.7) |
+| detail | after, Full | 3 | 38.3 (38.0-38.7) | 142.2 | 158 | 433 (433-433) | 370 (366-372) | 60.4 (34.9-71.9) |
+| detail | after, Reduced | 3 | 38.2 (36.6-38.2) | 136.9 | 161 | 444 (369-445) | 372 (371-375) | 58.4 (21.6-72.7) |
+
+**No frame times are published.** These scenarios record CPU, wake-ups, memory and throttling, not frame timing.
+The strict timing gate passed for most runs but has nothing to apply to.
+
+Reading it:
+
+- **Memory fell after 4b7ee76** in grid-scroll (PSS 532 -> 455 MB, cgroup peak 458 -> 387 MB) and slightly in
+  detail (439 -> 433 MB). Idle Home is split: one after-Full run held 446 MB PSS / 368 MB peak (the Reduced level
+  and the pre-Cinema baseline hold 441-445 MB), the other 589 / 634 MB. Two runs cannot say which is typical.
+- **CPU in grid-scroll and detail did not change** between before and after, or between Full and Reduced
+  (within 1-3 points). Under software GL their cost is the scroll and page work, not the Cinema effects.
+- **Idle Home at the default level does not meet the idle budget.** Full costs 8.8-9.3% CPU before and after,
+  against 1.0% in the BAD-674 baseline (`b9b690c`, pre-Cinema), 1.2% at Reduced, and the 0.5% idle budget in BAD-639.
+  The pattern (p95 31-35% against an average of 9%, 2-second samples, about 34 extra wake-ups/s over Reduced) fits a
+  burst of work every 8 s, which is the hero rotation's interval. Reduced holds the hero still and drops to the baseline. **Inference, not
+  measured:** the per-rotation cost (decode, 240 ms cross-fade and dot transition repainting the full-bleed hero in
+  WebKit's CPU renderer) is what grew with the Cinema hero. 4b7ee76 cuts what rotation holds in memory, not what each
+  rotation repaints. This is the open item on BAD-677.
+- The player overlay has no harness scenario; it is not in this table.
+
+Screenshots, before vs after at Full (`scripts/perf/fx-shots.mjs`, home, TV grid, detail): at 1920x1080, 0 pixels differ
+on all three pages. At 1280x800, detail is identical. Home and TV grid differ in 0.1% of pixels, all inside the backdrop
+(art now requested at 1280x720 instead of 1920x1080 and resampled); the difference is not visible.
+
 ## Not yet measured
 
 - **Watch Together** is measured (row above, `scripts/perf/scenarios.mjs watch-together`, 3 runs, resource-class gate, steal
