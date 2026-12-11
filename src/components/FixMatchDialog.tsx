@@ -18,6 +18,45 @@ interface FixMatchDialogProps {
   onMatchApplied?: () => void;
 }
 
+/**
+ * Fixed-size poster slot. The placeholder is always laid out, so a slow,
+ * missing or broken image never changes the row height.
+ */
+function MatchPoster({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = !!src && !failed;
+  return (
+    <div style={styles.poster} data-testid="fix-match-poster">
+      <svg
+        width={22}
+        height={22}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        style={styles.posterIcon}
+      >
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" />
+      </svg>
+      {showImage && (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          style={styles.posterImage}
+        />
+      )}
+    </div>
+  );
+}
+
 function FixMatchDialog({
   ratingKey,
   currentTitle,
@@ -193,45 +232,70 @@ function FixMatchDialog({
         {fixMatch.isSearching && (
           <p style={styles.statusText}>Searching...</p>
         )}
+        <div aria-live="polite" role="status" style={styles.visuallyHidden}>
+          {fixMatch.isSearching
+            ? "Searching"
+            : fixMatch.searchResults.length === 1
+              ? "1 match found"
+              : fixMatch.searchResults.length > 1
+                ? `${fixMatch.searchResults.length} matches found`
+                : ""}
+        </div>
         {fixMatch.searchError && (
-          <p style={styles.errorText}>{fixMatch.searchError}</p>
+          <p role="alert" style={styles.errorText}>{fixMatch.searchError}</p>
         )}
         {fixMatch.applyError && (
-          <p style={styles.errorText}>{fixMatch.applyError}</p>
+          <p role="alert" style={styles.errorText}>{fixMatch.applyError}</p>
         )}
 
         {/* Results */}
         {fixMatch.searchResults.length > 0 && (
-          <div style={styles.resultsList}>
-            {fixMatch.searchResults.map((result, i) => (
-              <div key={result.guid || i} style={styles.resultItem}>
-                <div style={styles.resultInfo}>
-                  <span style={styles.resultTitle}>{result.name}</span>
-                  <span style={styles.resultMeta}>
-                    {result.year || "Unknown year"}
-                    {result.score !== null && ` · Match: ${result.score}%`}
-                  </span>
-                  {result.summary && (
-                    <span style={styles.resultSummary}>
-                      {result.summary.length > 120
-                        ? result.summary.slice(0, 120) + "..."
-                        : result.summary}
-                    </span>
-                  )}
-                </div>
-                <button
-                  onClick={() => handleApply(result)}
-                  disabled={fixMatch.isApplying}
-                  style={{
-                    ...styles.applyButton,
-                    ...(fixMatch.isApplying ? styles.buttonDisabled : {}),
-                  }}
+          <ul style={styles.resultsList} aria-label="Match results">
+            {fixMatch.searchResults.map((result, i) => {
+              const label = result.year ? `${result.name} (${result.year})` : result.name;
+              const cast = fixMatch.castByGuid[result.guid];
+              return (
+                <li
+                  key={result.guid || i}
+                  style={styles.resultItem}
+                  data-testid="fix-match-result"
                 >
-                  {fixMatch.isApplying ? "..." : "Apply"}
-                </button>
-              </div>
-            ))}
-          </div>
+                  <MatchPoster src={result.thumb} />
+                  <div style={styles.resultInfo}>
+                    <span style={styles.resultTitle}>{result.name}</span>
+                    <span style={styles.resultMeta}>
+                      {result.year || "Unknown year"}
+                      {result.score !== null && ` · Match: ${result.score}%`}
+                    </span>
+                    {cast && cast.length > 0 && (
+                      <span style={styles.resultCast} data-testid="fix-match-cast">
+                        <span style={styles.visuallyHidden}>Cast: </span>
+                        {cast.join(", ")}
+                      </span>
+                    )}
+                    {result.summary && (
+                      <span style={styles.resultSummary}>
+                        {result.summary.length > 160
+                          ? result.summary.slice(0, 160) + "..."
+                          : result.summary}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => handleApply(result)}
+                    disabled={fixMatch.isApplying}
+                    aria-label={`Apply match: ${label}`}
+                    style={{
+                      ...styles.applyButton,
+                      ...(fixMatch.isApplying ? styles.buttonDisabled : {}),
+                    }}
+                  >
+                    {fixMatch.isApplying ? "..." : "Apply"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
 
         {!fixMatch.isSearching &&
@@ -274,8 +338,9 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "var(--r-xl)",
     padding: "var(--space-5)",
     width: "100%",
-    maxWidth: "560px",
-    maxHeight: "80vh",
+    maxWidth: "720px",
+    maxHeight: "85vh",
+    boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
     gap: "var(--space-4)",
@@ -366,9 +431,12 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "not-allowed",
   },
   resultsList: {
-    flex: 1,
+    flex: "1 1 auto",
+    minHeight: 0,
     overflowY: "auto",
-    maxHeight: "320px",
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
     display: "flex",
     flexDirection: "column",
     gap: "var(--space-2)",
@@ -381,6 +449,30 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid var(--border)",
     background: "var(--bg-1)",
     alignItems: "center",
+    flexShrink: 0,
+  },
+  poster: {
+    position: "relative",
+    width: "60px",
+    height: "90px",
+    flex: "0 0 60px",
+    borderRadius: "var(--r-sm)",
+    overflow: "hidden",
+    background: "var(--bg-3)",
+    color: "var(--text-3)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  posterIcon: {
+    opacity: 0.6,
+  },
+  posterImage: {
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
   },
   resultInfo: {
     display: "flex",
@@ -388,6 +480,14 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "var(--space-1)",
     overflow: "hidden",
     flex: 1,
+    minWidth: 0,
+  },
+  resultCast: {
+    fontSize: "var(--fs-caption)",
+    color: "var(--text-2)",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   resultTitle: {
     fontSize: "var(--fs-body)",
@@ -420,6 +520,17 @@ const styles: Record<string, React.CSSProperties> = {
     border: "none",
     cursor: "pointer",
     flexShrink: 0,
+  },
+  visuallyHidden: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: 0,
+    margin: "-1px",
+    overflow: "hidden",
+    clip: "rect(0 0 0 0)",
+    whiteSpace: "nowrap",
+    border: 0,
   },
   statusText: {
     fontSize: "var(--fs-caption)",

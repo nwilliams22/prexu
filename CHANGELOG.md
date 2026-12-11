@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fix Match
+
+- Each result shows its poster (from Plex's own match response, with a fixed
+  placeholder when there is none or it fails to load) and its first three cast
+  members, looked up on Plex's metadata provider by the candidate's own
+  `plex://` guid. Cast fills in after the list renders, is cached per guid, and
+  is left out when unavailable. No relay or TMDb calls are made.
+- Results whose title exactly matches the search are listed first; Plex's own
+  order is kept within each group (Plex itself placed "Sharknado" between two
+  "Dark Skies" films).
+
 ### Relay
 
 - Friends-only access: with `--owner-plex-uuid` (`PREXU_RELAY_OWNER_PLEX_UUID`)

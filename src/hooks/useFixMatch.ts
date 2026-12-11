@@ -3,7 +3,7 @@
  * for matching library items to the correct metadata.
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useAuth } from "./useAuth";
 import {
   searchMatches,
@@ -11,8 +11,14 @@ import {
   applyMatch as applyMatchApi,
   refreshMetadata,
   getAgentForType,
+  fetchMatchCast,
+  isCastLookupGuid,
+  orderMatchResults,
 } from "../services/plex-match";
 import type { PlexSearchResult } from "../types/fix-match";
+
+/** Concurrent cast lookups against Plex's metadata provider. */
+const CAST_LOOKUP_CONCURRENCY = 4;
 
 export interface UseFixMatchResult {
   searchResults: PlexSearchResult[];
@@ -20,6 +26,11 @@ export interface UseFixMatchResult {
   searchError: string | null;
   isApplying: boolean;
   applyError: string | null;
+  /**
+   * First cast members per candidate guid, filled in after the results
+   * render. Missing key = still loading; `null` = unavailable (omit line).
+   */
+  castByGuid: Readonly<Record<string, string[] | null>>;
 
   /** Search for matches by title (and optional year). */
   search: (title: string, year?: string, mediaType?: string) => Promise<void>;
@@ -34,7 +45,7 @@ export interface UseFixMatchResult {
   applyMatch: (
     guid: string,
     name: string,
-    year: number,
+    year?: number,
   ) => Promise<boolean>;
 
   /** Clear search results and errors. */
@@ -42,12 +53,41 @@ export interface UseFixMatchResult {
 }
 
 export function useFixMatch(ratingKey: string): UseFixMatchResult {
-  const { server } = useAuth();
+  const { server, authToken } = useAuth();
   const [searchResults, setSearchResults] = useState<PlexSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [castByGuid, setCastByGuid] = useState<Record<string, string[] | null>>({});
+  const authTokenRef = useRef(authToken);
+  authTokenRef.current = authToken;
+
+  // Fill in cast for each candidate without blocking or reordering the list.
+  // A few lookups at a time; results are cached per guid in the service.
+  useEffect(() => {
+    setCastByGuid({});
+    const guids = [...new Set(searchResults.map((r) => r.guid))];
+    if (guids.length === 0) return;
+    const controller = new AbortController();
+    const unavailable: Record<string, null> = {};
+    const queue: string[] = [];
+    for (const g of guids) {
+      if (isCastLookupGuid(g)) queue.push(g);
+      else unavailable[g] = null;
+    }
+    if (Object.keys(unavailable).length > 0) setCastByGuid(unavailable);
+    const worker = async () => {
+      for (let g = queue.shift(); g !== undefined; g = queue.shift()) {
+        const cast = await fetchMatchCast(g, authTokenRef.current, controller.signal);
+        if (controller.signal.aborted) return;
+        const guid = g;
+        setCastByGuid((prev) => ({ ...prev, [guid]: cast && cast.length > 0 ? cast : null }));
+      }
+    };
+    for (let i = 0; i < CAST_LOOKUP_CONCURRENCY; i++) void worker();
+    return () => controller.abort();
+  }, [searchResults]);
 
   const search = useCallback(
     async (title: string, year?: string, mediaType?: string) => {
@@ -66,7 +106,7 @@ export function useFixMatch(ratingKey: string): UseFixMatchResult {
           year,
           agent,
         );
-        setSearchResults(results);
+        setSearchResults(orderMatchResults(results, title));
       } catch (err) {
         setSearchError(
           err instanceof Error ? err.message : "Search failed",
@@ -107,7 +147,7 @@ export function useFixMatch(ratingKey: string): UseFixMatchResult {
   );
 
   const applyMatch = useCallback(
-    async (guid: string, name: string, year: number): Promise<boolean> => {
+    async (guid: string, name: string, year?: number): Promise<boolean> => {
       if (!server) return false;
       setIsApplying(true);
       setApplyError(null);
@@ -150,6 +190,7 @@ export function useFixMatch(ratingKey: string): UseFixMatchResult {
     searchError,
     isApplying,
     applyError,
+    castByGuid,
     search,
     searchByImdb,
     applyMatch,
