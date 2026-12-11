@@ -1014,9 +1014,11 @@ Command as run: `PERF_APP=<release prexu> scripts/perf/lowend.sh <scenario> 3 --
 | Scenario | Full cpuPct.avg (runs) | Valid | Reduced cpuPct.avg (runs) | Valid |
 |---|---|---|---|---|
 | Home idle | 10.4 / 10.0 / 9.6 | 1 of 3 | 1.1 / 1.2 / 1.3 | 0 of 3 |
-| Library scroll (movies) | 32.0 / 32.7 / 31.8 | 0 of 3 | 30.0 / 29.7 / 29.5 | 3 of 3 |
-| Detail | 38.4 / 38.2 / 38.7 | 2 of 3 | 38.5 / 37.8 / 40.1 | 0 of 3 |
+| `movies-scroll` (actually: Home scroll, see correction) | 32.0 / 32.7 / 31.8 | 0 of 3 | 30.0 / 29.7 / 29.5 | 3 of 3 |
+| `detail` (actually: Home hero item's detail page, see correction) | 38.4 / 38.2 / 38.7 | 2 of 3 | 38.5 / 37.8 / 40.1 | 0 of 3 |
 
-Reading it: **no scenario has a gate-valid run in both arms**, so none of these is an accepted comparison. Within-arm spread is tight (under about 5%), which makes the direction credible but indicative only: Reduced idles at roughly a tenth of Full's CPU on Home; library scroll is about 7% lower; detail shows no difference. Full result files: `scripts/perf/results-lowend-effects/*/summary.json`.
+Reading it: **no scenario has a gate-valid run in both arms**, so none of these is an accepted comparison. Within-arm spread is tight (under about 5%), which makes the direction credible but indicative only: Reduced idles at roughly a tenth of Full's CPU on Home; Home scroll is about 7% lower; the detail rows show no difference. Full result files: `scripts/perf/results-lowend-effects/*/summary.json`.
 
-Not measured: frame time (the harness has no frame-time metric) and the player overlay (no such scenario). Both need harness work before they can be reported.
+**Correction (BAD-799, 2026-12-11).** The scenario clicks for `movies-scroll` and `detail` predate the icon-rail sidebar and landed on Home's hero instead of a library; the committed `*-grid.png` / `*-page.png` screenshots show it. So the `movies-scroll` row is a scroll of **Home**, not the Movies grid, and the `detail` row is the detail page of **whichever hero item was showing** (Prexu QA Continue B in the Full run, Episode 2 in the Reduced run), so its two arms are not even the same page. Home idle is unaffected. `scenarios.mjs` now clicks the rail (Movies, TV Grid), re-checked by screenshot for `movies-scroll` and `filters`; these two rows need rerunning before they say anything about the library or a fixed detail page.
+
+Not measured in these runs: frame time and the player overlay. The harness has both since BAD-799 (`--frames` and the `player-overlay` scenario, see `scripts/perf/README.md`); the numbers belong to the BAD-790 rerun.
