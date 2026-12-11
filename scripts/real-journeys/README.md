@@ -93,6 +93,15 @@ slice reports as well as the required-row verdict. Attach it to the task;
   the setting turned off in Settings, the show page stays and its season page
   still carries the show's information. The fixture has no ratings or extras, so
   those are not checked here.
+- `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_INVITE=1 PREXU_STOCK_WEBVIEW=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
+  (driver `invite-picker-driver.js`, prexu-9a2z): signs in as the QA host,
+  opens Watch Together from a library card's context menu and requires the
+  QA guest (username resolved from `PREXU_QA_PLEX_GUEST_AUTH`) in the invite
+  picker, a `community.plex.tv/api` request and no plex.tv `/api/v2/friends`
+  request. The report's `inviteReport` lists the picker's names and every
+  plex.tv request path (no query strings) from Resource Timing; the
+  screenshot is `invite-picker.png`. No relay is needed; the picker loads
+  friends while showing the not-set-up state.
 - `PREXU_JOURNEY_UP_NEXT=1 PREXU_JOURNEY_SCREENSHOTS=<dir> node scripts/real-journeys/native.mjs`
   (driver `up-next-driver.js`, BAD-718): plays "Prexu QA Seasons" S01E01
   from its detail page (the automatic episode queue is built and shown in Up
