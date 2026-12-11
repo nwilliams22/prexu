@@ -15,11 +15,15 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
 worst=0
 for i in $(seq 1 "$n"); do
-  systemd-run --user --scope --quiet -p AllowedCPUs=$CPUS -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
+  # --expand-environment=no: systemd-run otherwise applies unit-file $ expansion to the command line, which
+  # turned the inner shell's $$ into a literal "$" and made the backstop below SIGKILL the shell itself
+  # (every run exit 137, cgroup JSON never written; BAD-677, 2026-12-11).
+  systemd-run --user --scope --quiet --expand-environment=no -p AllowedCPUs=$CPUS -p CPUQuota=200% -p MemoryMax=3G -p MemorySwapMax=1G \
     -E PREXU_QA_PLEX_AUTH -E PERF_APP -E PERF_RATE -E PERF_FX_LEVEL -- \
     bash -c '
       cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
       sc=$1; d=$2; i=$3; cpus=$4; shift 4
+      export PERF_SCOPE_CGROUP=$cg  # sample.mjs gates on pressure from outside this scope
       taskset -c "$cpus" node scripts/perf/scenarios.mjs "$sc" --out "$d/tmp$i" "$@"; code=$?
       # Backstop: if node died without cleaning up (SIGKILL, OOM kill), its detached Xvfb/app/dbus
       # are still in this scope. Kill everything here except this shell, so nothing outlives the run.

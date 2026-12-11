@@ -70,6 +70,28 @@ function steal() {
 }
 
 const psiOf = (r) => { const m = /some avg10=([\d.]+)/.exec(read(`/proc/pressure/${r}`) ?? ''); return m ? +m[1] : null; };
+// Pressure from everything except the run itself (BAD-677). Under the low-end profile the app is pinned to
+// 4 CPUs at CPUQuota=200%, and its own llvmpipe threads queue on those CPUs. That stall is the test's own
+// load, yet it shows up in machine-wide /proc/pressure/cpu almost one for one with the run scope's
+// cpu.pressure (measured 2026-12-11: scope 17.9/20.7/14.6 vs machine 14.8/17.6/12.3), so a heavy scenario
+// such as `detail` could never pass the quiet-machine gate however quiet the VM was. lowend.sh exports
+// PERF_SCOPE_CGROUP (the run's own scope); the gate then uses the SUM of cpu.pressure some avg10 over every
+// cgroup that is disjoint from that scope (at each level of its path, the siblings of the next step).
+// PSI "some" of disjoint groups is not additive, so the sum is an upper bound on outside pressure: the gate
+// is never looser than measuring outside pressure exactly. Without the env (non-scoped runs) the machine
+// value is used as before. Kernel threads in the root cgroup are not counted.
+const SCOPE = process.env.PERF_SCOPE_CGROUP || null;
+const cgSome = (dir) => { const m = /some avg10=([\d.]+)/.exec(read(`${dir}/cpu.pressure`) ?? ''); return m ? +m[1] : null; };
+function externalPsi() {
+  if (!SCOPE || !SCOPE.startsWith('/sys/fs/cgroup/')) return null;
+  let cur = '/sys/fs/cgroup'; let sum = 0;
+  for (const part of SCOPE.slice(cur.length).split('/').filter(Boolean)) {
+    let es; try { es = fs.readdirSync(cur, { withFileTypes: true }); } catch { return null; }
+    for (const e of es) if (e.isDirectory() && e.name !== part) sum += cgSome(`${cur}/${e.name}`) ?? 0;
+    cur = `${cur}/${part}`;
+  }
+  return Math.round(sum * 100) / 100;
+}
 const cpuTimes = () => { const f = (read('/proc/stat') ?? '').split('\n')[0].split(/\s+/).slice(1).map(Number);
   return { total: f.slice(0, 8).reduce((a, b) => a + b, 0), steal: f[7] ?? 0 }; };
 function machine() {
@@ -79,11 +101,15 @@ function machine() {
   return {
     t: new Date().toISOString(), load1: +la[0], load5: +la[1], cores,
     psi_some_avg10: some ? +some[1] : null, psi_some_avg60: some ? +some[2] : null,
+    scope_psi_some_avg10: SCOPE ? cgSome(SCOPE) : null, ext_psi_some_avg10: externalPsi(),
     stealPct: steal(),
     mem_psi_some_avg10: psiOf('memory'), io_psi_some_avg10: psiOf('io'), cpu: cpuTimes(),
   };
 }
-const busy = (m) => (m.psi_some_avg10 != null && m.psi_some_avg10 > PSI_MAX) || m.load1 / m.cores > LOAD_PER_CORE
+// The pressure the gate judges: outside-the-run pressure when the run is scoped, else machine-wide.
+// Fails closed: a scoped run whose outside pressure cannot be read counts that sample as busy.
+const gatePsi = (m) => (SCOPE ? (m.ext_psi_some_avg10 ?? Infinity) : m.psi_some_avg10);
+const busy = (m) => (gatePsi(m) != null && gatePsi(m) > PSI_MAX) || m.load1 / m.cores > LOAD_PER_CORE
   || (m.stealPct != null && m.stealPct > STEAL_MAX);
 
 function children() {
@@ -186,16 +212,17 @@ if (appStats) {
   }
 }
 const complete = !rootExited;
-const okFraction = 1 - allMachine.filter((m) => m.psi_some_avg10 != null && m.psi_some_avg10 >= PSI_MAX).length / allMachine.length;
+const okFraction = 1 - allMachine.filter((m) => gatePsi(m) != null && gatePsi(m) >= PSI_MAX).length / allMachine.length;
+const machineOkFraction = 1 - allMachine.filter((m) => m.psi_some_avg10 != null && m.psi_some_avg10 >= PSI_MAX).length / allMachine.length;
 const dTotal = after.cpu.total - before.cpu.total;
 const stealRun = dTotal > 0 ? ((after.cpu.steal - before.cpu.steal) / dTotal) * 100 : 0;
 const validTiming = complete && okFraction >= PSI_OK_FRACTION && stealRun <= STEAL_MAX;
 const validResources = complete && stealRun <= STEAL_MAX_RESOURCES;
-const over = { psi: allMachine.filter((m) => m.psi_some_avg10 != null && m.psi_some_avg10 > PSI_MAX).length,
+const over = { psi: allMachine.filter((m) => gatePsi(m) != null && gatePsi(m) > PSI_MAX).length,
   load: allMachine.filter((m) => m.load1 / m.cores > LOAD_PER_CORE).length,
   steal: allMachine.filter((m) => m.stealPct != null && m.stealPct > STEAL_MAX).length };
 const invalid = [];
-if (okFraction < PSI_OK_FRACTION) invalid.push(`timing class: only ${(okFraction * 100).toFixed(1)}% of machine samples had cpu PSI some avg10 < ${PSI_MAX}% (need ${PSI_OK_FRACTION * 100}%)`);
+if (okFraction < PSI_OK_FRACTION) invalid.push(`timing class: only ${(okFraction * 100).toFixed(1)}% of machine samples had ${SCOPE ? 'outside-the-run' : 'machine'} cpu PSI some avg10 < ${PSI_MAX}% (need ${PSI_OK_FRACTION * 100}%)`);
 if (stealRun > STEAL_MAX) invalid.push(`timing class: cpu steal averaged ${stealRun.toFixed(2)}% (max ${STEAL_MAX}%)`);
 if (stealRun > STEAL_MAX_RESOURCES) invalid.push(`resource class: cpu steal averaged ${stealRun.toFixed(2)}% (max ${STEAL_MAX_RESOURCES}%)`);
 if (!complete) invalid.push('root process exited before the sampling duration ended');
@@ -213,11 +240,11 @@ const result = {
   footprintBytes: { before: fpBefore, after: fpAfter },
   steal: { avgPct: avg(stealS), peakPct: stealS.length ? Math.max(...stealS) : null, maxPct: STEAL_MAX,
     samplesOver: stealS.filter((v) => v > STEAL_MAX).length, runPct: stealRun },
-  machine: { before, after, busySamples, busyBy: over, totalMachineSamples: allMachine.length, psiOkFraction: okFraction, stealPct: stealRun,
+  machine: { before, after, busySamples, busyBy: over, totalMachineSamples: allMachine.length, psiOkFraction: okFraction, psiGate: SCOPE ? 'outside-run (sum of cgroups disjoint from the run scope)' : 'machine', psiScope: SCOPE, machinePsiOkFraction: machineOkFraction, stealPct: stealRun,
     load1: { avg: avg(allMachine.map((m) => m.load1)), max: Math.max(...allMachine.map((m) => m.load1)) },
     memPsiSomeAvg10Max: Math.max(...allMachine.map((m) => m.mem_psi_some_avg10 ?? 0)), ioPsiSomeAvg10Max: Math.max(...allMachine.map((m) => m.io_psi_some_avg10 ?? 0)),
     thresholds: { psiSomeAvg10Max: PSI_MAX, psiOkFraction: PSI_OK_FRACTION, stealPctMax: STEAL_MAX, stealPctMaxResources: STEAL_MAX_RESOURCES, load1: 'recorded only' } },
-  machineSamples: allMachine.map(({ t, load1, psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10, stealPct }) => ({ t, load1, psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10, stealPct })),
+  machineSamples: allMachine.map(({ t, load1, psi_some_avg10, scope_psi_some_avg10, ext_psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10, stealPct }) => ({ t, load1, psi_some_avg10, scope_psi_some_avg10, ext_psi_some_avg10, mem_psi_some_avg10, io_psi_some_avg10, stealPct })),
   complete, sampledS: samples.length > 1 ? (samples.at(-1).t - samples[0].t) / 1000 : 0,
   valid: validTiming, validTiming, validResources,
   invalidReason: invalid.length ? invalid.join('; ') : null,

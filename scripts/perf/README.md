@@ -28,6 +28,10 @@ every sample. load1 is recorded only (it counts the app, Xvfb/llvmpipe and idle-
 - `validResources` (RSS, CPU time, wake-ups, bytes): average steal over the run <= 10 % (`PERF_STEAL_MAX_RESOURCES`).
 - `validTiming` / `valid` (start-up, frame times, scroll): >= 95 % of samples with CPU PSI `some avg10` < 10 %
   (`PERF_PSI_MAX`, `PERF_PSI_OK_FRACTION`) **and** average steal <= 5 % (`PERF_STEAL_MAX`).
+  Under `lowend.sh` (`PERF_SCOPE_CGROUP` set) that PSI is the pressure **outside** the run: the sum of
+  `cpu.pressure some avg10` over all cgroups disjoint from the run's scope. The pinned, quota-limited app's own
+  queueing otherwise dominates machine-wide PSI (see docs/performance.md, "Validity gate"). An unreadable value
+  counts as busy.
 
 The process exits **3** when `validResources` is false, or the root exited early (`complete: false`).
 Discard those; never put them in a baseline table. `ioDelta` has per-run `read_bytes`/`write_bytes`/`rchar`/`wchar`.

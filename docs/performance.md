@@ -20,6 +20,17 @@ Reason: steal and PSI barely change resource totals over 10 minutes (runs agree 
 wall-clock timings. Timing figures that cannot pass the strict gate are published as indicative, with the spread.
 A spread over 20% marks a figure indicative. Machine data is stored per run in the JSON.
 
+**Low-end profile runs (`scripts/perf/lowend.sh`) judge PSI from outside the run, not machine-wide**
+(2026-12-11). The profile pins the app to 4 CPUs at `CPUQuota=200%`, and its own llvmpipe threads queue on
+those CPUs. That stall is the test's own load, but it shows up in `/proc/pressure/cpu` almost one for one with
+the run scope's `cpu.pressure`. On a quiet VM a short `detail` run measured machine 9.6-11.8 vs scope
+11.0-13.5 vs everything outside the scope 0.0-0.8. So `detail` failed the machine-wide gate on every attempt
+however quiet the VM was. The gate threshold is unchanged. What changed is the pressure it reads: the sum of
+`cpu.pressure some avg10` over every cgroup disjoint from the run's scope. "Some" pressure is not additive, so
+that sum is an upper bound on outside pressure and never looser than an exact measure. Each sample still
+records the machine-wide and scope values (`machineSamples[].psi_some_avg10`, `scope_psi_some_avg10`,
+`ext_psi_some_avg10`; `machine.machinePsiOkFraction`). Runs outside a scope use machine-wide PSI as before.
+
 ## Linux baseline (Xvfb), measured on `b9b690c`
 
 Command: `bash scripts/perf/repeat.sh idle-home 3` (then `node scripts/perf/aggregate.mjs scripts/perf/results/idle-home`).
