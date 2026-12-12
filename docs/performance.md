@@ -193,6 +193,7 @@ this branch are not used. Medians, range in brackets. `throttled` is `cpu.stat` 
 | idle-home | before, Full | 2 | 9.3 (9.0-9.7) | 34.4 | 35.7 | 570 (564-577) | 504 (492-517) | 29.2 |
 | idle-home | after, Full | 2 | 8.8 (8.6-8.9) | 31.7 | 49.5 | 446 / 589 | 368 / 634 | 14.1 (13.1-15.2) |
 | idle-home | after, Reduced | 3 | 1.2 (0.9-1.2) | 2.9 | 15.9 | 441 (440-442) | 366 (365-369) | 8.5 |
+| idle-home | after `042487c` (no dot transition), Full | 2 | 3.9 (3.87-3.89) | — (peak 16-19) | 31.1 | 446 (445-446) | 369 (367-371) | 9.7 (9.5-9.8) |
 | grid-scroll | before, Full | 3 | 32.4 (31.4-32.8) | 98.5 | 130 | 532 (532-536) | 458 (451-470) | 50.9 (33.6-52.1) |
 | grid-scroll | after, Full | 2 | 29.9 (29.3-30.6) | 98.3 | 125 | 455 (452-458) | 387 (378-397) | 34.2 (28.6-39.8) |
 | grid-scroll | after, Reduced | 2 | 29.0 (28.2-29.9) | 94.3 | 131 | 449 (445-453) | 374 (372-376) | 28.6 (18.4-38.8) |
@@ -217,7 +218,12 @@ Reading it:
   measured:** the per-rotation cost (decode, 240 ms cross-fade and dot transition repainting the full-bleed hero in
   WebKit's CPU renderer) is what grew with the Cinema hero. 4b7ee76 cuts what rotation holds in memory, not what each
   rotation repaints. This is the open item on BAD-677; the split below measures it.
-- The player overlay has no harness scenario; it is not in this table.
+- **After the dot fix (`042487c`, 2026-12-12 06:05-06:28Z, two full-length runs, both `valid: true`)** idle Home at
+  Full is 3.9% CPU, peak 16-19% instead of 31-35%, about 18 fewer wake-ups/s, with memory unchanged. That is less than
+  half the earlier cost but still over the 2.0% `qaHome` limit; the rest is bead `prexu-wl3b.23` (section below).
+- The player overlay is not in this table. BAD-790 measured it with the `player-overlay` scenario (see "Full vs Reduced
+  visual effects, low-end profile" below): Full and Reduced cost the same (about 173% vs 176% CPU), so the video decode, not the
+  Cinema effects, sets its cost.
 
 Screenshots, before vs after at Full (`scripts/perf/fx-shots.mjs`, home, TV grid, detail): at 1920x1080, 0 pixels differ
 on all three pages. At 1280x800, detail is identical. Home and TV grid differ in 0.1% of pixels, all inside the backdrop
