@@ -99,14 +99,19 @@ async function firstPass() {
   try {
     await saveRelayUrl('ws://127.0.0.1:1/ws');
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('Sign in with Plex')));
+    // Signed-out screen settles before the click, as in grid-memory-driver.js.
+    await sleep(3000);
     record(metrics, 'boot');
+    metrics.loginStep = 1;
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('Sign in with Plex')).click();
     await until(async () => Boolean((await getAuth())?.authToken));
+    metrics.loginStep = 2;
     await until(async () => {
       const server = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Prexu QA Test Server'));
       if (server) server.click();
       return (await getServer())?.name === 'Prexu QA Test Server';
     });
+    metrics.loginStep = 3;
     await emit(stage);
     stage = 'native-cache-sweep';
     await browse(metrics);
