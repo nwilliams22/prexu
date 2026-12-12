@@ -1,0 +1,3118 @@
+{
+  "scenario": "detail",
+  "rootPid": 3125881,
+  "durationS": 600,
+  "intervalS": 2,
+  "nSamples": 292,
+  "pssMb": {
+    "avg": 452.65471157962327,
+    "peak": 466.951171875
+  },
+  "perProcessMb": {
+    "prexu": {
+      "rssAvg": 238.2853029010239,
+      "rssPeak": 238.62109375,
+      "pssAvg": 152.33362108041808,
+      "pssPeak": 152.6845703125,
+      "samples": 293
+    },
+    "WebKitWebProces": {
+      "rssAvg": 345.20481815273035,
+      "rssPeak": 363.7890625,
+      "pssAvg": 264.9217650117321,
+      "pssPeak": 283.6220703125,
+      "samples": 293
+    },
+    "WebKitNetworkPr": {
+      "rssAvg": 71.19999200085324,
+      "rssPeak": 71.65625,
+      "pssAvg": 35.46408716403584,
+      "pssPeak": 35.9375,
+      "samples": 293
+    }
+  },
+  "rssMb": {
+    "avg": 654.6261906035959,
+    "peak": 668.8359375,
+    "slopeMbPerHour": -7.117474634345242
+  },
+  "procs": {
+    "avg": 3,
+    "peak": 3
+  },
+  "cpuPct": {
+    "avg": 1.4481692987188406,
+    "peak": 52.811735941320336,
+    "p95": 2.9254022428084427
+  },
+  "wakeupsPerS": {
+    "avg": 17.917581134811915,
+    "peak": 289.4865525672372
+  },
+  "fds": {
+    "first": 134,
+    "last": 125,
+    "peak": 134
+  },
+  "sockets": {
+    "first": 29,
+    "last": 20,
+    "peak": 29
+  },
+  "timerfds": {
+    "first": 8,
+    "last": 8,
+    "peak": 8
+  },
+  "threads": {
+    "first": 90,
+    "last": 78,
+    "peak": 90
+  },
+  "app": null,
+  "ioDelta": {
+    "readBytes": 0,
+    "writeBytes": 0,
+    "rchar": 298713,
+    "wchar": 340224
+  },
+  "footprintBytes": {
+    "before": {
+      "/tmp/b790-tmp/prexu-perf-Jq7NOH/data": 1131979,
+      "/tmp/b790-tmp/prexu-perf-Jq7NOH/config": 0,
+      "/tmp/b790-tmp/prexu-perf-Jq7NOH/cache": 3672667
+    },
+    "after": {
+      "/tmp/b790-tmp/prexu-perf-Jq7NOH/data": 1166125,
+      "/tmp/b790-tmp/prexu-perf-Jq7NOH/config": 0,
+      "/tmp/b790-tmp/prexu-perf-Jq7NOH/cache": 3672667
+    }
+  },
+  "steal": {
+    "avgPct": 2.4792646847023647,
+    "peakPct": 9.628506444275967,
+    "maxPct": 5,
+    "samplesOver": 14,
+    "runPct": 2.4950049370205525
+  },
+  "machine": {
+    "before": {
+      "t": "2026-12-12T00:54:50.927Z",
+      "load1": 1.45,
+      "load5": 0.76,
+      "cores": 12,
+      "psi_some_avg10": 9.47,
+      "psi_some_avg60": 6.2,
+      "scope_psi_some_avg10": 10.95,
+      "ext_psi_some_avg10": 0.53,
+      "stealPct": null,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "cpu": {
+        "total": 295692859,
+        "steal": 14864808
+      }
+    },
+    "after": {
+      "t": "2026-12-12T01:04:51.188Z",
+      "load1": 0.96,
+      "load5": 0.66,
+      "cores": 12,
+      "psi_some_avg10": 0.59,
+      "psi_some_avg60": 0.65,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.45,
+      "stealPct": 3.4049452776651807,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "cpu": {
+        "total": 296425082,
+        "steal": 14883077
+      }
+    },
+    "busySamples": 14,
+    "busyBy": {
+      "psi": 0,
+      "load": 0,
+      "steal": 14
+    },
+    "totalMachineSamples": 295,
+    "psiOkFraction": 1,
+    "psiGate": "outside-run (sum of cgroups disjoint from the run scope)",
+    "psiScope": "/sys/fs/cgroup/user.slice/user-1001.slice/user@1001.service/app.slice/run-p3125621-i3084247.scope",
+    "machinePsiOkFraction": 1,
+    "stealPct": 2.4950049370205525,
+    "load1": {
+      "avg": 0.7159322033898305,
+      "max": 1.73
+    },
+    "memPsiSomeAvg10Max": 0,
+    "ioPsiSomeAvg10Max": 0.18,
+    "thresholds": {
+      "psiSomeAvg10Max": 10,
+      "psiOkFraction": 0.95,
+      "stealPctMax": 5,
+      "stealPctMaxResources": 10,
+      "load1": "recorded only"
+    }
+  },
+  "machineSamples": [
+    {
+      "t": "2026-12-12T00:54:50.927Z",
+      "load1": 1.45,
+      "psi_some_avg10": 9.47,
+      "scope_psi_some_avg10": 10.95,
+      "ext_psi_some_avg10": 0.53,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": null
+    },
+    {
+      "t": "2026-12-12T00:54:51.065Z",
+      "load1": 1.45,
+      "psi_some_avg10": 9.47,
+      "scope_psi_some_avg10": 10.95,
+      "ext_psi_some_avg10": 0.53,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.724409448818897
+    },
+    {
+      "t": "2026-12-12T00:54:53.110Z",
+      "load1": 1.73,
+      "psi_some_avg10": 9.93,
+      "scope_psi_some_avg10": 12.22,
+      "ext_psi_some_avg10": 0.61,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.173228346456693
+    },
+    {
+      "t": "2026-12-12T00:54:55.155Z",
+      "load1": 1.73,
+      "psi_some_avg10": 8.13,
+      "scope_psi_some_avg10": 10.01,
+      "ext_psi_some_avg10": 0.5,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4865293185419968
+    },
+    {
+      "t": "2026-12-12T00:54:57.195Z",
+      "load1": 1.68,
+      "psi_some_avg10": 6.65,
+      "scope_psi_some_avg10": 8.19,
+      "ext_psi_some_avg10": 0.41,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9084090011843666
+    },
+    {
+      "t": "2026-12-12T00:54:59.234Z",
+      "load1": 1.68,
+      "psi_some_avg10": 5.45,
+      "scope_psi_some_avg10": 6.71,
+      "ext_psi_some_avg10": 0.33,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.649345497818326
+    },
+    {
+      "t": "2026-12-12T00:55:01.277Z",
+      "load1": 1.68,
+      "psi_some_avg10": 4.46,
+      "scope_psi_some_avg10": 5.49,
+      "ext_psi_some_avg10": 0.27,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.099329917225069
+    },
+    {
+      "t": "2026-12-12T00:55:03.320Z",
+      "load1": 1.62,
+      "psi_some_avg10": 3.65,
+      "scope_psi_some_avg10": 4.5,
+      "ext_psi_some_avg10": 0.4,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.762376237623762
+    },
+    {
+      "t": "2026-12-12T00:55:05.367Z",
+      "load1": 1.62,
+      "psi_some_avg10": 2.99,
+      "scope_psi_some_avg10": 3.68,
+      "ext_psi_some_avg10": 0.33,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6686390532544375
+    },
+    {
+      "t": "2026-12-12T00:55:07.404Z",
+      "load1": 1.49,
+      "psi_some_avg10": 2.45,
+      "scope_psi_some_avg10": 3.01,
+      "ext_psi_some_avg10": 0.27,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.087301587301587
+    },
+    {
+      "t": "2026-12-12T00:55:09.444Z",
+      "load1": 1.49,
+      "psi_some_avg10": 2,
+      "scope_psi_some_avg10": 2.47,
+      "ext_psi_some_avg10": 0.22,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.884264764169639
+    },
+    {
+      "t": "2026-12-12T00:55:11.486Z",
+      "load1": 1.53,
+      "psi_some_avg10": 1.82,
+      "scope_psi_some_avg10": 2.02,
+      "ext_psi_some_avg10": 0.36,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.0303030303030303
+    },
+    {
+      "t": "2026-12-12T00:55:13.521Z",
+      "load1": 1.53,
+      "psi_some_avg10": 1.49,
+      "scope_psi_some_avg10": 1.65,
+      "ext_psi_some_avg10": 0.29,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.203013481363997
+    },
+    {
+      "t": "2026-12-12T00:55:15.563Z",
+      "load1": 1.53,
+      "psi_some_avg10": 1.22,
+      "scope_psi_some_avg10": 1.35,
+      "ext_psi_some_avg10": 0.24,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6478984932593184
+    },
+    {
+      "t": "2026-12-12T00:55:17.607Z",
+      "load1": 1.49,
+      "psi_some_avg10": 1,
+      "scope_psi_some_avg10": 1.1,
+      "ext_psi_some_avg10": 0.19,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.83399209486166
+    },
+    {
+      "t": "2026-12-12T00:55:19.648Z",
+      "load1": 1.49,
+      "psi_some_avg10": 1,
+      "scope_psi_some_avg10": 0.9,
+      "ext_psi_some_avg10": 0.16,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.1574740207833734
+    },
+    {
+      "t": "2026-12-12T00:55:21.693Z",
+      "load1": 1.45,
+      "psi_some_avg10": 1,
+      "scope_psi_some_avg10": 0.74,
+      "ext_psi_some_avg10": 0.13,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6846275752773376
+    },
+    {
+      "t": "2026-12-12T00:55:23.736Z",
+      "load1": 1.45,
+      "psi_some_avg10": 0.81,
+      "scope_psi_some_avg10": 0.6,
+      "ext_psi_some_avg10": 0.1,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.3770361541517677
+    },
+    {
+      "t": "2026-12-12T00:55:25.786Z",
+      "load1": 1.45,
+      "psi_some_avg10": 0.85,
+      "scope_psi_some_avg10": 0.49,
+      "ext_psi_some_avg10": 0.08,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9053254437869818
+    },
+    {
+      "t": "2026-12-12T00:55:27.831Z",
+      "load1": 1.41,
+      "psi_some_avg10": 0.87,
+      "scope_psi_some_avg10": 0.4,
+      "ext_psi_some_avg10": 0.2,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.571428571428571
+    },
+    {
+      "t": "2026-12-12T00:55:29.874Z",
+      "load1": 1.41,
+      "psi_some_avg10": 0.71,
+      "scope_psi_some_avg10": 0.33,
+      "ext_psi_some_avg10": 0.16,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.534700315457414
+    },
+    {
+      "t": "2026-12-12T00:55:31.919Z",
+      "load1": 1.38,
+      "psi_some_avg10": 0.77,
+      "scope_psi_some_avg10": 0.27,
+      "ext_psi_some_avg10": 0.13,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.5685963521015065
+    },
+    {
+      "t": "2026-12-12T00:55:33.962Z",
+      "load1": 1.38,
+      "psi_some_avg10": 0.63,
+      "scope_psi_some_avg10": 0.22,
+      "ext_psi_some_avg10": 0.11,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4990059642147116
+    },
+    {
+      "t": "2026-12-12T00:55:36.002Z",
+      "load1": 1.38,
+      "psi_some_avg10": 0.51,
+      "scope_psi_some_avg10": 0.18,
+      "ext_psi_some_avg10": 0.09,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.115552037989711
+    },
+    {
+      "t": "2026-12-12T00:55:38.033Z",
+      "load1": 1.35,
+      "psi_some_avg10": 0.42,
+      "scope_psi_some_avg10": 0.14,
+      "ext_psi_some_avg10": 0.07,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.052443384982122
+    },
+    {
+      "t": "2026-12-12T00:55:40.080Z",
+      "load1": 1.35,
+      "psi_some_avg10": 0.34,
+      "scope_psi_some_avg10": 0.12,
+      "ext_psi_some_avg10": 0.24,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.269537480063796
+    },
+    {
+      "t": "2026-12-12T00:55:42.119Z",
+      "load1": 1.32,
+      "psi_some_avg10": 0.46,
+      "scope_psi_some_avg10": 0.1,
+      "ext_psi_some_avg10": 0.19,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6522429535529968
+    },
+    {
+      "t": "2026-12-12T00:55:44.161Z",
+      "load1": 1.32,
+      "psi_some_avg10": 0.37,
+      "scope_psi_some_avg10": 0.08,
+      "ext_psi_some_avg10": 0.34,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9541320680110714
+    },
+    {
+      "t": "2026-12-12T00:55:46.205Z",
+      "load1": 1.32,
+      "psi_some_avg10": 0.49,
+      "scope_psi_some_avg10": 0.06,
+      "ext_psi_some_avg10": 0.46,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.118811881188119
+    },
+    {
+      "t": "2026-12-12T00:55:48.241Z",
+      "load1": 1.3,
+      "psi_some_avg10": 0.58,
+      "scope_psi_some_avg10": 0.05,
+      "ext_psi_some_avg10": 0.37,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.426877470355731
+    },
+    {
+      "t": "2026-12-12T00:55:50.285Z",
+      "load1": 1.3,
+      "psi_some_avg10": 0.47,
+      "scope_psi_some_avg10": 0.04,
+      "ext_psi_some_avg10": 0.31,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.724247226624406
+    },
+    {
+      "t": "2026-12-12T00:55:52.330Z",
+      "load1": 1.27,
+      "psi_some_avg10": 0.39,
+      "scope_psi_some_avg10": 0.03,
+      "ext_psi_some_avg10": 0.25,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.544404619673437
+    },
+    {
+      "t": "2026-12-12T00:55:54.373Z",
+      "load1": 1.27,
+      "psi_some_avg10": 0.32,
+      "scope_psi_some_avg10": 0.02,
+      "ext_psi_some_avg10": 0.2,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.347947389398167
+    },
+    {
+      "t": "2026-12-12T00:55:56.421Z",
+      "load1": 1.33,
+      "psi_some_avg10": 0.26,
+      "scope_psi_some_avg10": 0.01,
+      "ext_psi_some_avg10": 0.35,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6039603960396036
+    },
+    {
+      "t": "2026-12-12T00:55:58.460Z",
+      "load1": 1.33,
+      "psi_some_avg10": 0.21,
+      "scope_psi_some_avg10": 0.01,
+      "ext_psi_some_avg10": 0.28,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.163362410785091
+    },
+    {
+      "t": "2026-12-12T00:56:00.499Z",
+      "load1": 1.33,
+      "psi_some_avg10": 0.35,
+      "scope_psi_some_avg10": 0.01,
+      "ext_psi_some_avg10": 0.23,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.158736505397841
+    },
+    {
+      "t": "2026-12-12T00:56:02.543Z",
+      "load1": 1.22,
+      "psi_some_avg10": 0.42,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.37,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.7420382165605095
+    },
+    {
+      "t": "2026-12-12T00:56:04.580Z",
+      "load1": 1.22,
+      "psi_some_avg10": 0.7,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.48,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.310498581272801
+    },
+    {
+      "t": "2026-12-12T00:56:06.626Z",
+      "load1": 1.12,
+      "psi_some_avg10": 0.76,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.76,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6580516898608346
+    },
+    {
+      "t": "2026-12-12T00:56:08.676Z",
+      "load1": 1.12,
+      "psi_some_avg10": 0.62,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.8,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.801980198019802
+    },
+    {
+      "t": "2026-12-12T00:56:10.716Z",
+      "load1": 1.12,
+      "psi_some_avg10": 0.69,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.65,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.5942492012779557
+    },
+    {
+      "t": "2026-12-12T00:56:12.754Z",
+      "load1": 1.03,
+      "psi_some_avg10": 0.74,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.72,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6356372353176187
+    },
+    {
+      "t": "2026-12-12T00:56:14.795Z",
+      "load1": 1.03,
+      "psi_some_avg10": 0.97,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.95,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4841810172206644
+    },
+    {
+      "t": "2026-12-12T00:56:16.833Z",
+      "load1": 0.95,
+      "psi_some_avg10": 0.97,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.96,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.318672530987605
+    },
+    {
+      "t": "2026-12-12T00:56:18.877Z",
+      "load1": 0.95,
+      "psi_some_avg10": 1.16,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.15,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6414565826330536
+    },
+    {
+      "t": "2026-12-12T00:56:20.929Z",
+      "load1": 0.95,
+      "psi_some_avg10": 1.13,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.12,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.801980198019802
+    },
+    {
+      "t": "2026-12-12T00:56:22.978Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.1,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.28,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8553259141494434
+    },
+    {
+      "t": "2026-12-12T00:56:25.025Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.08,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.41,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8568588469184895
+    },
+    {
+      "t": "2026-12-12T00:56:27.089Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.25,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.51,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.349529780564263
+    },
+    {
+      "t": "2026-12-12T00:56:29.130Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.2,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.42,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9872408293460926
+    },
+    {
+      "t": "2026-12-12T00:56:31.171Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.17,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.34,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8599283724631914
+    },
+    {
+      "t": "2026-12-12T00:56:33.219Z",
+      "load1": 0.88,
+      "psi_some_avg10": 1.13,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.46,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9666798889329633
+    },
+    {
+      "t": "2026-12-12T00:56:35.264Z",
+      "load1": 0.88,
+      "psi_some_avg10": 1.11,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.56,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9348171701112875
+    },
+    {
+      "t": "2026-12-12T00:56:37.329Z",
+      "load1": 1.05,
+      "psi_some_avg10": 0.91,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.46,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.508080409932992
+    },
+    {
+      "t": "2026-12-12T00:56:39.382Z",
+      "load1": 1.05,
+      "psi_some_avg10": 0.92,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.19,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.0604133545310015
+    },
+    {
+      "t": "2026-12-12T00:56:41.443Z",
+      "load1": 1.05,
+      "psi_some_avg10": 0.75,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.97,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.2910388580491676
+    },
+    {
+      "t": "2026-12-12T00:56:43.495Z",
+      "load1": 1.05,
+      "psi_some_avg10": 0.8,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.98,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.1106719367588935
+    },
+    {
+      "t": "2026-12-12T00:56:45.548Z",
+      "load1": 1.05,
+      "psi_some_avg10": 0.83,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.16,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.145282273983419
+    },
+    {
+      "t": "2026-12-12T00:56:47.593Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.86,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.31,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.092173222089789
+    },
+    {
+      "t": "2026-12-12T00:56:49.635Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.89,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.44,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.145077720207254
+    },
+    {
+      "t": "2026-12-12T00:56:51.685Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.91,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.36,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6392405063291138
+    },
+    {
+      "t": "2026-12-12T00:56:53.727Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.74,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.11,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8599283724631914
+    },
+    {
+      "t": "2026-12-12T00:56:55.767Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.79,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.09,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8691663342640603
+    },
+    {
+      "t": "2026-12-12T00:56:57.823Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.25,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9239001189060643
+    },
+    {
+      "t": "2026-12-12T00:56:59.875Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.32,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.688603531300161
+    },
+    {
+      "t": "2026-12-12T00:57:01.925Z",
+      "load1": 0.97,
+      "psi_some_avg10": 1.37,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.08,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.8719585161547667
+    },
+    {
+      "t": "2026-12-12T00:57:03.971Z",
+      "load1": 0.97,
+      "psi_some_avg10": 1.3,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.88,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9889415481832544
+    },
+    {
+      "t": "2026-12-12T00:57:06.018Z",
+      "load1": 0.97,
+      "psi_some_avg10": 1.06,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.9,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.507373455559984
+    },
+    {
+      "t": "2026-12-12T00:57:08.065Z",
+      "load1": 0.97,
+      "psi_some_avg10": 1.05,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.1,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.557154276578737
+    },
+    {
+      "t": "2026-12-12T00:57:10.110Z",
+      "load1": 0.97,
+      "psi_some_avg10": 1.04,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.08,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.093799682034977
+    },
+    {
+      "t": "2026-12-12T00:57:12.155Z",
+      "load1": 0.89,
+      "psi_some_avg10": 1.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.25,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.52
+    },
+    {
+      "t": "2026-12-12T00:57:14.203Z",
+      "load1": 0.89,
+      "psi_some_avg10": 1.02,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.02,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9285714285714284
+    },
+    {
+      "t": "2026-12-12T00:57:16.243Z",
+      "load1": 0.89,
+      "psi_some_avg10": 1.02,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.2,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.2232070910556
+    },
+    {
+      "t": "2026-12-12T00:57:18.280Z",
+      "load1": 0.9,
+      "psi_some_avg10": 1.2,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.34,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.693295865114412
+    },
+    {
+      "t": "2026-12-12T00:57:20.327Z",
+      "load1": 0.9,
+      "psi_some_avg10": 1.34,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.28,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.929022082018927
+    },
+    {
+      "t": "2026-12-12T00:57:22.374Z",
+      "load1": 0.83,
+      "psi_some_avg10": 1.28,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.23,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.235946159936659
+    },
+    {
+      "t": "2026-12-12T00:57:24.420Z",
+      "load1": 0.83,
+      "psi_some_avg10": 1.23,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.18,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.7091412742382275
+    },
+    {
+      "t": "2026-12-12T00:57:26.469Z",
+      "load1": 0.92,
+      "psi_some_avg10": 1.18,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.97,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.3246492985971945
+    },
+    {
+      "t": "2026-12-12T00:57:28.522Z",
+      "load1": 0.92,
+      "psi_some_avg10": 0.97,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.79,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.8406139315230226
+    },
+    {
+      "t": "2026-12-12T00:57:30.568Z",
+      "load1": 0.92,
+      "psi_some_avg10": 1.15,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.83,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 5.1574803149606305
+    },
+    {
+      "t": "2026-12-12T00:57:32.613Z",
+      "load1": 1.01,
+      "psi_some_avg10": 1.1,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.68,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 5.583955957530476
+    },
+    {
+      "t": "2026-12-12T00:57:34.666Z",
+      "load1": 1.01,
+      "psi_some_avg10": 1.26,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.74,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.046013486711622
+    },
+    {
+      "t": "2026-12-12T00:57:36.720Z",
+      "load1": 0.93,
+      "psi_some_avg10": 1.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.6,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.763866877971474
+    },
+    {
+      "t": "2026-12-12T00:57:38.768Z",
+      "load1": 0.93,
+      "psi_some_avg10": 1.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.85,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.131903059197457
+    },
+    {
+      "t": "2026-12-12T00:57:40.816Z",
+      "load1": 0.93,
+      "psi_some_avg10": 1.38,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.88,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.4193548387096775
+    },
+    {
+      "t": "2026-12-12T00:57:42.866Z",
+      "load1": 0.85,
+      "psi_some_avg10": 1.86,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.08,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.2589753933037517
+    },
+    {
+      "t": "2026-12-12T00:57:44.912Z",
+      "load1": 0.85,
+      "psi_some_avg10": 1.52,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.07,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.528089887640449
+    },
+    {
+      "t": "2026-12-12T00:57:46.969Z",
+      "load1": 0.78,
+      "psi_some_avg10": 1.24,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.87,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.136165144898769
+    },
+    {
+      "t": "2026-12-12T00:57:49.020Z",
+      "load1": 0.78,
+      "psi_some_avg10": 1.2,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.89,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8476794922649744
+    },
+    {
+      "t": "2026-12-12T00:57:51.062Z",
+      "load1": 0.78,
+      "psi_some_avg10": 1.16,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.91,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.776944334780892
+    },
+    {
+      "t": "2026-12-12T00:57:53.118Z",
+      "load1": 0.72,
+      "psi_some_avg10": 1.13,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.93,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.2586750788643535
+    },
+    {
+      "t": "2026-12-12T00:57:55.167Z",
+      "load1": 0.72,
+      "psi_some_avg10": 0.92,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.12,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.1125299281723864
+    },
+    {
+      "t": "2026-12-12T00:57:57.215Z",
+      "load1": 0.66,
+      "psi_some_avg10": 0.76,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.92,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.9564522572912506
+    },
+    {
+      "t": "2026-12-12T00:57:59.263Z",
+      "load1": 0.66,
+      "psi_some_avg10": 0.8,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.93,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9348171701112875
+    },
+    {
+      "t": "2026-12-12T00:58:01.307Z",
+      "load1": 0.66,
+      "psi_some_avg10": 0.83,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.12,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.7569944044764187
+    },
+    {
+      "t": "2026-12-12T00:58:03.354Z",
+      "load1": 0.69,
+      "psi_some_avg10": 0.86,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.1,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.044409199048374
+    },
+    {
+      "t": "2026-12-12T00:58:05.407Z",
+      "load1": 0.69,
+      "psi_some_avg10": 0.89,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.26,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.922345483359747
+    },
+    {
+      "t": "2026-12-12T00:58:07.446Z",
+      "load1": 0.64,
+      "psi_some_avg10": 0.73,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.8514056224899598
+    },
+    {
+      "t": "2026-12-12T00:58:09.494Z",
+      "load1": 0.64,
+      "psi_some_avg10": 0.77,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.2900763358778624
+    },
+    {
+      "t": "2026-12-12T00:58:11.541Z",
+      "load1": 0.74,
+      "psi_some_avg10": 0.81,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.84,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.3160207750699158
+    },
+    {
+      "t": "2026-12-12T00:58:13.580Z",
+      "load1": 0.74,
+      "psi_some_avg10": 0.85,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.69,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.3415421881308034
+    },
+    {
+      "t": "2026-12-12T00:58:15.626Z",
+      "load1": 0.74,
+      "psi_some_avg10": 0.87,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.56,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.7346046881207786
+    },
+    {
+      "t": "2026-12-12T00:58:17.676Z",
+      "load1": 0.68,
+      "psi_some_avg10": 0.9,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.82,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.7346046881207786
+    },
+    {
+      "t": "2026-12-12T00:58:19.727Z",
+      "load1": 0.68,
+      "psi_some_avg10": 0.91,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.85,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.3107299561228563
+    },
+    {
+      "t": "2026-12-12T00:58:21.772Z",
+      "load1": 0.79,
+      "psi_some_avg10": 1.29,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.06,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.9846091535034427
+    },
+    {
+      "t": "2026-12-12T00:58:23.816Z",
+      "load1": 0.79,
+      "psi_some_avg10": 1.42,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.05,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.361344537815126
+    },
+    {
+      "t": "2026-12-12T00:58:25.850Z",
+      "load1": 0.79,
+      "psi_some_avg10": 1.52,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.22,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4163987138263665
+    },
+    {
+      "t": "2026-12-12T00:58:27.887Z",
+      "load1": 0.73,
+      "psi_some_avg10": 1.43,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.48,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.138479904496617
+    },
+    {
+      "t": "2026-12-12T00:58:29.933Z",
+      "load1": 0.73,
+      "psi_some_avg10": 1.35,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.57,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6312849162011176
+    },
+    {
+      "t": "2026-12-12T00:58:31.987Z",
+      "load1": 0.75,
+      "psi_some_avg10": 1.28,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.28,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.760886777513856
+    },
+    {
+      "t": "2026-12-12T00:58:34.032Z",
+      "load1": 0.75,
+      "psi_some_avg10": 1.23,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.41,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.669724770642202
+    },
+    {
+      "t": "2026-12-12T00:58:36.081Z",
+      "load1": 0.75,
+      "psi_some_avg10": 1.19,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.7,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 7.223300970873786
+    },
+    {
+      "t": "2026-12-12T00:58:38.124Z",
+      "load1": 0.85,
+      "psi_some_avg10": 1.34,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.93,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 6.8439577630035195
+    },
+    {
+      "t": "2026-12-12T00:58:40.175Z",
+      "load1": 0.85,
+      "psi_some_avg10": 1.64,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.76,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.998416468725257
+    },
+    {
+      "t": "2026-12-12T00:58:42.217Z",
+      "load1": 0.78,
+      "psi_some_avg10": 1.52,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.81,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 8.210689388071263
+    },
+    {
+      "t": "2026-12-12T00:58:44.266Z",
+      "load1": 0.78,
+      "psi_some_avg10": 1.61,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.66,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 7.076205287713841
+    },
+    {
+      "t": "2026-12-12T00:58:46.309Z",
+      "load1": 0.78,
+      "psi_some_avg10": 1.68,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.72,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 7.338017174082748
+    },
+    {
+      "t": "2026-12-12T00:58:48.355Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.73,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.59,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 6.640625
+    },
+    {
+      "t": "2026-12-12T00:58:50.405Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.6,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.3,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.18,
+      "stealPct": 3.6904761904761907
+    },
+    {
+      "t": "2026-12-12T00:58:52.451Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.31,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.24,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.14,
+      "stealPct": 8.989627353054168
+    },
+    {
+      "t": "2026-12-12T00:58:54.497Z",
+      "load1": 0.96,
+      "psi_some_avg10": 1.25,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.2,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.12,
+      "stealPct": 9.628506444275967
+    },
+    {
+      "t": "2026-12-12T00:58:56.542Z",
+      "load1": 0.88,
+      "psi_some_avg10": 1.21,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.34,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.09,
+      "stealPct": 6.868451688009314
+    },
+    {
+      "t": "2026-12-12T00:58:58.583Z",
+      "load1": 0.88,
+      "psi_some_avg10": 1.17,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.28,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.08,
+      "stealPct": 3.6254980079681274
+    },
+    {
+      "t": "2026-12-12T00:59:00.634Z",
+      "load1": 0.88,
+      "psi_some_avg10": 0.78,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.05,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.05,
+      "stealPct": 0.12190166598943519
+    },
+    {
+      "t": "2026-12-12T00:59:02.671Z",
+      "load1": 0.81,
+      "psi_some_avg10": 0.64,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.86,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.04,
+      "stealPct": 0.1226993865030675
+    },
+    {
+      "t": "2026-12-12T00:59:04.716Z",
+      "load1": 0.81,
+      "psi_some_avg10": 0.52,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.7,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.03,
+      "stealPct": 0.16299918500407498
+    },
+    {
+      "t": "2026-12-12T00:59:06.770Z",
+      "load1": 0.83,
+      "psi_some_avg10": 0.43,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.93,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.02,
+      "stealPct": 1.328502415458937
+    },
+    {
+      "t": "2026-12-12T00:59:08.812Z",
+      "load1": 0.83,
+      "psi_some_avg10": 0.35,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.76,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.02,
+      "stealPct": 0.12249897917517355
+    },
+    {
+      "t": "2026-12-12T00:59:10.867Z",
+      "load1": 0.83,
+      "psi_some_avg10": 0.28,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.62,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.01,
+      "stealPct": 0.16200891049007696
+    },
+    {
+      "t": "2026-12-12T00:59:12.919Z",
+      "load1": 0.76,
+      "psi_some_avg10": 0.23,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.5,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.01,
+      "stealPct": 0.16240357287860333
+    },
+    {
+      "t": "2026-12-12T00:59:14.971Z",
+      "load1": 0.76,
+      "psi_some_avg10": 0.19,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.41,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.01,
+      "stealPct": 0.2839756592292089
+    },
+    {
+      "t": "2026-12-12T00:59:17.020Z",
+      "load1": 0.7,
+      "psi_some_avg10": 0.15,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.34,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.48661800486618007
+    },
+    {
+      "t": "2026-12-12T00:59:19.059Z",
+      "load1": 0.7,
+      "psi_some_avg10": 0.12,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.27,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.28583095140873827
+    },
+    {
+      "t": "2026-12-12T00:59:21.104Z",
+      "load1": 0.7,
+      "psi_some_avg10": 0.1,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.22,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.1221001221001221
+    },
+    {
+      "t": "2026-12-12T00:59:23.150Z",
+      "load1": 0.64,
+      "psi_some_avg10": 0.08,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.18,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.12214983713355047
+    },
+    {
+      "t": "2026-12-12T00:59:25.201Z",
+      "load1": 0.64,
+      "psi_some_avg10": 0.07,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.14,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.12195121951219512
+    },
+    {
+      "t": "2026-12-12T00:59:27.250Z",
+      "load1": 0.59,
+      "psi_some_avg10": 0.05,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.11,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.486815415821501
+    },
+    {
+      "t": "2026-12-12T00:59:29.304Z",
+      "load1": 0.59,
+      "psi_some_avg10": 0.04,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.09,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.202757502027575
+    },
+    {
+      "t": "2026-12-12T00:59:31.358Z",
+      "load1": 0.59,
+      "psi_some_avg10": 0.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.08,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16220600162206003
+    },
+    {
+      "t": "2026-12-12T00:59:33.404Z",
+      "load1": 0.54,
+      "psi_some_avg10": 0.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.06,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.12214983713355047
+    },
+    {
+      "t": "2026-12-12T00:59:35.460Z",
+      "load1": 0.54,
+      "psi_some_avg10": 0.02,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.05,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20234722784297854
+    },
+    {
+      "t": "2026-12-12T00:59:37.507Z",
+      "load1": 0.66,
+      "psi_some_avg10": 0.02,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.4473363155754371
+    },
+    {
+      "t": "2026-12-12T00:59:39.555Z",
+      "load1": 0.66,
+      "psi_some_avg10": 0.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2842062525375558
+    },
+    {
+      "t": "2026-12-12T00:59:41.607Z",
+      "load1": 0.61,
+      "psi_some_avg10": 0.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.02,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2434077079107505
+    },
+    {
+      "t": "2026-12-12T00:59:43.661Z",
+      "load1": 0.61,
+      "psi_some_avg10": 0.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.01,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.4850444624090542
+    },
+    {
+      "t": "2026-12-12T00:59:45.720Z",
+      "load1": 0.61,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.01,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.32310177705977383
+    },
+    {
+      "t": "2026-12-12T00:59:47.779Z",
+      "load1": 0.56,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.7258064516129032
+    },
+    {
+      "t": "2026-12-12T00:59:49.832Z",
+      "load1": 0.56,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2025931928687196
+    },
+    {
+      "t": "2026-12-12T00:59:51.895Z",
+      "load1": 0.51,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.282258064516129
+    },
+    {
+      "t": "2026-12-12T00:59:53.953Z",
+      "load1": 0.51,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.24281667341157423
+    },
+    {
+      "t": "2026-12-12T00:59:56.011Z",
+      "load1": 0.51,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16181229773462785
+    },
+    {
+      "t": "2026-12-12T00:59:58.065Z",
+      "load1": 0.47,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.6860371267150928
+    },
+    {
+      "t": "2026-12-12T01:00:00.117Z",
+      "load1": 0.47,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.32441200324412006
+    },
+    {
+      "t": "2026-12-12T01:00:02.173Z",
+      "load1": 0.43,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2426202992317024
+    },
+    {
+      "t": "2026-12-12T01:00:04.218Z",
+      "load1": 0.43,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3658536585365854
+    },
+    {
+      "t": "2026-12-12T01:00:06.278Z",
+      "load1": 0.43,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16174686615446826
+    },
+    {
+      "t": "2026-12-12T01:00:08.336Z",
+      "load1": 0.4,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.8437123342707915
+    },
+    {
+      "t": "2026-12-12T01:00:10.379Z",
+      "load1": 0.4,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.28501628664495116
+    },
+    {
+      "t": "2026-12-12T01:00:12.427Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2031694433157253
+    },
+    {
+      "t": "2026-12-12T01:00:14.471Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3256003256003256
+    },
+    {
+      "t": "2026-12-12T01:00:16.513Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.08156606851549755
+    },
+    {
+      "t": "2026-12-12T01:00:18.554Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.4882017900732303
+    },
+    {
+      "t": "2026-12-12T01:00:20.606Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16227180527383367
+    },
+    {
+      "t": "2026-12-12T01:00:22.658Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.24301336573511542
+    },
+    {
+      "t": "2026-12-12T01:00:24.709Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.526742301458671
+    },
+    {
+      "t": "2026-12-12T01:00:26.757Z",
+      "load1": 0.29,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20308692120227456
+    },
+    {
+      "t": "2026-12-12T01:00:28.813Z",
+      "load1": 0.29,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.7252215954875101
+    },
+    {
+      "t": "2026-12-12T01:00:30.870Z",
+      "load1": 0.29,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20234722784297854
+    },
+    {
+      "t": "2026-12-12T01:00:32.912Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.32599837000814996
+    },
+    {
+      "t": "2026-12-12T01:00:34.960Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2839756592292089
+    },
+    {
+      "t": "2026-12-12T01:00:37.009Z",
+      "load1": 0.32,
+      "psi_some_avg10": 0.18,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.9681323114158934
+    },
+    {
+      "t": "2026-12-12T01:00:39.053Z",
+      "load1": 0.32,
+      "psi_some_avg10": 0.51,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.36,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.002402883460152
+    },
+    {
+      "t": "2026-12-12T01:00:41.110Z",
+      "load1": 0.32,
+      "psi_some_avg10": 0.78,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.65,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.2637013502779983
+    },
+    {
+      "t": "2026-12-12T01:00:43.164Z",
+      "load1": 0.46,
+      "psi_some_avg10": 1,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.72,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.9944156362185879
+    },
+    {
+      "t": "2026-12-12T01:00:45.212Z",
+      "load1": 0.46,
+      "psi_some_avg10": 1.36,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.13,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.8057784911717496
+    },
+    {
+      "t": "2026-12-12T01:00:47.259Z",
+      "load1": 0.66,
+      "psi_some_avg10": 1.66,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.29,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.7642341619887731
+    },
+    {
+      "t": "2026-12-12T01:00:49.317Z",
+      "load1": 0.66,
+      "psi_some_avg10": 1.9,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.6,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.3025009924573245
+    },
+    {
+      "t": "2026-12-12T01:00:51.366Z",
+      "load1": 0.66,
+      "psi_some_avg10": 1.73,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.49,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.369311316955296
+    },
+    {
+      "t": "2026-12-12T01:00:53.423Z",
+      "load1": 0.61,
+      "psi_some_avg10": 1.42,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.22,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3232323232323232
+    },
+    {
+      "t": "2026-12-12T01:00:55.468Z",
+      "load1": 0.61,
+      "psi_some_avg10": 1.16,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.40650406504065045
+    },
+    {
+      "t": "2026-12-12T01:00:57.518Z",
+      "load1": 0.56,
+      "psi_some_avg10": 0.95,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.81,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.32454361054766734
+    },
+    {
+      "t": "2026-12-12T01:00:59.570Z",
+      "load1": 0.56,
+      "psi_some_avg10": 0.78,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.67,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.1258544431041415
+    },
+    {
+      "t": "2026-12-12T01:01:01.619Z",
+      "load1": 0.51,
+      "psi_some_avg10": 0.63,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.54,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.40535062829347385
+    },
+    {
+      "t": "2026-12-12T01:01:03.665Z",
+      "load1": 0.51,
+      "psi_some_avg10": 0.52,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.44,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3654080389768575
+    },
+    {
+      "t": "2026-12-12T01:01:05.717Z",
+      "load1": 0.51,
+      "psi_some_avg10": 0.42,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.36,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.202757502027575
+    },
+    {
+      "t": "2026-12-12T01:01:07.777Z",
+      "load1": 0.47,
+      "psi_some_avg10": 0.35,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.3,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2015316404675534
+    },
+    {
+      "t": "2026-12-12T01:01:09.837Z",
+      "load1": 0.47,
+      "psi_some_avg10": 0.28,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.24,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.6050826946349335
+    },
+    {
+      "t": "2026-12-12T01:01:11.889Z",
+      "load1": 0.43,
+      "psi_some_avg10": 0.23,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.2,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16214025131738954
+    },
+    {
+      "t": "2026-12-12T01:01:13.944Z",
+      "load1": 0.43,
+      "psi_some_avg10": 0.19,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.16,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3643724696356275
+    },
+    {
+      "t": "2026-12-12T01:01:16.003Z",
+      "load1": 0.43,
+      "psi_some_avg10": 0.15,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.1,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.4037141703673799
+    },
+    {
+      "t": "2026-12-12T01:01:18.051Z",
+      "load1": 0.4,
+      "psi_some_avg10": 0.12,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.08,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2839756592292089
+    },
+    {
+      "t": "2026-12-12T01:01:20.099Z",
+      "load1": 0.4,
+      "psi_some_avg10": 0.1,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.07,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.1294876966518759
+    },
+    {
+      "t": "2026-12-12T01:01:22.160Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.08,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.05,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20177562550443903
+    },
+    {
+      "t": "2026-12-12T01:01:24.211Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.06,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.04,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2434077079107505
+    },
+    {
+      "t": "2026-12-12T01:01:26.263Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.05,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16220600162206003
+    },
+    {
+      "t": "2026-12-12T01:01:28.314Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0.04,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2837454398054317
+    },
+    {
+      "t": "2026-12-12T01:01:30.357Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.02,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.48760666395774077
+    },
+    {
+      "t": "2026-12-12T01:01:32.402Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.02,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.1629327902240326
+    },
+    {
+      "t": "2026-12-12T01:01:34.448Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0.02,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.01,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.28443722064201543
+    },
+    {
+      "t": "2026-12-12T01:01:36.495Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.02,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.01,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20333468889792597
+    },
+    {
+      "t": "2026-12-12T01:01:38.545Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.01,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20300446609825418
+    },
+    {
+      "t": "2026-12-12T01:01:40.585Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.7320048800325335
+    },
+    {
+      "t": "2026-12-12T01:01:42.636Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0.01,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3242805026347791
+    },
+    {
+      "t": "2026-12-12T01:01:44.687Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.40535062829347385
+    },
+    {
+      "t": "2026-12-12T01:01:46.736Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.12200081333875558
+    },
+    {
+      "t": "2026-12-12T01:01:48.787Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3646677471636953
+    },
+    {
+      "t": "2026-12-12T01:01:50.841Z",
+      "load1": 0.31,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.4850444624090542
+    },
+    {
+      "t": "2026-12-12T01:01:52.890Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16246953696181965
+    },
+    {
+      "t": "2026-12-12T01:01:54.939Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.12195121951219512
+    },
+    {
+      "t": "2026-12-12T01:01:56.989Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16253555465258024
+    },
+    {
+      "t": "2026-12-12T01:01:59.038Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.6877022653721683
+    },
+    {
+      "t": "2026-12-12T01:02:01.078Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2853648593558908
+    },
+    {
+      "t": "2026-12-12T01:02:03.126Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16246953696181965
+    },
+    {
+      "t": "2026-12-12T01:02:05.180Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.28363047001620745
+    },
+    {
+      "t": "2026-12-12T01:02:07.234Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2025111381125962
+    },
+    {
+      "t": "2026-12-12T01:02:09.287Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.6464646464646464
+    },
+    {
+      "t": "2026-12-12T01:02:11.340Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20267531414673692
+    },
+    {
+      "t": "2026-12-12T01:02:13.394Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.40453074433656955
+    },
+    {
+      "t": "2026-12-12T01:02:15.445Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2029220779220779
+    },
+    {
+      "t": "2026-12-12T01:02:17.492Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20341741253051263
+    },
+    {
+      "t": "2026-12-12T01:02:19.544Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.8067769261799113
+    },
+    {
+      "t": "2026-12-12T01:02:21.600Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.24291497975708504
+    },
+    {
+      "t": "2026-12-12T01:02:23.660Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.28271405492730206
+    },
+    {
+      "t": "2026-12-12T01:02:25.717Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16194331983805668
+    },
+    {
+      "t": "2026-12-12T01:02:27.769Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.24330900243309003
+    },
+    {
+      "t": "2026-12-12T01:02:29.812Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.8508914100486222
+    },
+    {
+      "t": "2026-12-12T01:02:31.874Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.44265593561368205
+    },
+    {
+      "t": "2026-12-12T01:02:33.930Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.44480388192478765
+    },
+    {
+      "t": "2026-12-12T01:02:35.984Z",
+      "load1": 0.28,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.24281667341157423
+    },
+    {
+      "t": "2026-12-12T01:02:38.036Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2837454398054317
+    },
+    {
+      "t": "2026-12-12T01:02:40.090Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.48484848484848486
+    },
+    {
+      "t": "2026-12-12T01:02:42.140Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2434077079107505
+    },
+    {
+      "t": "2026-12-12T01:02:44.194Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.28363047001620745
+    },
+    {
+      "t": "2026-12-12T01:02:46.247Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.12170385395537525
+    },
+    {
+      "t": "2026-12-12T01:02:48.296Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16260162601626016
+    },
+    {
+      "t": "2026-12-12T01:02:50.347Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.7263922518159807
+    },
+    {
+      "t": "2026-12-12T01:02:52.399Z",
+      "load1": 0.2,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.2028397565922921
+    },
+    {
+      "t": "2026-12-12T01:02:54.439Z",
+      "load1": 0.2,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3262642740619902
+    },
+    {
+      "t": "2026-12-12T01:02:56.492Z",
+      "load1": 0.27,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.20267531414673692
+    },
+    {
+      "t": "2026-12-12T01:02:58.534Z",
+      "load1": 0.27,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.32573289902280134
+    },
+    {
+      "t": "2026-12-12T01:03:00.581Z",
+      "load1": 0.27,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.3657049979683055
+    },
+    {
+      "t": "2026-12-12T01:03:02.633Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.16227180527383367
+    },
+    {
+      "t": "2026-12-12T01:03:04.685Z",
+      "load1": 0.24,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.24330900243309003
+    },
+    {
+      "t": "2026-12-12T01:03:06.733Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 0.1221001221001221
+    },
+    {
+      "t": "2026-12-12T01:03:08.788Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 1.7677782241864202
+    },
+    {
+      "t": "2026-12-12T01:03:10.837Z",
+      "load1": 0.22,
+      "psi_some_avg10": 0.18,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.18,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.2342698852394145
+    },
+    {
+      "t": "2026-12-12T01:03:12.878Z",
+      "load1": 0.29,
+      "psi_some_avg10": 0.32,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.32,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.6755892928485814
+    },
+    {
+      "t": "2026-12-12T01:03:14.920Z",
+      "load1": 0.29,
+      "psi_some_avg10": 0.45,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.63,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4013605442176873
+    },
+    {
+      "t": "2026-12-12T01:03:16.971Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0.55,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.69,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.733121525019857
+    },
+    {
+      "t": "2026-12-12T01:03:19.011Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0.63,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.75,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4786085565773694
+    },
+    {
+      "t": "2026-12-12T01:03:21.061Z",
+      "load1": 0.26,
+      "psi_some_avg10": 0.69,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.61,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4962256654747716
+    },
+    {
+      "t": "2026-12-12T01:03:23.105Z",
+      "load1": 0.4,
+      "psi_some_avg10": 0.75,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.68,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.046013486711622
+    },
+    {
+      "t": "2026-12-12T01:03:25.158Z",
+      "load1": 0.4,
+      "psi_some_avg10": 0.79,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.92,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8781163434903045
+    },
+    {
+      "t": "2026-12-12T01:03:27.216Z",
+      "load1": 0.37,
+      "psi_some_avg10": 0.83,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.93,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.756425464610518
+    },
+    {
+      "t": "2026-12-12T01:03:29.271Z",
+      "load1": 0.37,
+      "psi_some_avg10": 1.04,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.95,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.7566919696364365
+    },
+    {
+      "t": "2026-12-12T01:03:31.325Z",
+      "load1": 0.37,
+      "psi_some_avg10": 1.03,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.95,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.219242902208202
+    },
+    {
+      "t": "2026-12-12T01:03:33.383Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0.84,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.96,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.0194676201827573
+    },
+    {
+      "t": "2026-12-12T01:03:35.440Z",
+      "load1": 0.34,
+      "psi_some_avg10": 0.87,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.79,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.32541567695962
+    },
+    {
+      "t": "2026-12-12T01:03:37.488Z",
+      "load1": 0.39,
+      "psi_some_avg10": 0.89,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.64,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.877697841726619
+    },
+    {
+      "t": "2026-12-12T01:03:39.541Z",
+      "load1": 0.39,
+      "psi_some_avg10": 0.91,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.53,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.534551231135822
+    },
+    {
+      "t": "2026-12-12T01:03:41.593Z",
+      "load1": 0.36,
+      "psi_some_avg10": 0.93,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.79,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.532912889239259
+    },
+    {
+      "t": "2026-12-12T01:03:43.645Z",
+      "load1": 0.36,
+      "psi_some_avg10": 0.94,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.83,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.0808240887480185
+    },
+    {
+      "t": "2026-12-12T01:03:45.692Z",
+      "load1": 0.36,
+      "psi_some_avg10": 0.95,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.04,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.239302694136292
+    },
+    {
+      "t": "2026-12-12T01:03:47.736Z",
+      "load1": 0.41,
+      "psi_some_avg10": 0.96,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.346613545816733
+    },
+    {
+      "t": "2026-12-12T01:03:49.779Z",
+      "load1": 0.41,
+      "psi_some_avg10": 0.97,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 1.03,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.18,
+      "stealPct": 3.89662027833002
+    },
+    {
+      "t": "2026-12-12T01:03:51.835Z",
+      "load1": 0.46,
+      "psi_some_avg10": 0.79,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.84,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.14,
+      "stealPct": 4.251968503937007
+    },
+    {
+      "t": "2026-12-12T01:03:53.879Z",
+      "load1": 0.46,
+      "psi_some_avg10": 0.83,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.87,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.12,
+      "stealPct": 4.368546465448769
+    },
+    {
+      "t": "2026-12-12T01:03:55.923Z",
+      "load1": 0.46,
+      "psi_some_avg10": 1.04,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.89,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.09,
+      "stealPct": 4.7110055423594615
+    },
+    {
+      "t": "2026-12-12T01:03:57.963Z",
+      "load1": 0.42,
+      "psi_some_avg10": 1.21,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.91,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.08,
+      "stealPct": 5.923891722244017
+    },
+    {
+      "t": "2026-12-12T01:04:00.006Z",
+      "load1": 0.42,
+      "psi_some_avg10": 1.35,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.93,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.06,
+      "stealPct": 3.9395145244727416
+    },
+    {
+      "t": "2026-12-12T01:04:02.060Z",
+      "load1": 0.63,
+      "psi_some_avg10": 1.65,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.95,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.05,
+      "stealPct": 5.420267085624509
+    },
+    {
+      "t": "2026-12-12T01:04:04.106Z",
+      "load1": 0.63,
+      "psi_some_avg10": 1.71,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.96,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.04,
+      "stealPct": 5.8408467267738144
+    },
+    {
+      "t": "2026-12-12T01:04:06.155Z",
+      "load1": 0.63,
+      "psi_some_avg10": 1.58,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.96,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.03,
+      "stealPct": 4.43213296398892
+    },
+    {
+      "t": "2026-12-12T01:04:08.199Z",
+      "load1": 0.58,
+      "psi_some_avg10": 1.66,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.79,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.02,
+      "stealPct": 4.2013476020610385
+    },
+    {
+      "t": "2026-12-12T01:04:10.244Z",
+      "load1": 0.58,
+      "psi_some_avg10": 1.36,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.64,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.02,
+      "stealPct": 3.225806451612903
+    },
+    {
+      "t": "2026-12-12T01:04:12.292Z",
+      "load1": 0.61,
+      "psi_some_avg10": 1.11,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.53,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.01,
+      "stealPct": 3.64645263575109
+    },
+    {
+      "t": "2026-12-12T01:04:14.347Z",
+      "load1": 0.61,
+      "psi_some_avg10": 0.91,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.43,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.01,
+      "stealPct": 2.9025844930417497
+    },
+    {
+      "t": "2026-12-12T01:04:16.397Z",
+      "load1": 0.61,
+      "psi_some_avg10": 0.74,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.35,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0.01,
+      "stealPct": 3.2565528196981735
+    },
+    {
+      "t": "2026-12-12T01:04:18.441Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.61,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.29,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.2283778397768033
+    },
+    {
+      "t": "2026-12-12T01:04:20.496Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.5,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.23,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.795966785290629
+    },
+    {
+      "t": "2026-12-12T01:04:22.542Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.59,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.19,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.2335329341317367
+    },
+    {
+      "t": "2026-12-12T01:04:24.583Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.48,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.15,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.8834601521826193
+    },
+    {
+      "t": "2026-12-12T01:04:26.623Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.39,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.12,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.165064102564102
+    },
+    {
+      "t": "2026-12-12T01:04:28.671Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.5,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.28,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.5387673956262424
+    },
+    {
+      "t": "2026-12-12T01:04:30.719Z",
+      "load1": 1.04,
+      "psi_some_avg10": 0.41,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.41,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.2578466428287642
+    },
+    {
+      "t": "2026-12-12T01:04:32.770Z",
+      "load1": 1.03,
+      "psi_some_avg10": 0.52,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.34,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4851485148514856
+    },
+    {
+      "t": "2026-12-12T01:04:34.820Z",
+      "load1": 1.03,
+      "psi_some_avg10": 0.49,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.27,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.9145907473309607
+    },
+    {
+      "t": "2026-12-12T01:04:36.889Z",
+      "load1": 0.95,
+      "psi_some_avg10": 0.58,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.22,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.622047244094488
+    },
+    {
+      "t": "2026-12-12T01:04:38.941Z",
+      "load1": 0.95,
+      "psi_some_avg10": 0.66,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.18,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.8275587415372363
+    },
+    {
+      "t": "2026-12-12T01:04:40.988Z",
+      "load1": 0.95,
+      "psi_some_avg10": 0.72,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.33,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 2.9892387405340775
+    },
+    {
+      "t": "2026-12-12T01:04:43.040Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.77,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.45,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 4.864652805021577
+    },
+    {
+      "t": "2026-12-12T01:04:45.087Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.81,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.55,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.223239156386789
+    },
+    {
+      "t": "2026-12-12T01:04:47.143Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.66,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.45,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.741630563213864
+    },
+    {
+      "t": "2026-12-12T01:04:49.186Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.72,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.55,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.8461538461538463
+    },
+    {
+      "t": "2026-12-12T01:04:51.188Z",
+      "load1": 0.96,
+      "psi_some_avg10": 0.59,
+      "scope_psi_some_avg10": 0,
+      "ext_psi_some_avg10": 0.45,
+      "mem_psi_some_avg10": 0,
+      "io_psi_some_avg10": 0,
+      "stealPct": 3.4049452776651807
+    }
+  ],
+  "complete": true,
+  "sampledS": 596.077,
+  "valid": true,
+  "validTiming": true,
+  "validResources": true,
+  "invalidReason": null,
+  "note": "Xvfb/llvmpipe software rendering; numbers are not GPU numbers."
+}

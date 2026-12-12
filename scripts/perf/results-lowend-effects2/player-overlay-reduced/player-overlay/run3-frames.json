@@ -1,0 +1,30 @@
+{
+  "scenario": "player-overlay",
+  "updates": 6784,
+  "bursts": 8,
+  "frames": 6776,
+  "spanS": 602.6,
+  "activeS": 598.8,
+  "fpsActive": 11.3,
+  "frameMs": {
+    "p50": 91.8,
+    "p90": 114.3,
+    "p95": 130.1,
+    "p99": 167.1,
+    "max": 233.7
+  },
+  "slowPct": {
+    "over16_7": 100,
+    "over33_3": 94.1,
+    "over50": 87.8
+  },
+  "gapMs": 250,
+  "note": "X DAMAGE updates on the Xvfb root (software rendering, no vsync). Intervals > gapMs split bursts and are not frames.",
+  "mpv": {
+    "samples": 67,
+    "frameDrops": 4613,
+    "renderMsP50Median": 29.85,
+    "renderMsP95Median": 59.39,
+    "plays": 34
+  }
+}

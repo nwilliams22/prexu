@@ -1,0 +1,205 @@
+{
+  "dir": "scripts/perf/results-lowend-effects2/player-overlay-reduced/player-overlay",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run2.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run3.json",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        1176.6102658991229,
+        1193.6653600305945,
+        1231.3960609702797
+      ],
+      "median": 1193.6653600305945,
+      "spreadPct": 4.589711396982537,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [
+        1447.44140625,
+        1459.34765625,
+        1476.64453125
+      ],
+      "median": 1459.34765625,
+      "spreadPct": 2.001108157808096,
+      "indicative": false
+    },
+    "pssMb.avg": {
+      "values": [
+        958.0609375,
+        975.182931326486,
+        1013.2566242351398
+      ],
+      "median": 975.182931326486,
+      "spreadPct": 5.660034129192587,
+      "indicative": false
+    },
+    "pssMb.peak": {
+      "values": [
+        1228.9755859375,
+        1240.7939453125,
+        1258.4951171875
+      ],
+      "median": 1240.7939453125,
+      "spreadPct": 2.3790840825359894,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        175.47365173936768,
+        180.244282390568,
+        176.25572428335303
+      ],
+      "median": 176.25572428335303,
+      "spreadPct": 2.7066528877841933,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [
+        187.68046198267504,
+        189.8795180722891,
+        190.49904030710414
+      ],
+      "median": 189.8795180722891,
+      "spreadPct": 1.4844035591853755,
+      "indicative": false
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        558.0856134715788,
+        582.166341437052,
+        570.8678814355571
+      ],
+      "median": 570.8678814355571,
+      "spreadPct": 4.218266388523661,
+      "indicative": false
+    },
+    "frames.fpsActive": {
+      "values": [
+        10.7,
+        11.6,
+        11.3
+      ],
+      "median": 11.3,
+      "spreadPct": 7.964601769911507,
+      "indicative": false
+    },
+    "frames.p50Ms": {
+      "values": [
+        95.8,
+        90.1,
+        91.8
+      ],
+      "median": 91.8,
+      "spreadPct": 6.209150326797389,
+      "indicative": false
+    },
+    "frames.p95Ms": {
+      "values": [
+        144,
+        128.8,
+        130.1
+      ],
+      "median": 130.1,
+      "spreadPct": 11.683320522674858,
+      "indicative": false
+    },
+    "frames.p99Ms": {
+      "values": [
+        172.9,
+        164.7,
+        167.1
+      ],
+      "median": 167.1,
+      "spreadPct": 4.90724117295034,
+      "indicative": false
+    },
+    "frames.over33Pct": {
+      "values": [
+        96.2,
+        92.4,
+        94.1
+      ],
+      "median": 94.1,
+      "spreadPct": 4.038257173219976,
+      "indicative": false
+    },
+    "mpv.renderMsP95": {
+      "values": [
+        58.75,
+        59.21,
+        59.39
+      ],
+      "median": 59.21,
+      "spreadPct": 1.0808984968755286,
+      "indicative": false
+    },
+    "mpv.frameDrops": {
+      "values": [
+        5616,
+        4057,
+        4613
+      ],
+      "median": 4613,
+      "spreadPct": 33.79579449382181,
+      "indicative": true
+    },
+    "io.rchar": {
+      "values": [
+        86993699,
+        88834691,
+        87024608
+      ],
+      "median": 87024608,
+      "spreadPct": 2.1154843926444347,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [
+        9084722,
+        9482629,
+        9360496
+      ],
+      "median": 9360496,
+      "spreadPct": 4.25091790007709,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [
+        133,
+        133,
+        133
+      ],
+      "median": 133,
+      "spreadPct": 0,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}

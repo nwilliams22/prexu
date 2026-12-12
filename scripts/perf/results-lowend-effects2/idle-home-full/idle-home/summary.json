@@ -1,0 +1,197 @@
+{
+  "dir": "scripts/perf/results-lowend-effects2/idle-home-full/idle-home",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run2.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run3.json",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        769.2795049398626,
+        777.3080684267242,
+        782.6835802801725
+      ],
+      "median": 777.3080684267242,
+      "spreadPct": 1.724422514671666,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [
+        811.24609375,
+        813.3359375,
+        816.98046875
+      ],
+      "median": 813.3359375,
+      "spreadPct": 0.7050438491167741,
+      "indicative": false
+    },
+    "pssMb.avg": {
+      "values": [
+        567.3775974548969,
+        575.7026872306035,
+        581.2269632273707
+      ],
+      "median": 575.7026872306035,
+      "spreadPct": 2.4056454971741843,
+      "indicative": false
+    },
+    "pssMb.peak": {
+      "values": [
+        609.5947265625,
+        611.7939453125,
+        614.7099609375
+      ],
+      "median": 611.7939453125,
+      "spreadPct": 0.8361041187465781,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        9.74026909833068,
+        9.935882030099304,
+        10.082494301223559
+      ],
+      "median": 9.935882030099304,
+      "spreadPct": 3.4443364147858966,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [
+        38.53658536585359,
+        48.651252408477795,
+        38.20116054158601
+      ],
+      "median": 38.53658536585359,
+      "spreadPct": 27.1173269963648,
+      "indicative": true
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        36.60226041056946,
+        34.16186039714583,
+        34.4726279721466
+      ],
+      "median": 34.4726279721466,
+      "spreadPct": 7.079239840360985,
+      "indicative": false
+    },
+    "frames.fpsActive": {
+      "values": [
+        26.1,
+        23.2,
+        22.5
+      ],
+      "median": 23.2,
+      "spreadPct": 15.51724137931035,
+      "indicative": false
+    },
+    "frames.p50Ms": {
+      "values": [
+        33.7,
+        37.9,
+        39.8
+      ],
+      "median": 37.9,
+      "spreadPct": 16.094986807387848,
+      "indicative": false
+    },
+    "frames.p95Ms": {
+      "values": [
+        72.9,
+        77.7,
+        81.9
+      ],
+      "median": 77.7,
+      "spreadPct": 11.583011583011583,
+      "indicative": false
+    },
+    "frames.p99Ms": {
+      "values": [
+        82.7,
+        88.7,
+        94.4
+      ],
+      "median": 88.7,
+      "spreadPct": 13.190529875986472,
+      "indicative": false
+    },
+    "frames.over33Pct": {
+      "values": [
+        50.8,
+        57.9,
+        58.6
+      ],
+      "median": 57.9,
+      "spreadPct": 13.471502590673584,
+      "indicative": false
+    },
+    "mpv.renderMsP95": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "mpv.frameDrops": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [
+        535554,
+        521570,
+        515732
+      ],
+      "median": 521570,
+      "spreadPct": 3.8004486454358957,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [
+        902676,
+        854622,
+        841874
+      ],
+      "median": 854622,
+      "spreadPct": 7.1144903828827255,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [
+        135,
+        135,
+        135
+      ],
+      "median": 135,
+      "spreadPct": 0,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}

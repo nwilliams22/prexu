@@ -1,0 +1,197 @@
+{
+  "dir": "scripts/perf/results-lowend-effects2/movies-scroll-full/movies-scroll",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run2.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run3.json",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        661.2442342679794,
+        649.7864003638699,
+        661.9416202910959
+      ],
+      "median": 661.2442342679794,
+      "spreadPct": 1.8382345428965785,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [
+        689.83203125,
+        676.203125,
+        697.1875
+      ],
+      "median": 689.83203125,
+      "spreadPct": 3.0419542800840333,
+      "indicative": false
+    },
+    "pssMb.avg": {
+      "values": [
+        459.2507658657962,
+        447.7408397099743,
+        460.34401755136986
+      ],
+      "median": 459.2507658657962,
+      "spreadPct": 2.7442910884722416,
+      "indicative": false
+    },
+    "pssMb.peak": {
+      "values": [
+        487.9423828125,
+        474.2783203125,
+        495.6953125
+      ],
+      "median": 487.9423828125,
+      "spreadPct": 4.389246136818952,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        12.875549967865304,
+        12.230401453423587,
+        12.753428699240231
+      ],
+      "median": 12.753428699240231,
+      "spreadPct": 5.058627994526291,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [
+        100.14584346135149,
+        88.91060087933553,
+        95.9104186952289
+      ],
+      "median": 95.9104186952289,
+      "spreadPct": 11.71430876317805,
+      "indicative": false
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        64.12772082757017,
+        61.487518754155,
+        63.769669488943514
+      ],
+      "median": 63.769669488943514,
+      "spreadPct": 4.1402160220901525,
+      "indicative": false
+    },
+    "frames.fpsActive": {
+      "values": [
+        33.7,
+        33.8,
+        35.1
+      ],
+      "median": 33.8,
+      "spreadPct": 4.142011834319523,
+      "indicative": false
+    },
+    "frames.p50Ms": {
+      "values": [
+        20.2,
+        20.3,
+        19.9
+      ],
+      "median": 20.2,
+      "spreadPct": 1.980198019801991,
+      "indicative": false
+    },
+    "frames.p95Ms": {
+      "values": [
+        80.1,
+        80.2,
+        71.4
+      ],
+      "median": 80.1,
+      "spreadPct": 10.986267166042445,
+      "indicative": false
+    },
+    "frames.p99Ms": {
+      "values": [
+        235,
+        226.2,
+        230.1
+      ],
+      "median": 230.1,
+      "spreadPct": 3.82442416340722,
+      "indicative": false
+    },
+    "frames.over33Pct": {
+      "values": [
+        15.6,
+        16.8,
+        15.9
+      ],
+      "median": 15.9,
+      "spreadPct": 7.547169811320761,
+      "indicative": false
+    },
+    "mpv.renderMsP95": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "mpv.frameDrops": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [
+        979827,
+        973368,
+        980689
+      ],
+      "median": 979827,
+      "spreadPct": 0.7471727151833947,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [
+        1819516,
+        1807128,
+        1824834
+      ],
+      "median": 1819516,
+      "spreadPct": 0.9731159275323766,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [
+        135,
+        135,
+        134
+      ],
+      "median": 135,
+      "spreadPct": 0.7407407407407408,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}

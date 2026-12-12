@@ -1,0 +1,197 @@
+{
+  "dir": "scripts/perf/results-lowend-effects2/detail-full/detail",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run2.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run3.json",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        672.8387905290102,
+        669.9941206271332,
+        669.6227069112628
+      ],
+      "median": 669.9941206271332,
+      "spreadPct": 0.4800166924953204,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [
+        700.3984375,
+        678.79296875,
+        676.05078125
+      ],
+      "median": 678.79296875,
+      "spreadPct": 3.586904604335591,
+      "indicative": false
+    },
+    "pssMb.avg": {
+      "values": [
+        470.7919521917662,
+        467.755226109215,
+        467.7866494240614
+      ],
+      "median": 467.7866494240614,
+      "spreadPct": 0.6491690359889489,
+      "indicative": false
+    },
+    "pssMb.peak": {
+      "values": [
+        498.4892578125,
+        476.5908203125,
+        474.333984375
+      ],
+      "median": 476.5908203125,
+      "spreadPct": 5.068346348270287,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        1.3840482572495494,
+        1.2061443366059437,
+        1.3406933937376395
+      ],
+      "median": 1.3406933937376395,
+      "spreadPct": 13.269545555649973,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [
+        59.67976710334789,
+        37.218413320274244,
+        54.33186490455204
+      ],
+      "median": 54.33186490455204,
+      "spreadPct": 41.34103223317076,
+      "indicative": true
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        17.26039327336081,
+        19.54757296550439,
+        17.977929877096095
+      ],
+      "median": 17.977929877096095,
+      "spreadPct": 12.722152704897638,
+      "indicative": false
+    },
+    "frames.fpsActive": {
+      "values": [
+        24.3,
+        34.2,
+        27.7
+      ],
+      "median": 27.7,
+      "spreadPct": 35.740072202166075,
+      "indicative": true
+    },
+    "frames.p50Ms": {
+      "values": [
+        33.8,
+        21.4,
+        33
+      ],
+      "median": 33,
+      "spreadPct": 37.57575757575757,
+      "indicative": true
+    },
+    "frames.p95Ms": {
+      "values": [
+        81.1,
+        72.7,
+        64.9
+      ],
+      "median": 72.7,
+      "spreadPct": 22.283356258596957,
+      "indicative": true
+    },
+    "frames.p99Ms": {
+      "values": [
+        81.1,
+        72.7,
+        69.2
+      ],
+      "median": 72.7,
+      "spreadPct": 16.368638239339738,
+      "indicative": false
+    },
+    "frames.over33Pct": {
+      "values": [
+        52.6,
+        35.3,
+        50
+      ],
+      "median": 50,
+      "spreadPct": 34.60000000000001,
+      "indicative": true
+    },
+    "mpv.renderMsP95": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "mpv.frameDrops": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [
+        293978,
+        297325,
+        298525
+      ],
+      "median": 297325,
+      "spreadPct": 1.5293029513159002,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [
+        332600,
+        338380,
+        340964
+      ],
+      "median": 338380,
+      "spreadPct": 2.4717772918021157,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [
+        134,
+        134,
+        134
+      ],
+      "median": 134,
+      "spreadPct": 0,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}

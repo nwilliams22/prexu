@@ -1022,3 +1022,21 @@ Reading it: **no scenario has a gate-valid run in both arms**, so none of these 
 **Correction (BAD-799, 2026-12-11).** The scenario clicks for `movies-scroll` and `detail` predate the icon-rail sidebar and landed on Home's hero instead of a library; the committed `*-grid.png` / `*-page.png` screenshots show it. So the `movies-scroll` row is a scroll of **Home**, not the Movies grid, and the `detail` row is the detail page of **whichever hero item was showing** (Prexu QA Continue B in the Full run, Episode 2 in the Reduced run), so its two arms are not even the same page. Home idle is unaffected. `scenarios.mjs` now clicks the rail (Movies, TV Grid), re-checked by screenshot for `movies-scroll` and `filters`; these two rows need rerunning before they say anything about the library or a fixed detail page.
 
 Not measured in these runs: frame time and the player overlay. The harness has both since BAD-799 (`--frames` and the `player-overlay` scenario, see `scripts/perf/README.md`); the numbers belong to the BAD-790 rerun.
+
+### Rerun on the corrected harness (BAD-790, 2026-12-11 22:14Z to 2026-12-12 02:32Z)
+
+Release build from origin/main 2cd1b32 (rail clicks fixed, `--frames`, `player-overlay`). Command as run, per scenario: `PERF_FX_LEVEL=full|reduced LOWEND_OUT=scripts/perf/results-lowend-effects2/<scenario>-<level> PERF_APP=<release prexu> scripts/perf/lowend.sh <scenario> 3 --frames`. Same machine and profile as above (bd-server, Xvfb/llvmpipe software rendering, BAD-674 low-end CPU profile). **Not GPU numbers.** This time the machine was quiet and all 24 runs exited 0 and passed the harness validity gate (3 of 3 in every cell). Frame times are X DAMAGE intervals on the Xvfb root (no vsync), so they compare the arms and are not display frame rates.
+
+| Scenario | Full cpuPct.avg median (runs) | Reduced cpuPct.avg median (runs) | Frame p50 / p95 ms, active fps (Full, runs 1-3) | Same (Reduced) |
+|---|---|---|---|---|
+| Home idle | 9.9 (9.7 / 9.9 / 10.1) | 1.2 (1.3 / 1.2 / 1.2) | 33.7-39.8 / 73-82, 22-26 fps | frames file empty (no repaints) |
+| Library scroll (Movies) | 12.8 (12.9 / 12.2 / 12.8) | 12.8 (12.6 / 13.1 / 12.8) | ~20 / 71-80, 34-35 fps | 22-25 / 107-196, 25-29 fps |
+| Detail page | 1.3 (1.4 / 1.2 / 1.3) | 1.4 (1.4 / 1.4 / 1.4) | 21-34 / 65-81, 24-34 fps | 27-38 / 80-112, 22-26 fps |
+| Player overlay | **not verified** | 176.3 (175.5 / 180.2 / 176.3) | **not verified** | 90-96 / 129-144, 10.7-11.6 fps |
+
+Reading it:
+- **Home idle:** Reduced idles at about 1/8 of Full's CPU (1.2% vs 9.9%), tight spread. This is the one clear effect.
+- **Library scroll and detail:** no CPU difference between Full and Reduced (12.8 vs 12.8; 1.3 vs 1.4). Frame-interval p95 is not better in Reduced for library scroll (worse in the samples, with high spread), so these runs do not show a Reduced win there.
+- **Player overlay: not verified.** Full runs 2 and 3 never started playback (`plays` 1, 0 mpv samples, peak memory about 0.56-0.59 GB against 1.24 GB in run 1), so their 16.5 and 13.8 cpuPct are an idle app, not the overlay. Only Full run 1 played (176.5 cpuPct), and the harness gate did not catch it. All three Reduced runs played. One valid run in one arm is not a comparison. Cause of the missing playback is not diagnosed.
+- Raw files: `scripts/perf/results-lowend-effects2/*/*/summary.json`, `run<i>.json`, `run<i>-frames.json`.
+

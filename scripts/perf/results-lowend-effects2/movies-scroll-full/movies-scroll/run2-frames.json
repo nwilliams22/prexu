@@ -1,0 +1,23 @@
+{
+  "scenario": "movies-scroll",
+  "updates": 1371,
+  "bursts": 163,
+  "frames": 1208,
+  "spanS": 595.2,
+  "activeS": 35.7,
+  "fpsActive": 33.8,
+  "frameMs": {
+    "p50": 20.3,
+    "p90": 44,
+    "p95": 80.2,
+    "p99": 226.2,
+    "max": 249.1
+  },
+  "slowPct": {
+    "over16_7": 71.5,
+    "over33_3": 16.8,
+    "over50": 8.2
+  },
+  "gapMs": 250,
+  "note": "X DAMAGE updates on the Xvfb root (software rendering, no vsync). Intervals > gapMs split bursts and are not frames."
+}

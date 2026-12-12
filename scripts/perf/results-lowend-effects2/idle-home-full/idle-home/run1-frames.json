@@ -1,0 +1,23 @@
+{
+  "scenario": "idle-home",
+  "updates": 633,
+  "bursts": 76,
+  "frames": 557,
+  "spanS": 599.3,
+  "activeS": 21.4,
+  "fpsActive": 26.1,
+  "frameMs": {
+    "p50": 33.7,
+    "p90": 67.4,
+    "p95": 72.9,
+    "p99": 82.7,
+    "max": 96.2
+  },
+  "slowPct": {
+    "over16_7": 86,
+    "over33_3": 50.8,
+    "over50": 31.4
+  },
+  "gapMs": 250,
+  "note": "X DAMAGE updates on the Xvfb root (software rendering, no vsync). Intervals > gapMs split bursts and are not frames."
+}

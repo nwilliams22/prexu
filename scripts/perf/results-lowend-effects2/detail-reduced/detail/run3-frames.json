@@ -1,0 +1,23 @@
+{
+  "scenario": "detail",
+  "updates": 20,
+  "bursts": 2,
+  "frames": 18,
+  "spanS": 1.3,
+  "activeS": 0.8,
+  "fpsActive": 21.9,
+  "frameMs": {
+    "p50": 35.9,
+    "p90": 89.9,
+    "p95": 112.3,
+    "p99": 112.3,
+    "max": 112.3
+  },
+  "slowPct": {
+    "over16_7": 94.4,
+    "over33_3": 55.6,
+    "over50": 38.9
+  },
+  "gapMs": 250,
+  "note": "X DAMAGE updates on the Xvfb root (software rendering, no vsync). Intervals > gapMs split bursts and are not frames."
+}

@@ -1,0 +1,203 @@
+{
+  "dir": "scripts/perf/results-lowend-effects2/player-overlay-full/player-overlay",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run2.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run3.json",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        1248.3794252622379,
+        843.5043911637931,
+        849.6631061422414
+      ],
+      "median": 849.6631061422414,
+      "spreadPct": 47.65124331886254,
+      "indicative": true
+    },
+    "rssMb.peak": {
+      "values": [
+        1511.24609375,
+        851.15234375,
+        860.421875
+      ],
+      "median": 860.421875,
+      "spreadPct": 76.71745328418109,
+      "indicative": true
+    },
+    "pssMb.avg": {
+      "values": [
+        1028.7051190996503,
+        624.3869511045259,
+        631.0137425915948
+      ],
+      "median": 631.0137425915948,
+      "spreadPct": 64.07438391667604,
+      "indicative": true
+    },
+    "pssMb.peak": {
+      "values": [
+        1291.7177734375,
+        632.1025390625,
+        641.8056640625
+      ],
+      "median": 641.8056640625,
+      "spreadPct": 102.77491635081077,
+      "indicative": true
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        176.47656878250118,
+        16.47690157395849,
+        13.764485278000068
+      ],
+      "median": 16.47690157395849,
+      "spreadPct": 987.5162679958303,
+      "indicative": true
+    },
+    "cpuPct.peak": {
+      "values": [
+        190.24856596558377,
+        59.90338164251228,
+        52.529182879377444
+      ],
+      "median": 59.90338164251228,
+      "spreadPct": 229.90251853906946,
+      "indicative": true
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        580.8224786905223,
+        108.69567282773289,
+        102.39200849705685
+      ],
+      "median": 108.69567282773289,
+      "spreadPct": 440.1559489416928,
+      "indicative": true
+    },
+    "frames.fpsActive": {
+      "values": [
+        11.9,
+        8.2,
+        12.3
+      ],
+      "median": 11.9,
+      "spreadPct": 34.453781512605055,
+      "indicative": true
+    },
+    "frames.p50Ms": {
+      "values": [
+        86.2,
+        116.3,
+        82.7
+      ],
+      "median": 86.2,
+      "spreadPct": 38.97911832946635,
+      "indicative": true
+    },
+    "frames.p95Ms": {
+      "values": [
+        134,
+        169.3,
+        111.5
+      ],
+      "median": 134,
+      "spreadPct": 43.13432835820896,
+      "indicative": true
+    },
+    "frames.p99Ms": {
+      "values": [
+        173.6,
+        194,
+        147.4
+      ],
+      "median": 173.6,
+      "spreadPct": 26.843317972350228,
+      "indicative": true
+    },
+    "frames.over33Pct": {
+      "values": [
+        93.2,
+        100,
+        99.7
+      ],
+      "median": 99.7,
+      "spreadPct": 6.820461384152454,
+      "indicative": false
+    },
+    "mpv.renderMsP95": {
+      "values": [
+        56.53
+      ],
+      "median": 56.53,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "mpv.frameDrops": {
+      "values": [
+        4397,
+        0,
+        0
+      ],
+      "median": 0,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [
+        86620232,
+        439797,
+        443428
+      ],
+      "median": 443428,
+      "spreadPct": 19435.04582480132,
+      "indicative": true
+    },
+    "io.wchar": {
+      "values": [
+        9019207,
+        707164,
+        764104
+      ],
+      "median": 764104,
+      "spreadPct": 1087.8156638363364,
+      "indicative": true
+    },
+    "fds.peak": {
+      "values": [
+        133,
+        133,
+        133
+      ],
+      "median": 133,
+      "spreadPct": 0,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}

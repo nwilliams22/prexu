@@ -1,0 +1,197 @@
+{
+  "dir": "scripts/perf/results-lowend-effects2/movies-scroll-reduced/movies-scroll",
+  "gateClass": "resources",
+  "runs": [
+    {
+      "file": "run1.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run2.json",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "file": "run3.json",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "nValid": 3,
+  "metrics": {
+    "rssMb.avg": {
+      "values": [
+        643.2954034674658,
+        651.6465313573883,
+        639.9594258347603
+      ],
+      "median": 643.2954034674658,
+      "spreadPct": 1.816755639731397,
+      "indicative": false
+    },
+    "rssMb.peak": {
+      "values": [
+        657.93359375,
+        673.06640625,
+        649.6640625
+      ],
+      "median": 657.93359375,
+      "spreadPct": 3.5569461678669603,
+      "indicative": false
+    },
+    "pssMb.avg": {
+      "values": [
+        441.5320794092466,
+        449.95437674506013,
+        437.9656898812072
+      ],
+      "median": 441.5320794092466,
+      "spreadPct": 2.715247073302884,
+      "indicative": false
+    },
+    "pssMb.peak": {
+      "values": [
+        456.20703125,
+        471.4501953125,
+        447.7734375
+      ],
+      "median": 456.20703125,
+      "spreadPct": 5.189915146118214,
+      "indicative": false
+    },
+    "procs.peak": {
+      "values": [
+        3,
+        3,
+        3
+      ],
+      "median": 3,
+      "spreadPct": 0,
+      "indicative": false
+    },
+    "cpuPct.avg": {
+      "values": [
+        12.60357100133971,
+        13.140953026008305,
+        12.758761881472774
+      ],
+      "median": 12.758761881472774,
+      "spreadPct": 4.211866556181578,
+      "indicative": false
+    },
+    "cpuPct.peak": {
+      "values": [
+        97.85783836416752,
+        97.18172983479116,
+        90.86491739552964
+      ],
+      "median": 97.18172983479116,
+      "spreadPct": 7.1957156767283665,
+      "indicative": false
+    },
+    "wakeupsPerS.avg": {
+      "values": [
+        59.34908010728277,
+        58.536125776787415,
+        59.533370214506284
+      ],
+      "median": 59.34908010728277,
+      "spreadPct": 1.680303108179931,
+      "indicative": false
+    },
+    "frames.fpsActive": {
+      "values": [
+        28.9,
+        25.3,
+        27.5
+      ],
+      "median": 27.5,
+      "spreadPct": 13.090909090909083,
+      "indicative": false
+    },
+    "frames.p50Ms": {
+      "values": [
+        22.4,
+        25.1,
+        23.8
+      ],
+      "median": 23.8,
+      "spreadPct": 11.344537815126062,
+      "indicative": false
+    },
+    "frames.p95Ms": {
+      "values": [
+        106.6,
+        196.2,
+        157.1
+      ],
+      "median": 157.1,
+      "spreadPct": 57.03373647358371,
+      "indicative": true
+    },
+    "frames.p99Ms": {
+      "values": [
+        241.1,
+        242.8,
+        238.4
+      ],
+      "median": 241.1,
+      "spreadPct": 1.824968892575697,
+      "indicative": false
+    },
+    "frames.over33Pct": {
+      "values": [
+        22.2,
+        26.7,
+        22.3
+      ],
+      "median": 22.3,
+      "spreadPct": 20.179372197309416,
+      "indicative": true
+    },
+    "mpv.renderMsP95": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "mpv.frameDrops": {
+      "values": [],
+      "median": null,
+      "spreadPct": null,
+      "indicative": false
+    },
+    "io.rchar": {
+      "values": [
+        947427,
+        935500,
+        944475
+      ],
+      "median": 944475,
+      "spreadPct": 1.2628179676539877,
+      "indicative": false
+    },
+    "io.wchar": {
+      "values": [
+        1718260,
+        1665596,
+        1693540
+      ],
+      "median": 1693540,
+      "spreadPct": 3.1096992099389444,
+      "indicative": false
+    },
+    "fds.peak": {
+      "values": [
+        135,
+        136,
+        135
+      ],
+      "median": 135,
+      "spreadPct": 0.7407407407407408,
+      "indicative": false
+    }
+  },
+  "note": "ok"
+}
