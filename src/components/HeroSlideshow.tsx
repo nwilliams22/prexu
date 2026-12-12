@@ -579,7 +579,11 @@ const styles: Record<string, React.CSSProperties> = {
     border: "none",
     padding: 0,
     cursor: "pointer",
-    transition: "width 0.3s ease, background 0.3s ease",
+    // No transition on purpose (BAD-677). Under a CPU renderer every frame of
+    // a paint-driven dot transition repaints the hero under it (backdrop and
+    // both gradients): idle Home at Full went from ~9% to ~4% CPU without it.
+    // Width-only, colour-only, an own-layer hint and an opacity overlay were
+    // all measured and none was cheaper. The dots look the same at rest.
   },
 };
 

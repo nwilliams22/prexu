@@ -216,12 +216,43 @@ Reading it:
   burst of work every 8 s, which is the hero rotation's interval. Reduced holds the hero still and drops to the baseline. **Inference, not
   measured:** the per-rotation cost (decode, 240 ms cross-fade and dot transition repainting the full-bleed hero in
   WebKit's CPU renderer) is what grew with the Cinema hero. 4b7ee76 cuts what rotation holds in memory, not what each
-  rotation repaints. This is the open item on BAD-677.
+  rotation repaints. This is the open item on BAD-677; the split below measures it.
 - The player overlay has no harness scenario; it is not in this table.
 
 Screenshots, before vs after at Full (`scripts/perf/fx-shots.mjs`, home, TV grid, detail): at 1920x1080, 0 pixels differ
 on all three pages. At 1280x800, detail is identical. Home and TV grid differ in 0.1% of pixels, all inside the backdrop
 (art now requested at 1280x720 instead of 1920x1080 and resampled); the difference is not visible.
+
+#### What a hero rotation costs at Full (BAD-677, 2026-12-11/12)
+
+A scratch build of `2cd1b32` (never pushed) with a hidden switch froze one part of the rotation at a time. Same
+profile, `PERF_FX_LEVEL=full`, idle-home shortened to 240 s, one run per variant, three batches. `valid` is the
+timing gate; every run passed the resource gate and exited 0. CPU is the run's average, % of one core.
+
+| Batch | Variant | What changes | valid | CPU avg % | CPU peak % | Wake-ups/s |
+|---|---|---|---|---|---|---|
+| 1 | control | nothing | yes | 9.28 | — | 54 |
+| 1 | noimg | backdrop never swaps | yes | 8.40 | — | 49 |
+| 1 | notext | title, text and active dot never change | yes | 3.95 | — | 36 |
+| 1 | nodotfx | dot `transition` removed | yes | 4.22 | — | 32 |
+| 1 | noimg+notext | both | yes | 1.79 | — | 21 |
+| 2 | control | nothing | yes | 8.74 | 36.6 | 51 |
+| 2 | nodotw | `width` transition removed, colour fade kept | yes | 8.36 | 31.3 | 49 |
+| 2 | dotlayer | dot row on its own layer (`will-change`, `contain: layout paint`) | yes | 9.11 | 35.3 | 51 |
+| 3 | control | nothing | no (outside load) | 8.51 | 33.3 | 54 |
+| 3 | nodotfx | dot `transition` removed | yes | 3.72 | 18.1 | 31 |
+| 3 | dotcomp | instant width; colour fade as an `opacity` transition on an overlay | yes | 9.90 | 41.7 | 45 |
+
+- **About half of idle Home's CPU at Full was the 300 ms pagination-dot transition.** Removing it takes 8.5-9.3% to
+  3.7-4.2%. Changing the title text is cheap; `notext` saves the same because it also freezes the dots.
+- **Every cheaper way to keep the animation failed.** Colour alone costs as much as width and colour; an own-layer
+  hint does nothing; an `opacity` overlay costs as much again. **Inference, not measured:** in WebKitGTK's CPU
+  renderer any animated paint inside the hero repaints the hero area under it (backdrop and two full-width
+  gradients) on every frame.
+- **Fix shipped:** the dots change instantly. They look the same at rest; the 300 ms morph between dots is gone.
+- **What remains at Full is still over budget.** With the dot fix, idle Home is about 4% against the 1.0% pre-Cinema
+  baseline and the 2.0% `qaHome` limit; even freezing the backdrop and text as well leaves 1.79%. The remaining
+  per-rotation cost (backdrop swap and its 240 ms cross-fade, text change) is tracked in bead `prexu-wl3b.23`.
 
 ## Not yet measured
 
