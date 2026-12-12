@@ -552,8 +552,8 @@ falls back to the Cargo defaults:
 | setting | default | in-repo value today | effect when missing |
 | --- | --- | --- | --- |
 | `opt-level` | `3` | 3 (default) | n/a |
-| `lto` | `false` | **false** | no cross-crate inlining / DCE; binary is 10–30% larger and 5–20% slower for the Tauri + wry + tokio graph |
-| `codegen-units` | `16` | 16 | more, smaller .o outputs; each module inlined independently — larger final binary |
+| `lto` | `false` | **`"fat"` since prexu-wl3b.7** (was false) | no cross-crate inlining / DCE; binary is 10–30% larger and 5–20% slower for the Tauri + wry + tokio graph |
+| `codegen-units` | `16` | **1 since prexu-wl3b.7** (was 16) | more, smaller .o outputs; each module inlined independently — larger final binary |
 | `strip` | `false` | **`"symbols"` since `fee6bc7`** (was false) | **7.91 MB (measured: `strip --strip-all` on the shipped 30.5 MB binary §2)** |
 | `panic` | `unwind` | unwind | `panic="abort"` removes unwind tables (~5–10% for tokio-heavy crates); Tauri panics are fatal either way |
 | `overflow-checks` | `false` (release) | off (default) | n/a |
@@ -584,6 +584,27 @@ because it subtracted uncompressed bytes from a compressed image. `.deb`/`.rpm` 
 drop ~1.4 MB (−13%). `relay-server` is deliberately left unstripped: it is not a
 user artifact, and keeping symbols preserves function names in server panic
 backtraces. The remaining rows (LTO, codegen-units, panic) are bead `prexu-wl3b.7`.
+
+**Measured LTO + `codegen-units = 1` (`prexu-wl3b.7`, BAD-741).** The three profiles were
+built clean from the same source (`62a7b51`) on bd-server, one after another, each with
+its own empty `CARGO_TARGET_DIR`. The command was `time cargo build --release --features
+tauri/custom-protocol`, with `CARGO_PROFILE_RELEASE_LTO` / `CARGO_PROFILE_RELEASE_CODEGEN_UNITS`
+overriding the profile. Each size is the stripped `target/release/prexu`:
+
+| profile | binary (B) | vs base | clean build |
+| --- | ---: | ---: | ---: |
+| `strip` only (base) | 23,863,696 | — | 271 s |
+| + `lto = "thin"`, `codegen-units = 1` | 20,222,112 | −15.3% | 630 s |
+| + `lto = "fat"`, `codegen-units = 1` | **18,414,632** | **−22.8%** | 850 s |
+
+`src-tauri/Cargo.toml` uses **fat**, which is 1.8 MB (9%) smaller than thin for about
+3.7 min more build time. The release build runs on release tags, on Release workflow
+dispatches, and in the CI `perf-gates` job (`cargo build --release`), so that job gets
+longer by the extra link time. `panic = "abort"` is not adopted.
+
+`relay-server/Cargo.toml` keeps the Cargo defaults on purpose. The relay is not a user
+artifact and the release workflow does not build it. It is a small systemd service, so a
+smaller binary gains almost nothing, and LTO would only slow its builds and deploys.
 
 ## 5. Storage growth (real `com.prexu.client` app-data dir on Linux)
 

@@ -155,7 +155,12 @@ libmpv2 = { path = "vendor/libmpv2" }
 # Strip the symbol tables from the shipped binary (prexu-wl3b.6): 7.54 MiB
 # (26%) of the unstripped 0.9.0 binary. Release builds carry no debuginfo, so
 # the only cost is that a panic backtrace prints addresses instead of function
-# names; the panic message and location are still logged. LTO/codegen-units
-# are tracked separately (prexu-wl3b.7).
+# names; the panic message and location are still logged.
+#
+# Fat LTO + one codegen unit (prexu-wl3b.7): stripped Linux binary 23.86 MB ->
+# 18.41 MB (-22.8%); thin LTO reached 20.22 MB. Clean release build on
+# bd-server 271 s -> 850 s (thin: 630 s). Numbers in docs/performance.md §4.
 [profile.release]
 strip = "symbols"
+lto = "fat"
+codegen-units = 1
