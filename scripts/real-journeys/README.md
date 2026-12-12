@@ -408,6 +408,9 @@ For design evidence (BAD-720), set `PREXU_JOURNEY_LOBBY_SIZE` to `1280x800`
 effects level, and the screenshots are prefixed `<size>-<level>-`. The run adds
 `host-session-creator`, `guest-invite-notification`, `host-participant-overlay`
 and `host-manage-session` to the usual captures.
+Before each capture the run also asserts the `data-fx-*` attributes match the level
+and, in Reduced, that no element has a `backdrop-filter`; the facts are in the
+report's `effects` array (BAD-807).
 
 To accept a **deployed** relay instead of a spawned one (BAD-746), set
 `PREXU_JOURNEY_RELAY_URL=wss://<host>/ws`. The journey checks `/health` over

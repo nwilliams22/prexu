@@ -64,9 +64,24 @@ async function observe(page) {
       ready: [...document.querySelectorAll('.watch-lobby-state')].filter(e => e.textContent === 'Ready').length };
   });
 }
+// With PREXU_JOURNEY_LOBBY_EFFECTS, every capture must carry the chosen level's
+// data-fx-* attributes and, in Reduced, no element may still blur (BAD-807).
+const effectsFacts = [];
+async function assertEffects(index, name) {
+  const facts = await clients[index].page.evaluate(() => ({
+    fx: ['animations', 'blur', 'backdrops'].map(n => document.documentElement.getAttribute(`data-fx-${n}`) ?? 'on'),
+    blurred: [...document.querySelectorAll('body *')].filter(el => { const cs = getComputedStyle(el); return (cs.backdropFilter || cs.webkitBackdropFilter || 'none') !== 'none'; })
+      .map(el => `${el.tagName.toLowerCase()}.${typeof el.className === 'string' ? el.className.split(' ')[0] : ''}`).slice(0, 8),
+  }));
+  effectsFacts.push({ name, level: effectsLevel, ...facts });
+  process.stderr.write(`effects ${shotPrefix}${name}: fx=${facts.fx} blurred=${facts.blurred.length}\n`);
+  if (effectsLevel === 'reduced') check(facts.fx.every(v => v !== 'on') && facts.blurred.length === 0);
+  else check(facts.fx.every(v => v === 'on'));
+}
 async function screenshot(index, name) {
   // DOM acknowledgment can precede WebKitGTK's next composited frame.
   await sleep(750);
+  if (effectsLevel) await assertEffects(index, name);
   if (process.env.PREXU_JOURNEY_SCREENSHOTS) {
     await mkdir(process.env.PREXU_JOURNEY_SCREENSHOTS, { recursive: true });
     await clients[index].screenshot(resolve(process.env.PREXU_JOURNEY_SCREENSHOTS, `${shotPrefix}${name}.png`));
@@ -473,7 +488,7 @@ finally {
   await vite?.close(); await rm(cacheDir, { recursive: true, force: true });
   add('cleanup-and-restore', clean ? 'PASS' : 'NOT_VERIFIED');
 }
-const report = { schema: 1, applicationSha256, relay: deployedRelay ? 'deployed' : 'loopback', operation, diagnostic, scope: 'Two real native clients, UI creator/invite/join/start/stop, QA fixture 2, production relay', rows };
+const report = { schema: 1, applicationSha256, effects: effectsFacts, relay: deployedRelay ? 'deployed' : 'loopback', operation, diagnostic, scope: 'Two real native clients, UI creator/invite/join/start/stop, QA fixture 2, production relay', rows };
 const output = JSON.stringify(report, null, 2) + '\n';
 if (process.env.PREXU_JOURNEY_REPORT) await writeFile(process.env.PREXU_JOURNEY_REPORT, output, { mode: 0o600 });
 process.stdout.write(output);
