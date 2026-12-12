@@ -1,9 +1,9 @@
 {
-  "cgroup": "/user.slice/user-1001.slice/user@1001.service/app.slice/run-p3140499-i3146401.scope",
+  "cgroup": "/user.slice/user-1001.slice/user@1001.service/app.slice/run-p3184161-i3144549.scope",
   "cpuMax": "200000 100000",
   "memoryMax": "3221225472",
   "memorySwapMax": "1073741824",
-  "memoryPeakBytes": 586444800,
+  "memoryPeakBytes": 1248686080,
   "memorySwapPeakBytes": 0,
   "memoryEvents": {
     "low": 0,
@@ -15,14 +15,14 @@
     "sock_throttled": 0
   },
   "cpuStat": {
-    "usage_usec": 193864424,
-    "user_usec": 154095619,
-    "system_usec": 39768804,
-    "nice_usec": 14043,
+    "usage_usec": 1266732783,
+    "user_usec": 1144181872,
+    "system_usec": 122550911,
+    "nice_usec": 15455,
     "core_sched.force_idle_usec": 0,
-    "nr_periods": 6539,
-    "nr_throttled": 628,
-    "throttled_usec": 43232516,
+    "nr_periods": 6547,
+    "nr_throttled": 6179,
+    "throttled_usec": 417536268,
     "nr_bursts": 0,
     "burst_usec": 0
   },
