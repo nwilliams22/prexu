@@ -1,9 +1,87 @@
 # Prexu performance baseline
 
-Status: **partial** (bead `prexu-wl3b.1`, BAD-641). Measured scenarios are listed below; the unmeasured ones are named at the end.
-Harness: `scripts/perf/` (see its README). All numbers are Linux, release build with
+Status: **complete on Linux, partial cross-platform** (measurement beads `prexu-wl3b.1`, BAD-641; low-end
+profile `prexu-wl3b.17`, BAD-674; CI gates `prexu-wl3b.4`, BAD-643). Every scenario in BAD-639 now has a low-end or
+unconstrained Linux figure, or a stated reason it is not measured (see the summary table below). This audit describes
+`origin/main` as of the commit it was written against; individual sections name the commit each was measured at.
+Windows and macOS cover signed-in Home only, for the reasons in the platform notes below.
+Harness: `scripts/perf/` (see its README). All runtime numbers are Linux, release build with
 `--features tauri/custom-protocol`, Xvfb 1600x1000 with Mesa llvmpipe **software rendering** (not GPU numbers),
 QA Plex server, isolated profile per run.
+
+## Executive summary
+
+Status is **complete on Linux, partial cross-platform**: every BAD-639 scenario has a low-end or unconstrained
+Linux figure (or a named reason in the table), and cross-platform coverage is Home-only on Windows/macOS.
+
+### Budgets / scenario coverage
+
+Low-end = the cgroup-profiled Linux runs (BAD-674, `prexu-wl3b.17`). Unconstrained = the Xvfb baseline (build
+`b9b690c`) or the GPU-lab reading. `budget` and `enforcement` are only set where `scripts/perf/budgets.json`
+(BAD-643, `prexu-wl3b.4`) defines a limit; `n/a` means the scenario is measured but not gated. Rows not measured on
+a platform say **not measured** plus the reason.
+
+| Scenario | Platform | Low-end measured | Unconstrained measured | Budget | Enforcement point | Justification |
+|---|---|---|---|---|---|---|
+| Cold start (to Home) | Linux Xvfb llvmpipe | settled 7541 ms, window 804, appReady 1443 | settled 7897, window 819, appReady 1476 | window≤1206, appReady≤2165, settled≤11312 ms | qaHome lab profile (lab only) | BAD-674 low-end, median of 3 |
+| Idle Home (Auto FX) | Linux Xvfb llvmpipe | CPU 1.0%, RSS 644, PSS 441 MB | CPU 0.89%, RSS 638 MB | CPU≤2.0%, RSS≤708, PSS≤485 MB | qaHome lab profile (Auto FX) | BAD-674; Full FX over budget (prexu-wl3b.23, BAD-809) |
+| Minimised | Linux Xvfb llvmpipe | CPU 0.9%, RSS 645 MB | CPU 0.90%, RSS 641 MB | n/a (tracked with idle) | n/a | BAD-674 |
+| Movies/TV grid + scroll soak | Linux Xvfb llvmpipe | movies CPU 12.0%, RSS 648, PSS 444 MB; grid/tv ~33–36% | grid CPU 36.1%, RSS 655 MB | movies RSS≤713, PSS≤488 MB | qaHome lab profile | BAD-674; heaviest work, CPU throttling present |
+| Search | Linux Xvfb llvmpipe | CPU 27.8%, RSS 669, PSS 457 MB | CPU 25.4%, RSS 657 MB | n/a (peak CPU 161% under quota) | n/a | BAD-674 |
+| Detail | Linux Xvfb llvmpipe | CPU 18.9%, RSS 659, PSS 452 MB | CPU 19.4%, RSS 660 MB | n/a | n/a | BAD-674 |
+| Playback H.264/HEVC10/AV1/transcode/paused | Linux RTX 5090 hw GL | not in low-end cgroup | nvdec direct ~10% CPU; software-GL fallback ~63% CPU, 1.6–2.3 GB RSS (pre-`prexu-wl3b.13`); paused ~0.4% CPU | no client budget; transcode cost is server-side (not measured); no paused power budget (`prexu-wl3b.15`) | n/a | "GPU lab reading (BAD-704)"; `prexu-wl3b.13`/`.14` |
+| Playback fullscreen | Linux RTX 5090 hw GL | not in low-end cgroup | nvdec 6/6 (`prexu-wl3b.13`) | n/a | n/a | BAD-672 |
+| Watch Together (host) | Linux Xvfb llvmpipe | CPU 12.7%, RSS 852–868, PSS 631–647 MB; throttled 41–48 s/10 min | CPU 18.5%, RSS 865–882 MB | n/a | n/a | BAD-674; relay protocol not gated |
+| Downloads | Linux Xvfb llvmpipe | CPU 5.6%, RSS 665 MB (pause 662); app-data +61 MB/3 files | CPU 6.4%, RSS 676 MB | `prexu_downloads` <5 MB, JSON.parse <50 ms (`prexu-wl3b.10`) | n/a | BAD-674; store cap BAD-742 |
+| Offline | Linux Xvfb llvmpipe | CPU 1.4%, RSS 584, PSS 382 MB | CPU 2.0%, RSS 586 MB | n/a | n/a | BAD-674 |
+| Long session (2 h mixed) | Linux (bd-server) | run 2026-12-12, see "2 h mixed session" (BAD-697) | n/a | n/a | n/a | BAD-697 |
+| Bundle size (js/css/critical, gzip) | Linux CI (linux-build) | js 607,899, css 12,046, critical 211,909 B (`7dbc006`) | n/a (build-time) | js≤638,294, css≤12,648, critical≤222,504 B | linux-build bundle gate | BAD-643 |
+| Installer size (AppImage, deb) | Linux CI (release.yml) | AppImage 117,271,032, deb 9,248,728 B (`bb64281`) | n/a (build-time) | AppImage≤123,134,584, deb≤9,711,164 B | release.yml installer gate | BAD-643 |
+| Windows (win11-test) | Home only | visible 10 min: CPU 0.35%, Private 161.8 MB; minimised 3 min: 0.31%, 165.7 MB | n/a | no budget set | n/a | BAD-644; no low-end cgroup, no keyboard driver |
+| macOS (macOS 26 VM) | Home only | visible 10 min: CPU 1.80%, RSS 428 MB; minimised 3 min: 1.35%, 375 MB | n/a | 0.5% (over — `prexu-wl3b.22`) | n/a | BAD-644; software GL, WKWebView |
+
+Rows above with a named "not measured" platform: playback, Watch Together, downloads, offline and the 2 h session were
+each run in the Linux baseline / low-end profile but not on the Windows or macOS VMs — those VMs had no keyboard driver
+for navigation (Windows) and the native player was not exercised (macOS, no `PREXU_QA_SOFTWARE_GL` in the release build).
+
+### Platform notes
+
+- **Linux Xvfb + RTX 5090 lab.** Xvfb/Mesa llvmpipe = software rendering, so CSS/compositing cost shows up as CPU;
+  it is the worst case for the GPU side, not a measure of an integrated GPU. The RTX 5090 lab is the hardware-GL
+  playback reference (BAD-704, `prexu-wl3b.13`/`.14`). Both run on `paperclip-vm` (shares `bd-server` with encodes and
+  other builds), hence the resource-class (steal ≤10%) and strict timing (PII/PSI) validity gates on every run.
+- **Windows `win11-test`.** 4 vCPU / 8 GB, no GPU (software rendering), no low-end cgroup; sign-in is via the PIN link
+  only and clicks are not driven, so navigation scenarios need a keyboard driver; RSS is `WorkingSet`, which Windows trims
+  when idle. Only signed-in Home was measured.
+- **macOS 26 VM.** Software GL (WebKit GPU process software-rendered), WKWebView; macOS compresses idle memory so RSS
+  falls over time and is not comparable with Linux/Windows; no `PREXU_QA_SOFTWARE_GL` in the release build, so the native
+  player was not exercised; only signed-in Home was measured.
+
+### Fixed (closed `prexu-wl3b.*` with a code change)
+
+| Bead | Ticket | Commit | Before → after |
+|---|---|---|---|
+| `prexu-wl3b.6` | BAD-639 | `fee6bc7` | shipped binary 31.77 MB unstripped → 23.85 MB stripped (AppImage 118.46→117.22 MB) |
+| `prexu-wl3b.7` | BAD-741 | `d6d426e` | stripped Linux binary 23,871,888 B → 18,424,104 B (−22.8%) |
+| `prexu-wl3b.8` | BAD-639 | `6888756` | 2 unused deps (base64, uuid) removed (build time / supply-chain) |
+| `prexu-wl3b.9` | BAD-639 | `24ffdc4` | WebKitCache 15,819,311 B → 8 B (DocumentViewer cache model) |
+| `prexu-wl3b.10` | BAD-742 | `5b5c2c9` | unbounded `prexu_downloads` → 30-day age-based eviction; churn peak 1.91 MB |
+| `prexu-wl3b.11` | BAD-769 | `9f73474` | unbounded `download-artwork.json` → LRU-bounded store |
+| `prexu-wl3b.12` | BAD-805 | `bd7be56` | `prexu_cache:*` 704 keys/3.88 MB (400 expired) → 289 keys/2.09 MB after `cacheSweep()` |
+| `prexu-wl3b.13` | BAD-672 | `f585c43` | 4K HEVC10 `hwdec-current=no` (2 of 4) → nvdec 10/10 windowed + 6/6 fullscreen |
+| `prexu-wl3b.14` | BAD-771 | `b92dc68` | `mpv error: Raw(-15)` at clip end → gone (6/6 clean) |
+| `prexu-wl3b.18` | BAD-639 | `f2e3d71` | no frame counters → `player://perf` event (dropped/delayed frames, `hwdec-current`) |
+| `prexu-wl3b.19` | BAD-676 | `9977b19` | no sustained-drop fallback → offers/switches to a lower-res transcode |
+| `prexu-wl3b.20` | BAD-677 | `042487c` | idle Home Full 9.3% → 3.9% (pagination-dot transition fix) |
+| `prexu-wl3b.23` | BAD-809 | `e24ec54` | idle Home at Auto 1.12% median ≤ 2.0% budget (Full stays ~4%, out of scope) |
+
+### Deferred (open `prexu-wl3b.*`, with return conditions)
+
+| Bead | Ticket | Gap | Return condition |
+|---|---|---|---|
+| `prexu-wl3b.15` | BAD-640 | ~140 context-switches/s while paused (CPU ~0.4%, no budget exceeded) | a battery/power budget for playback is set, or a paused-playback power regression is reported |
+| `prexu-wl3b.21` | BAD-640 | confirm no `Raw(-15)` at normal end of playback under NVDEC (hardware decode) | next GPU/NVDEC QA session runs `PREXU_JOURNEY_END_EXIT=1` real-journey; pass = all 6 tries ok and no `mpv error` (else reopen `prexu-wl3b.14`) |
+| `prexu-wl3b.22` | BAD-644 | macOS idle Home 1.8% visible / 1.35% minimised (budget 0.5%) | next macOS native-GL perf session: repeat idle Home 10 min ×3, fix if still >0.5% |
 
 ## Validity gate (and why)
 
