@@ -41,16 +41,27 @@ function AppLayout() {
   // and the accessibility tree (BAD-782); opacity alone left 9 invisible
   // Tab stops in front of the player controls.
   const pageBehindPlayer = usePageBehindPlayer(layerRef);
-  const { preferences } = usePreferences();
+  const { preferences, loadState, updatePreferences } = usePreferences();
   useThemeEffect(preferences.appearance.theme);
   useWatchSync(auth.server ?? null);
   const bp = useBreakpoint();
   const newContent = useNewContent();
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => preferences.appearance.sidebarCollapsed
-  );
-  const toggleRail = useCallback(() => setSidebarCollapsed((c) => !c), []);
+  // prexu-0vvj: the collapse state is the stored preference, read live and
+  // written on toggle so it survives a restart. Preferences load
+  // asynchronously after mount, so copying them into local state once kept
+  // the default and dropped the saved value. Until the load settles (or if it
+  // fails) the toggle still works for this session.
+  const [sessionCollapsed, setSessionCollapsed] = useState<boolean | null>(null);
+  const prefsReady = loadState === "ready";
+  const sidebarCollapsed = prefsReady
+    ? preferences.appearance.sidebarCollapsed
+    : (sessionCollapsed ?? preferences.appearance.sidebarCollapsed);
+  const toggleRail = useCallback(() => {
+    const next = !sidebarCollapsed;
+    if (prefsReady) updatePreferences({ appearance: { sidebarCollapsed: next } });
+    else setSessionCollapsed(next);
+  }, [sidebarCollapsed, prefsReady, updatePreferences]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarOverlayRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);

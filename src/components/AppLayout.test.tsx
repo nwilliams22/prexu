@@ -70,7 +70,13 @@ vi.mock("../hooks/useNewContent", () => ({
   useNewContent: () => ({ newSections: [], markSectionSeen: vi.fn() }),
 }));
 
-vi.mock("./Sidebar", () => ({ default: () => <div data-testid="sidebar" /> }));
+vi.mock("./Sidebar", () => ({
+  default: ({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) => (
+    <div data-testid="sidebar" data-collapsed={String(collapsed)}>
+      <button onClick={onToggle}>Toggle sidebar</button>
+    </div>
+  ),
+}));
 vi.mock("./NavButtons", () => ({ default: () => <div data-testid="nav-buttons" /> }));
 vi.mock("./SearchBar", () => ({ default: () => <div data-testid="search-bar" /> }));
 vi.mock("./UserSwitcher", () => ({ default: () => <div data-testid="user-switcher" /> }));
@@ -166,5 +172,48 @@ describe("AppLayout — route transition overlay (prexu-xb3h)", () => {
       vi.advanceTimersByTime(1);
     });
     expect(screen.queryByTestId("route-transition-spinner")).not.toBeInTheDocument();
+  });
+});
+
+describe("AppLayout — sidebar collapse persistence (prexu-0vvj)", () => {
+  function prefs(sidebarCollapsed: boolean, loadState: "loading" | "ready", updatePreferences = vi.fn()) {
+    return { preferences: { appearance: { theme: "dark", sidebarCollapsed } }, loadState, updatePreferences };
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("follows the stored value once preferences finish loading after mount", () => {
+    mockUsePreferences.mockReturnValue(prefs(false, "loading"));
+    const view = renderAt("/");
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-collapsed", "false");
+
+    mockUsePreferences.mockReturnValue(prefs(true, "ready"));
+    view.rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route index element={<DashboardStub />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-collapsed", "true");
+  });
+
+  it("saves the toggled value to the stored preference", () => {
+    const updatePreferences = vi.fn();
+    mockUsePreferences.mockReturnValue(prefs(false, "ready", updatePreferences));
+    renderAt("/");
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    expect(updatePreferences).toHaveBeenCalledWith({ appearance: { sidebarCollapsed: true } });
+  });
+
+  it("still toggles for the session while preferences are not loaded", () => {
+    const updatePreferences = vi.fn();
+    mockUsePreferences.mockReturnValue(prefs(false, "loading", updatePreferences));
+    renderAt("/");
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-collapsed", "true");
+    expect(updatePreferences).not.toHaveBeenCalled();
   });
 });

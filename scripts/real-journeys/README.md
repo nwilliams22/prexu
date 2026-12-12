@@ -386,6 +386,18 @@ a free `PREXU_JOURNEY_PORT` (see below). For the BAD-674 low-end profile, wrap
 the runner in the `systemd-run` scope described under visual effects. Nothing
 is written to the server.
 
+## Rail collapse persistence
+
+`PREXU_JOURNEY_SIDEBAR=1` (with `PREXU_JOURNEY_SCREENSHOTS`, driver
+`sidebar-persist-driver.js`, prexu-0vvj) checks that the rail's collapse toggle
+survives a real process restart in both directions. On a fresh profile the rail
+must open collapsed (the BAD-662 default). The driver clicks Expand navigation
+with real X input and waits for the stored preference to read expanded, then
+restarts the app. The rail must open expanded. It then clicks Collapse navigation
+and restarts again, and the rail must open collapsed. Five frames are captured at
+`PREXU_JOURNEY_EFFECTS_SIZE` (default 1920x1080); the report's `sidebarReport`
+holds the shown state, rail width and stored value at each step.
+
 ## Watch Together lobby
 
 `node scripts/real-journeys/lobby.mjs` runs two isolated native app clients with
