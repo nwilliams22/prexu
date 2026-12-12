@@ -267,8 +267,41 @@ timing gate; every run passed the resource gate and exited 0. CPU is the run's a
   using the QA guest account (`scripts/perf/wt-guest.mjs`), not a second Prexu app, so only the host is measured; the relay is
   a local release build, not the production relay; the Xvfb screenshot of the playing host is black, so video rendering was
   confirmed only by the relay events (invite, join, `session_started`), not visually. RSS is ~220 MB above idle Home (645 MB).
-- **2 h session**: BAD-697.
+- **2 h session**: measured, see "2 h mixed session" below (resource class only; play/stop step broke after 15 plays).
 - Network request count and bytes per endpoint: only the downloads-pause scenario is proxied, per host not per path (HTTPS).
+
+## 2 h mixed session (BAD-697, 2026-12-12)
+
+`scripts/perf/mixed-session.sh 7230 <outdir> mixed-2h`, debug build (`.bad676-target/debug/prexu`, Vite dev frontend),
+Linux Xvfb/llvmpipe, Prexu QA Test Server, 07:32-09:42 UTC on bd-server, one run (no retry by design). 714 samples at 10 s,
+sampled window 7185 s, `complete: true`. **`validResources: true`, `validTiming: false`** (`timing class: cpu steal averaged
+5.45% (max 5%)`), so the sampler exited 0. Only resource-class numbers are quoted; CPU %, wake-ups and frame figures from
+this run are not.
+
+| Metric | Value |
+|---|---|
+| RSS, process tree (6 procs) | avg 1423 MB, peak 1571 MB, **slope +152 MB/h** (least squares over the window) |
+| PSS | avg 1196 MB, peak 1344 MB |
+| `prexu` RSS avg / peak | 770 / 818 MB |
+| `WebKitWebProces` RSS avg / peak | 573 / 676 MB |
+| File descriptors, first / last / peak | 195 / 190 / 195 (no growth) |
+| Sockets, first / last / peak | 45 / 37 / 45 (no growth) |
+| timerfds, first / last / peak | 8 / 8 / 8 (no growth) |
+| Threads, first / last / peak | 130 / 154 / 157 |
+| Live JS timeouts / intervals | 2 / 6 throughout |
+| DOM nodes, first / last | 2180 / 2300 (steps once, flat after) |
+| Steal | avg 5.45%, peak 12.2%; machine CPU PSI ok in 97.9% of samples |
+
+- **RSS grows ~150 MB/h over 2 h; FDs, sockets, timerfds, JS timers and DOM nodes do not.** So the growth is not a handle,
+  timer or DOM leak seen from the page. The per-process split of the slope was not recorded (the sampler stores averages
+  and peaks per process, not a series), so this run does not say whether `prexu` or the WebKit web process grows.
+  Not shown: whether it plateaus (a 2 h slope on a debug build cannot tell a leak from allocator/cache growth).
+- **The mixed session did not exercise playback after cycle 15.** `mixed-session` row FAIL: 52 cycles, 37 errors, all of
+  `play-stop` (`failedSteps: {play-stop: 37}`); 15 plays succeeded, then every later cycle failed that step (errors
+  start at cycle 16, about 40 min in). The driver's failure reason is not logged, so driver vs product is undetermined;
+  filed for diagnosis. About 70% of the window therefore had no play/stop load, and the slope above is for a session
+  that was mostly home / libraries / detail / settings / idle.
+- Not claimed: release-build numbers, GPU numbers, a 4 h run.
 
 ## CI regression gates (BAD-643, bead `prexu-wl3b.4`)
 
