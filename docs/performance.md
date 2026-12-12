@@ -262,6 +262,9 @@ timing gate; every run passed the resource gate and exited 0. CPU is the run's a
 
 #### Cheaper rotation attempts (prexu-wl3b.23 / BAD-809, 2026-12-12)
 
+**For information only: Full on a software renderer is outside the budget.** These rows and the BAD-677 table above
+force Full. The `qaHome` limits apply at Auto (see "CI regression gates"), which resolves to Reduced here.
+
 Same profile, `PERF_FX_LEVEL=full`. The control is the release build of `fd0ea27` (same frontend as `main`). The
 other rows are scratch release builds of a two-slot hero that was never pushed: two `<img>` layers that stay mounted,
 the next slide loaded and `decode()`d into the hidden one, and the incoming slot fading in on top. Variants were picked
@@ -285,6 +288,19 @@ by a temporary runtime switch. Every run was `valid` and exited 0. CPU is the ru
   is animated.
 - **Not measured:** a longer interval. At about 2.2 points per 8 s rotation, the limit needs one rotation every
   ~90 s or more. Auto picks Reduced under Xvfb/llvmpipe, so this profile only reaches Full when the user sets it.
+- **Decision (BAD-809):** the `qaHome` limit applies at Auto, the default level. No look change was made.
+
+**Idle Home at Auto, the level the budget applies to.** Release build of `d5a5d67`, `lowend.sh idle-home 3` with no
+`PERF_FX_LEVEL`, 600 s each, all three `valid`, exit 0. Each result JSON now carries `fxEffects`: requested `auto`,
+auto guess `reduced` (reasons `software-rendering`, `few-cores`; llvmpipe). Runs 1 and 2 predate that field; run 2's
+app log shows the same guess. Run 3 is a rerun: the first run 3 was cut off before its sampler wrote a result.
+
+| Level | Runs | CPU avg % (per run) | Median CPU % | Wake-ups/s | PSS avg MB | `qaHome` limit |
+|---|---|---|---|---|---|---|
+| Auto (= Reduced) | 3 | 1.40, 1.07, 1.12 | **1.12** | 15.5 | 439 | 2.0 |
+
+Idle Home at Auto is within the limit; the 4% figure above is Full on a software renderer only. Full on a real GPU
+cannot be measured on bd-server and stays unknown.
 
 ## Not yet measured
 
@@ -384,6 +400,11 @@ wake-up moves the figure by 0.1 point; a real idle-work regression is several ti
 | qaHome | web RSS on Home MB | 337 | BAD-643 low-end run (not in the BAD-674 table) | 371 |
 | qaHome | RSS / PSS after Movies grid MB | 648 / 444 | BAD-674 low-end `movies-scroll` | 713 / 488 |
 | qaHome | web RSS after Movies grid MB | 334 | BAD-643 low-end run | 367 |
+
+**Effects level.** Every `qaHome` limit applies at the **Auto** visual-effects level: a fresh profile with no stored
+choice, which resolves to Reduced under Xvfb/llvmpipe. A `PERF_FX_LEVEL=full` run measures a level a software-rendered
+user only gets by choosing it, and is not compared with these limits (decision on BAD-809, 2026-12-12; Full costs
+about 4% idle CPU here, see "Cheaper rotation attempts").
 
 BAD-643's own qaHome low-end run on `7dbc006` (3 runs) gave settled 9233 ms, idle CPU 1.09%, RSS 647 / PSS 444 MB on
 Home and 644 / 440 MB after the Movies grid: within every limit above, and within 1% of BAD-674 on memory. Home

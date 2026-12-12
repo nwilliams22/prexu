@@ -207,6 +207,20 @@ try {
       }
     }
     code = await done;
+    // Record which visual-effects level the run measured (BAD-809), from the app's `ui:effects` log lines.
+    // requested: PERF_FX_LEVEL, or "auto" when unset. autoGuess: what Auto resolves to on this machine (expected
+    // "reduced" under llvmpipe). applied: the last switch change the app logged, or null — on the measured
+    // relaunch the stored guess is usually applied before the webview logger is up, so that line can be missing.
+    {
+      const f = `${outDir}/${name}.json`, log = appLog();
+      const last = re => { const m = [...log.matchAll(re)].pop(); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } };
+      try {
+        const r = JSON.parse(readFileSync(f, 'utf8'));
+        r.fxEffects = { requested: fxLevel || 'auto', overrides: fxOverrides,
+          autoGuess: last(/\[ui:effects\] auto first guess (\{.*\})/g), applied: last(/\[ui:effects\] visual effects applied (\{.*\})/g) };
+        writeFileSync(f, JSON.stringify(r, null, 2)); console.log('fx effects', JSON.stringify(r.fxEffects));
+      } catch (e) { console.error('fx effects: cannot record in', f, e.message); }
+    }
     if (name === 'player-overlay') {
       // Playback gate (BAD-800): a run that stalled or paused after the first Play click is an idle app, not
       // the overlay. Mark it invalid in its result file (both gate classes) and exit 3 like any discarded run.

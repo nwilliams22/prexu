@@ -79,6 +79,7 @@
     },
     "qaHome": {
       "_where": "Lab only (bd-server, PREXU_QA_PLEX_AUTH + QA Plex server): signed-in Home, then the Movies grid",
+      "_fxLevel": "Every limit here applies at the Auto visual-effects level (fresh profile, no stored choice; resolves to Reduced under Xvfb/llvmpipe). Do not compare a PERF_FX_LEVEL=full run with them: Full costs about 4% idle CPU on this renderer (bead prexu-wl3b.23, BAD-809 decision 2026-12-12).",
       "metrics": {
         "windowMs": {
           "measured": 804,
