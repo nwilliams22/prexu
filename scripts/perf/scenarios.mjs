@@ -75,9 +75,17 @@ try {
     // The sidebar is an icon rail of libraries (QA server order: Movies, Continue Shows, Recent TV, TV Grid) that
     // scrolls once a lower library is active, so these clicks hold only from a fresh launch, which is when they run.
     // Rail positions re-checked on 2026-12-11 (BAD-799): the old (235,368)/(243,492) clicks landed on Home's hero.
-    // grid-scroll, downloads and downloads-pause still use pre-rail coordinates and are not re-checked.
-    const NAV = { 'movies-scroll': [198, 484], 'tv-scroll': [198, 640], 'grid-scroll': [258, 614], filters: [198, 640], detail: [198, 640], downloads: [235, 368], 'downloads-pause': [235, 368], 'player-overlay': [198, 484] };
-    if (NAV[name]) { s.x('xdotool', 'mousemove', ...NAV[name].map(String), 'click', '1'); await sleep(8000); s.shot(`${outDir}/${name}-grid.png`); }
+    // grid-scroll, downloads and downloads-pause re-checked on 2026-12-12 (BAD-804). Prexu QA Grid is the 8th
+    // library and sits below the rail's fold: the "more below" chevron (198,662) scrolls the rail to its end,
+    // where QA Grid is at (198,638). Other fixed points: logo (198,135) = Home, which also scrolls the rail back to
+    // its top; Downloads (198,360); back (271,135); search field (1080,140); detail Download (578,441).
+    const NAV = { 'movies-scroll': [[198, 484]], 'tv-scroll': [[198, 640]], 'grid-scroll': [[198, 662], [198, 638]], filters: [[198, 640]], detail: [[198, 640]], downloads: [[198, 484]], 'downloads-pause': [[198, 484]], 'player-overlay': [[198, 484]] };
+    const RAIL = { logo: [198, 135], movies: [198, 484], downloads: [198, 360] }, BACK = [271, 135], SEARCH = [1080, 140], DOWNLOAD = [578, 441];
+    const at = ([x, y]) => ['mousemove', String(x), String(y), 'click', '1'];
+    if (NAV[name]) {
+      for (const p of NAV[name]) { s.x('xdotool', ...at(p)); await sleep(1500); }
+      await sleep(6500); s.shot(`${outDir}/${name}-grid.png`);
+    }
     if (name === 'watch-together') {
       // Release relay + protocol guest (PREXU_QA_PLEX_GUEST_AUTH). The host is the release app driven by xdotool:
       // Settings > Connections > custom relay URL, then Watch Together on a QA movie, invite plex.1776, Start Session.
@@ -154,33 +162,37 @@ try {
         await Promise.race([sleep(10000), done]);
       } else if (name === 'downloads') {
         // first pass: Download the first 3 movies (12 s per detail page so the layout is settled), then sit on the Downloads page.
+        // The one-time setup passes here and in downloads-pause use plain sleeps, not races with the sampler: once a short
+        // run had ended they fired every remaining click at once and the page screenshot showed wherever that landed.
         // The QA fixtures are ~28 MB each and finish in seconds, so pause/resume cannot be exercised with them.
         if (n === 0) {
           for (const x of [500, 740, 985]) {
-            s.x('xdotool', 'mousemove', String(x), '440', 'click', '1'); await Promise.race([sleep(12000), done]);
-            s.x('xdotool', 'mousemove', '1382', '321', 'click', '1'); await Promise.race([sleep(3000), done]);
-            s.x('xdotool', 'mousemove', '415', '126', 'click', '1'); await Promise.race([sleep(5000), done]);
+            s.x('xdotool', 'mousemove', String(x), '440', 'click', '1'); await sleep(12000);
+            s.x('xdotool', ...at(DOWNLOAD)); await sleep(3000);
+            s.x('xdotool', ...at(BACK)); await sleep(5000);
           }
-          s.x('xdotool', 'mousemove', '250', '266', 'click', '1'); await Promise.race([sleep(6000), done]); s.shot(`${outDir}/downloads-page.png`);
+          s.x('xdotool', ...at(RAIL.downloads)); await sleep(6000); s.shot(`${outDir}/downloads-page.png`);
         }
         n++; await Promise.race([sleep(20000), done]);
       } else if (name === 'downloads-pause') {
         // queue: Prexu QA 4K Subtitled (317 MB) via search, then two small movies from the Movies grid; then every 90 s
-        // Pause all for 15 s and Resume all (Downloads page buttons).
+        // Pause all for 15 s and Resume all (Downloads page buttons: Pause all (1027,321), Resume all (1113,321); BAD-804).
         if (n === 0) {
-          const dl = async () => { await Promise.race([sleep(12000), done]); s.x('xdotool', 'mousemove', '1382', '321', 'click', '1'); await Promise.race([sleep(3000), done]); };
-          s.x('xdotool', 'mousemove', '720', '126', 'click', '1'); s.x('xdotool', 'type', '--delay', '100', '4K Subtitled'); await Promise.race([sleep(4000), done]);
-          s.x('xdotool', 'key', 'Return'); await Promise.race([sleep(5000), done]);
-          s.x('xdotool', 'mousemove', '500', '440', 'click', '1'); await dl();
+          const dl = async () => { await sleep(12000); s.x('xdotool', ...at(DOWNLOAD)); await sleep(3000); };
+          s.x('xdotool', ...at(SEARCH)); s.x('xdotool', 'type', '--delay', '100', '4K Subtitled'); await sleep(4000);
+          s.x('xdotool', 'key', 'Return'); await sleep(5000);
+          s.x('xdotool', 'mousemove', '368', '460', 'click', '1'); await dl();                 // first search result
           for (const x of [740, 985]) {
-            s.x('xdotool', 'mousemove', '235', '368', 'click', '1'); await Promise.race([sleep(8000), done]);
+            // The search page scrolls the rail; Home (logo) brings it back to the top so Movies is at its fresh-launch spot.
+            s.x('xdotool', ...at(RAIL.logo)); await sleep(3000);
+            s.x('xdotool', ...at(RAIL.movies)); await sleep(8000);
             s.x('xdotool', 'mousemove', String(x), '440', 'click', '1'); await dl();
           }
-          s.x('xdotool', 'mousemove', '250', '266', 'click', '1'); await Promise.race([sleep(6000), done]); s.shot(`${outDir}/downloads-pause-queue.png`);
+          s.x('xdotool', ...at(RAIL.downloads)); await sleep(6000); s.shot(`${outDir}/downloads-pause-queue.png`);
         }
         await Promise.race([sleep(90000), done]); if (finished) break;
-        s.x('xdotool', 'mousemove', '1025', '283', 'click', '1'); await Promise.race([sleep(3000), done]); if (n === 0) s.shot(`${outDir}/downloads-pause-paused.png`);
-        await Promise.race([sleep(12000), done]); s.x('xdotool', 'mousemove', '1112', '283', 'click', '1'); n++;
+        s.x('xdotool', 'mousemove', '1027', '321', 'click', '1'); await Promise.race([sleep(3000), done]); if (n === 0) s.shot(`${outDir}/downloads-pause-paused.png`);
+        await Promise.race([sleep(12000), done]); s.x('xdotool', 'mousemove', '1113', '321', 'click', '1'); n++;
       } else if (name === 'detail') {
         // open first show detail, hold 20 s, go back, repeat
         s.x('xdotool', 'mousemove', '500', '440', 'click', '1'); await Promise.race([sleep(4000), done]); if (n++ === 0) s.shot(`${outDir}/detail-page.png`);

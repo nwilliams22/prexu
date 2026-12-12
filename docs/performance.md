@@ -169,6 +169,14 @@ run passed the resource-class gate (steal <= 10%), but the timing gate was not u
 `scripts/perf/results-lowend/<scenario>/run<N>.json` (RSS and PSS total and per process, CPU, per-sample machine data),
 `run<N>-cgroup.json` (memory.peak, memory.events, cpu.stat), screenshots, `summary.json`.
 
+**Correction (BAD-804, 2026-12-12).** The committed `results-lowend/grid-scroll/run<N>-grid-scroll-grid.png` screenshots
+show **Prexu QA Detail (2200 movies)**, not Prexu QA Grid (520 movies): by then the server had eight libraries and the
+old sidebar click (258,614) hit QA Detail. The `grid-scroll` row in this table is a scroll of that library. The
+`downloads` and `downloads-pause` screenshots there do show the Downloads page. In the BAD-677 table below, which was run
+after the icon rail replaced the sidebar, `grid-scroll` still clicked (258,614). That point is outside the 76 px rail, and
+no grid screenshot was kept, so what those rows scrolled is unknown (probably Home). `scenarios.mjs` now opens QA Grid
+through the rail's "more below" chevron, re-checked by screenshot together with `downloads` and `downloads-pause`.
+
 ### Cinema design in the low-end profile, before/after, Full and Reduced (BAD-677, bead `prexu-wl3b.20`)
 
 Builds: **before** = `7dbc006` (Cinema design as landed), **after** = `4b7ee76` (at most two hero backdrops
