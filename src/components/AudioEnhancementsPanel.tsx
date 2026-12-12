@@ -2,6 +2,7 @@ import { useRef, useEffect } from "react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import type { AudioEnhancementsResult } from "../hooks/useAudioEnhancements";
 import type { NormalizationPreset } from "../types/preferences";
+import { PLAYER_GAIN_MAX, PLAYER_GAIN_MIN, PLAYER_GAIN_STEP } from "../constants/playerLimits";
 
 interface AudioEnhancementsPanelProps {
   enhancements: AudioEnhancementsResult;
@@ -69,9 +70,9 @@ function AudioEnhancementsPanel({
           <input
             type="range"
             aria-label="Audio gain"
-            min={0.25}
-            max={3}
-            step={0.25}
+            min={PLAYER_GAIN_MIN}
+            max={PLAYER_GAIN_MAX}
+            step={PLAYER_GAIN_STEP}
             value={enhancements.volumeBoost}
             onChange={(e) => {
               const val = parseFloat(e.target.value);

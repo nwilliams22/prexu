@@ -5,6 +5,17 @@
 import { useEffect, useRef } from "react";
 import type { NormalizationPreset } from "../../types/preferences";
 import { logger } from "../../services/logger";
+import {
+  PLAYER_GAIN_MAX,
+  PLAYER_GAIN_MIN,
+  PLAYER_GAIN_STEP,
+  PLAYER_VOLUME_KEY_STEP,
+  PLAYER_VOLUME_MAX,
+  PLAYER_VOLUME_MIN,
+} from "../../constants/playerLimits";
+
+/** Round away float drift from repeated 0.1 / 0.25 steps. */
+const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface KeyboardShortcutDeps {
   /** Release main-window keys while browser PiP exposes the library. */
@@ -122,11 +133,15 @@ export function usePlayerKeyboardShortcuts(deps: KeyboardShortcutDeps): void {
           break;
         case "ArrowUp":
           e.preventDefault();
-          deps.setVolume(Math.min(1, deps.volume + 0.1));
+          deps.setVolume(
+            round2(Math.min(PLAYER_VOLUME_MAX, deps.volume + PLAYER_VOLUME_KEY_STEP)),
+          );
           break;
         case "ArrowDown":
           e.preventDefault();
-          deps.setVolume(Math.max(0, deps.volume - 0.1));
+          deps.setVolume(
+            round2(Math.max(PLAYER_VOLUME_MIN, deps.volume - PLAYER_VOLUME_KEY_STEP)),
+          );
           break;
         case "f":
           deps.toggleFullscreen();
@@ -149,13 +164,19 @@ export function usePlayerKeyboardShortcuts(deps: KeyboardShortcutDeps): void {
           break;
         // Audio enhancement shortcuts
         case "[":
+          if (deps.volumeBoost <= PLAYER_GAIN_MIN) break;
           deps.onAudioEnhancementChange({
-            volumeBoost: Math.max(1, deps.volumeBoost - 0.25),
+            volumeBoost: round2(
+              Math.max(PLAYER_GAIN_MIN, Math.min(PLAYER_GAIN_MAX, deps.volumeBoost - PLAYER_GAIN_STEP)),
+            ),
           });
           break;
         case "]":
+          // A default above the panel maximum (Settings allows 5x) is left
+          // alone rather than pulled down by an "increase" key.
+          if (deps.volumeBoost >= PLAYER_GAIN_MAX) break;
           deps.onAudioEnhancementChange({
-            volumeBoost: Math.min(5, deps.volumeBoost + 0.25),
+            volumeBoost: round2(Math.min(PLAYER_GAIN_MAX, deps.volumeBoost + PLAYER_GAIN_STEP)),
           });
           break;
         case "n":

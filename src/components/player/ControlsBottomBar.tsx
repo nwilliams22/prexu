@@ -32,6 +32,7 @@ import SubtitleSearchPanel from "./SubtitleSearchPanel";
 import ControlsOverflowMenu, { type ControlsOverflowItem } from "./ControlsOverflowMenu";
 import { computeControlsCompaction } from "./controlsCompaction";
 import { logger } from "../../services/logger";
+import { PLAYER_VOLUME_MAX, PLAYER_VOLUME_MIN } from "../../constants/playerLimits";
 
 interface ControlsBottomBarProps {
   player: PlayerChrome;
@@ -406,8 +407,8 @@ function ControlsBottomBar({
                     <input
                       type="range"
                       aria-label="Volume"
-                      min={0}
-                      max={2}
+                      min={PLAYER_VOLUME_MIN}
+                      max={PLAYER_VOLUME_MAX}
                       step={0.05}
                       value={player.isMuted ? 0 : player.volume}
                       onChange={(e) => player.setVolume(parseFloat(e.target.value))}
