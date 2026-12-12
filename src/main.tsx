@@ -7,6 +7,7 @@ import { readProbeBootstrap } from "./services/probe-bootstrap";
 import { logger } from "./services/logger";
 import { queryClient } from "./services/query-client";
 import { initializeCacheInvalidators } from "./services/cache-invalidators";
+import { cacheSweep } from "./services/api-cache";
 import { clearSavedScrollPositions } from "./hooks/useScrollRestoration";
 import { initVisualEffects } from "./hooks/useVisualEffects";
 import "./styles.css";
@@ -15,6 +16,10 @@ import "./styles.css";
 // component mount/unmount cycles, ensuring dashboard cache stays fresh even
 // when the Dashboard is unmounted (e.g., while the Player overlay is active).
 initializeCacheInvalidators();
+
+// Drop expired prexu_cache:* entries and hold the rest under the byte budget;
+// otherwise a key per server/section ever browsed stays forever (prexu-wl3b.12).
+cacheSweep();
 
 // A launch (or a webview that restores its session storage after a crash)
 // must never reopen a page mid-list: only in-session Back restores (BAD-638).

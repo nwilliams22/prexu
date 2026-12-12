@@ -189,6 +189,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- Prexu's saved library and Home data no longer piles up in the app's local
+  storage. Expired entries were only removed when the same entry was read
+  again, so every server and library ever opened left one behind. Prexu now
+  clears expired entries at startup and after every 50 saves, and keeps the
+  rest under 2 MB by dropping the oldest first.
 - Home no longer floods the server while it scans or empties its trash. Every
   library notification used to start a new refresh of the Home rows without
   stopping the ones already running, so a burst of notifications sent dozens

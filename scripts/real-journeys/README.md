@@ -322,6 +322,14 @@ the server.
 
 ### Grid memory
 
+`PREXU_JOURNEY_CACHE_SWEEP=1` (with `PREXU_JOURNEY_SCREENSHOTS`, driver
+`cache-sweep-driver.js`, prexu-wl3b.12) signs in, opens Home and scrolls every
+library, then records the `prexu_cache:*` key count and UTF-16 bytes. It seeds
+400 expired entries and 300 live entries older than the app's own, reloads,
+and requires the startup sweep to leave no expired key, at most 2 MB in total
+and the app's own entries in place. `scrollMetrics` holds the counts per stage
+(`boot`, `home`, `browsed`, `seeded`, `startup`, `restarted`).
+
 `PREXU_JOURNEY_GRID_MEMORY=1` (with `PREXU_JOURNEY_SCREENSHOTS`) opens Prexu QA
 Grid and samples WebKitWebProcess RSS from `/proc` signed out (`boot`), on Home,
 at grid open, every 30 s of a sustained scroll (`PREXU_JOURNEY_GRID_SCROLL_MS`,

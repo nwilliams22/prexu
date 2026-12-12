@@ -6,6 +6,8 @@
  * (e.g. dashboard data for instant startup).
  */
 
+import { logger } from "./logger";
+
 interface CacheEntry<T> {
   data: T;
   timestamp: number;
@@ -13,6 +15,18 @@ interface CacheEntry<T> {
 }
 
 const STORAGE_PREFIX = "prexu_cache:";
+
+/**
+ * Byte budget for all persisted `prexu_cache:*` entries (prexu-wl3b.12).
+ * Measured as UTF-16 code units x 2 (key + value), which is how WebView
+ * storage quotas count; a sweep evicts oldest-first until under it.
+ */
+export const CACHE_STORAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Run {@link cacheSweep} after this many persistent {@link cacheSet}s. */
+export const CACHE_SWEEP_EVERY_SETS = 50;
+
+let persistSetsSinceSweep = 0;
 
 const store = new Map<string, CacheEntry<unknown>>();
 
@@ -101,12 +115,94 @@ export function cacheSet<T>(
   const entry: CacheEntry<T> = { data, timestamp: Date.now(), ttlMs };
   store.set(key, entry);
   if (persist) {
+    const storageKey = STORAGE_PREFIX + key;
+    const raw = JSON.stringify(entry);
     try {
-      localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(entry));
+      localStorage.setItem(storageKey, raw);
     } catch {
-      // Storage full or unavailable — in-memory cache still works
+      // Storage full: drop expired/oldest entries and retry once. If it still
+      // fails (or storage is unavailable) the in-memory cache still works.
+      cacheSweep();
+      try {
+        localStorage.setItem(storageKey, raw);
+      } catch {
+        // ignore
+      }
     }
+    persistSetsSinceSweep += 1;
+    if (persistSetsSinceSweep >= CACHE_SWEEP_EVERY_SETS) cacheSweep();
   }
+}
+
+export interface CacheSweepResult {
+  /** `prexu_cache:*` keys examined. */
+  scanned: number;
+  /** Keys removed because they were past their TTL or unparsable. */
+  expired: number;
+  /** Live keys removed oldest-first to get under the byte budget. */
+  evicted: number;
+  /** `prexu_cache:*` bytes left after the sweep. */
+  bytes: number;
+}
+
+/**
+ * Bound the persisted `prexu_cache:*` keys (prexu-wl3b.12). Expired entries
+ * are otherwise only removed when the same key is read again, so every
+ * section or server ever browsed leaves a key behind. This drops every
+ * expired or corrupt entry, then evicts the oldest live entries until the
+ * total is at most `maxBytes`. Runs on app start and every
+ * {@link CACHE_SWEEP_EVERY_SETS} persistent writes. localStorage only — the
+ * in-memory layer is per session and is left alone.
+ */
+export function cacheSweep(maxBytes = CACHE_STORAGE_MAX_BYTES): CacheSweepResult {
+  persistSetsSinceSweep = 0;
+  const result: CacheSweepResult = { scanned: 0, expired: 0, evicted: 0, bytes: 0 };
+  try {
+    const now = Date.now();
+    const live: { key: string; timestamp: number; bytes: number }[] = [];
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(STORAGE_PREFIX)) continue;
+      result.scanned += 1;
+      const raw = localStorage.getItem(key) ?? "";
+      let entry: Partial<CacheEntry<unknown>> | null = null;
+      try {
+        entry = JSON.parse(raw) as Partial<CacheEntry<unknown>>;
+      } catch {
+        // corrupt — treated as expired below
+      }
+      if (
+        !entry ||
+        typeof entry.timestamp !== "number" ||
+        typeof entry.ttlMs !== "number" ||
+        now - entry.timestamp > entry.ttlMs
+      ) {
+        localStorage.removeItem(key);
+        result.expired += 1;
+        continue;
+      }
+      const bytes = (key.length + raw.length) * 2;
+      live.push({ key, timestamp: entry.timestamp, bytes });
+      result.bytes += bytes;
+    }
+    if (result.bytes > maxBytes) {
+      live.sort((a, b) => a.timestamp - b.timestamp);
+      for (const item of live) {
+        if (result.bytes <= maxBytes) break;
+        localStorage.removeItem(item.key);
+        result.bytes -= item.bytes;
+        result.evicted += 1;
+      }
+    }
+  } catch {
+    // Storage unavailable — nothing to bound
+  }
+  if (result.expired > 0 || result.evicted > 0) {
+    logger.info("cache", "sweep", { ...result });
+  } else {
+    logger.debug("cache", "sweep", { ...result });
+  }
+  return result;
 }
 
 /** Remove a single cache entry (memory + localStorage). */

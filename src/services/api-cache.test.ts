@@ -6,6 +6,8 @@ import {
   cacheClear,
   cacheUpdateWhere,
   cacheGetAge,
+  cacheSweep,
+  CACHE_SWEEP_EVERY_SETS,
 } from "./api-cache";
 
 describe("api-cache", () => {
@@ -324,6 +326,91 @@ describe("api-cache", () => {
       cacheSet("long-lived", "value", Number.MAX_SAFE_INTEGER);
       vi.advanceTimersByTime(100_000_000);
       expect(cacheGet("long-lived")).toBe("value");
+    });
+  });
+
+  // ── cacheSweep (prexu-wl3b.12) ──
+
+  describe("cacheSweep", () => {
+    const persistedKeys = () =>
+      Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(
+        (k): k is string => !!k?.startsWith("prexu_cache:"),
+      );
+
+    it("drops expired persisted entries and keeps live ones", () => {
+      cacheSet("old", "a", 1_000, true);
+      cacheSet("live", "b", 60_000, true);
+      vi.advanceTimersByTime(2_000);
+
+      const result = cacheSweep();
+
+      expect(result).toMatchObject({ scanned: 2, expired: 1, evicted: 0 });
+      expect(persistedKeys()).toEqual(["prexu_cache:live"]);
+    });
+
+    it("drops corrupt entries and leaves other localStorage keys alone", () => {
+      localStorage.setItem("prexu_cache:bad", "{not json");
+      localStorage.setItem("prexu_cache:shape", JSON.stringify({ data: 1 }));
+      localStorage.setItem("unrelated", "keep");
+
+      expect(cacheSweep().expired).toBe(2);
+      expect(persistedKeys()).toEqual([]);
+      expect(localStorage.getItem("unrelated")).toBe("keep");
+      localStorage.removeItem("unrelated");
+    });
+
+    it("evicts oldest live entries first until under the byte cap", () => {
+      const payload = "x".repeat(1_000);
+      for (let i = 0; i < 5; i++) {
+        cacheSet(`k${i}`, payload, 60 * 60_000, true);
+        vi.advanceTimersByTime(1_000);
+      }
+      // Each entry is a little over 2 KB in UTF-16; leave room for two.
+      const result = cacheSweep(5_000);
+
+      expect(result.evicted).toBe(3);
+      expect(result.bytes).toBeLessThanOrEqual(5_000);
+      expect(persistedKeys().sort()).toEqual(["prexu_cache:k3", "prexu_cache:k4"]);
+    });
+
+    it("runs automatically every N persistent sets", () => {
+      cacheSet("stale", "a", 1_000, true);
+      vi.advanceTimersByTime(2_000);
+      for (let i = 0; i < CACHE_SWEEP_EVERY_SETS - 2; i++) {
+        cacheSet(`n${i}`, i, 60_000, true);
+      }
+      expect(localStorage.getItem("prexu_cache:stale")).not.toBeNull();
+
+      cacheSet("last", 0, 60_000, true);
+
+      expect(localStorage.getItem("prexu_cache:stale")).toBeNull();
+    });
+
+    it("does not count memory-only sets towards the automatic sweep", () => {
+      cacheSet("stale", "a", 1_000, true);
+      vi.advanceTimersByTime(2_000);
+      for (let i = 0; i < CACHE_SWEEP_EVERY_SETS * 2; i++) {
+        cacheSet(`m${i}`, i, 60_000);
+      }
+      expect(localStorage.getItem("prexu_cache:stale")).not.toBeNull();
+    });
+
+    it("sweeps and retries once when a persistent write hits the quota", () => {
+      cacheSet("stale", "a", 1_000, true);
+      vi.advanceTimersByTime(2_000);
+      const original = localStorage.setItem.bind(localStorage);
+      let calls = 0;
+      const spy = vi.spyOn(localStorage, "setItem").mockImplementation((k, v) => {
+        calls += 1;
+        if (calls === 1) throw new DOMException("full", "QuotaExceededError");
+        original(k, v);
+      });
+
+      cacheSet("fresh", "b", 60_000, true);
+      spy.mockRestore();
+
+      expect(localStorage.getItem("prexu_cache:stale")).toBeNull();
+      expect(localStorage.getItem("prexu_cache:fresh")).not.toBeNull();
     });
   });
 });

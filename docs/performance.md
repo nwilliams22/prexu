@@ -598,8 +598,8 @@ per the `SECURE_KEYS` set in the same file.
 - **per-server × per-section TTL cache** — `prexu_cache:dashboard:${uri}:${section}`
   (movies / shows / deck)
 - `prexu_cache:library-sections:${uri}` (30 min TTL)
-- `prexu_cache:item-detail:${uri}:${ratingKey}` (60 min TTL — unbounded across items)
-- `prexu_cache:previews:${uri}:${ratingKey}` (60 min TTL — unbounded)
+- item-detail and previews entries were listed here at the audit; they are memory-only
+  now (prexu-wl3b.12 re-check), and the remaining keys are bounded by `cacheSweep()`
 
 `prexu_scroll_<route>` (from `src/hooks/useScrollRestoration.ts:4`): one entry per
 distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
@@ -630,11 +630,16 @@ distinct route ever visited. Unbounded if routes contain ratingKeys (e.g.
    behaviour; 10.7 MB after 111 s), and **8 B** throughout with the fix.
 2. **`prexu_downloads`** — the full `DownloadItem[]` array with all fields except
    `artworkDataUrl`. **Unbounded** — one row per download per server.
-3. **`prexu_cache:item-detail:*`** and **`prexu_cache:previews:*`** — 60-min TTL
-   localStorage entries. **Unbounded in key count** — a 1000-item browse creates 1000
-   entries that expire in 1 h but are *not* proactively deleted on expiry (only on
-    read). `cacheSet` (`src/services/api-cache.ts:95`) writes to localStorage
-    but `cacheInvalidate` is the only delete path.
+3. **`prexu_cache:*`** — TTL entries in localStorage, deleted on expiry only when the
+   same key was read again. **Fixed (prexu-wl3b.12 / BAD-805):** `cacheSweep()` in
+   `src/services/api-cache.ts` drops every expired or corrupt entry, then evicts the
+   oldest live entries until the total is at most 2 MB (UTF-16 bytes of key + value). It
+   runs at startup (`src/main.tsx`), after every 50 persistent `cacheSet`s, and once
+   before retrying a write that hit the quota. Re-checked at that fix: only per-server
+   keys persist (`library-sections:${uri}` and `dashboard:${uri}:{movies,shows,deck}`);
+   item-detail and preview entries are memory-only, so a large browse no longer adds a
+   key per item. Real-app measurement: `PREXU_JOURNEY_CACHE_SWEEP=1` in
+   `scripts/real-journeys/native.mjs` (see its README).
 4. **`prexu_recent_searches`** — unbounded append-only list.
 5. **`prexu_dismissed_recommendations`** — unbounded append-only set.
 6. **`prexu_library_filters:${sectionId}`** — 1 entry per section id ever opened.
