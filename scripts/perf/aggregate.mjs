@@ -3,11 +3,20 @@
 // Uses only valid runs. Reports median and spread ((max-min)/median); spread > 20% => indicative.
 import fs from 'node:fs';
 import path from 'node:path';
+import { playbackInvalidReason } from './playback-gate.mjs';
 const dir = process.argv[2];
 const outI = process.argv.indexOf('--out');
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
 // run<i>-frames.json (scenarios.mjs --frames) is attached to its run as r.frames.
 const runs = fs.readdirSync(dir).filter((f) => /^run\d+\.json$/.test(f)).sort().map((f) => ({ f, r: { ...readJson(f), frames: readJson(f.replace('.json', '-frames.json')) } }));
+// player-overlay: a run that never kept playing is invalid in both gate classes (BAD-800). Older runs carry
+// the counts only in their frames file, so re-check them here too.
+for (const { r } of runs) {
+  if (r.scenario !== 'player-overlay') continue;
+  const pb = r.playback ?? (r.frames?.mpv ? { plays: r.frames.mpv.plays, mpvStatsSamples: r.frames.mpv.samples } : null);
+  const reason = pb ? playbackInvalidReason({ plays: pb.plays, samples: pb.mpvStatsSamples }) : 'playback: no playback counts recorded (run without the BAD-800 gate and without --frames)';
+  if (reason) { Object.assign(r, { valid: false, validTiming: false, validResources: false }); if (!r.invalidReason?.includes('playback:')) r.invalidReason = r.invalidReason ? `${r.invalidReason}; ${reason}` : reason; }
+}
 const cls = process.argv.includes('--timing') ? 'timing' : 'resources'; // resources: steal<=10%; timing: strict PSI+steal<=5%
 const valid = runs.filter((x) => (cls === 'timing' ? x.r.valid : (x.r.validResources ?? (x.r.machine.stealPct <= 10))));
 const med = (a) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };

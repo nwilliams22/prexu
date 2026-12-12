@@ -9,6 +9,7 @@ import { startSession, sleep } from './session.mjs';
 import { startGuest } from './wt-guest.mjs';
 import { setFxLevel } from './fx-level.mjs';
 import { startFrames } from './frames.mjs';
+import { mpvStats, playbackInvalidReason, playerLogTail } from './playback-gate.mjs';
 
 const [name, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
@@ -194,13 +195,31 @@ try {
       }
     }
     code = await done;
+    if (name === 'player-overlay') {
+      // Playback gate (BAD-800): a run that stalled or paused after the first Play click is an idle app, not
+      // the overlay. Mark it invalid in its result file (both gate classes) and exit 3 like any discarded run.
+      const log = appLog().slice(logStart), samples = mpvStats(log).length;
+      const reason = playbackInvalidReason({ plays, samples });
+      const f = `${outDir}/${name}.json`;
+      try {
+        const r = JSON.parse(readFileSync(f, 'utf8'));
+        r.playback = { plays, mpvStatsSamples: samples, valid: !reason };
+        if (reason) {
+          Object.assign(r, { valid: false, validTiming: false, validResources: false });
+          r.invalidReason = r.invalidReason ? `${r.invalidReason}; ${reason}` : reason;
+          writeFileSync(`${outDir}/${name}-player-log.txt`, playerLogTail(appLog()).join('\n') + '\n');
+          console.error('INVALID:', reason);
+          if (code === 0) code = 3;
+        }
+        writeFileSync(f, JSON.stringify(r, null, 2));
+      } catch (e) { console.error('playback gate: cannot update', f, e.message); code = code || 1; }
+    }
     if (frames) {
       const out = { scenario: name, ...(await frames.stop()) };
       frames = null;
       if (name === 'player-overlay') {
         // the app's own mpv render stats ([player:stats], every 5 s while playing) for the same window
-        const st = [...appLog().slice(logStart).matchAll(/\[player:stats\] frame-drop-count=(\d+).*?render-ms-p50=([\d.]+) render-ms-p95=([\d.]+)/g)]
-          .map(m => ({ drops: +m[1], p50: +m[2], p95: +m[3] }));
+        const st = mpvStats(appLog().slice(logStart));
         const med = a => { const v = [...a].sort((x, y) => x - y); return v.length ? v[v.length >> 1] : null; };
         out.mpv = { samples: st.length, frameDrops: st.reduce((a, b) => a + b.drops, 0), renderMsP50Median: med(st.map(x => x.p50)), renderMsP95Median: med(st.map(x => x.p95)), plays };
       }

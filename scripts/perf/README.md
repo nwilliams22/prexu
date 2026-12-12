@@ -59,6 +59,11 @@ little CPU in the cgroup (not in the app's `cpuPct`), so compare CPU between run
 15 s the mouse moves over the video so the overlay shows and is left still so it hides; playback that ends is restarted.
 With `--frames` the frames file also carries the app's own `[player:stats]` mpv figures (`mpv.renderMsP95Median`,
 `mpv.frameDrops`, `mpv.plays`).
+A run must keep playing to count (`playback-gate.mjs`, BAD-800): if the sampling window has no `[player:stats]`
+line, or the clip was never restarted (`plays` <= 1; the QA clips are ~14 s), the run is written with `valid` and
+`validResources` false, a `playback:` `invalidReason` and a `playback` block, the last `[player:*]` log lines go to
+`run<i>-player-log.txt` (token values blanked) so the stall can be diagnosed, and the scenario exits 3. `aggregate.mjs` applies the same check to older
+runs from their frames file.
 
 ## CI regression gates (check-size.mjs, gate-headless.sh)
 

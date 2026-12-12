@@ -9,61 +9,51 @@
     },
     {
       "file": "run2.json",
-      "valid": true,
-      "invalidReason": null
+      "valid": false,
+      "invalidReason": "playback: no [player:stats] lines in the sampling window (mpv never rendered while sampled); playback was started 1 time(s); the clip never ended and restarted, so it stalled or paused"
     },
     {
       "file": "run3.json",
-      "valid": true,
-      "invalidReason": null
+      "valid": false,
+      "invalidReason": "playback: no [player:stats] lines in the sampling window (mpv never rendered while sampled); playback was started 1 time(s); the clip never ended and restarted, so it stalled or paused"
     }
   ],
-  "nValid": 3,
+  "nValid": 1,
   "metrics": {
     "rssMb.avg": {
       "values": [
-        1248.3794252622379,
-        843.5043911637931,
-        849.6631061422414
+        1248.3794252622379
       ],
-      "median": 849.6631061422414,
-      "spreadPct": 47.65124331886254,
-      "indicative": true
+      "median": 1248.3794252622379,
+      "spreadPct": 0,
+      "indicative": false
     },
     "rssMb.peak": {
       "values": [
-        1511.24609375,
-        851.15234375,
-        860.421875
+        1511.24609375
       ],
-      "median": 860.421875,
-      "spreadPct": 76.71745328418109,
-      "indicative": true
+      "median": 1511.24609375,
+      "spreadPct": 0,
+      "indicative": false
     },
     "pssMb.avg": {
       "values": [
-        1028.7051190996503,
-        624.3869511045259,
-        631.0137425915948
+        1028.7051190996503
       ],
-      "median": 631.0137425915948,
-      "spreadPct": 64.07438391667604,
-      "indicative": true
+      "median": 1028.7051190996503,
+      "spreadPct": 0,
+      "indicative": false
     },
     "pssMb.peak": {
       "values": [
-        1291.7177734375,
-        632.1025390625,
-        641.8056640625
+        1291.7177734375
       ],
-      "median": 641.8056640625,
-      "spreadPct": 102.77491635081077,
-      "indicative": true
+      "median": 1291.7177734375,
+      "spreadPct": 0,
+      "indicative": false
     },
     "procs.peak": {
       "values": [
-        3,
-        3,
         3
       ],
       "median": 3,
@@ -72,82 +62,66 @@
     },
     "cpuPct.avg": {
       "values": [
-        176.47656878250118,
-        16.47690157395849,
-        13.764485278000068
+        176.47656878250118
       ],
-      "median": 16.47690157395849,
-      "spreadPct": 987.5162679958303,
-      "indicative": true
+      "median": 176.47656878250118,
+      "spreadPct": 0,
+      "indicative": false
     },
     "cpuPct.peak": {
       "values": [
-        190.24856596558377,
-        59.90338164251228,
-        52.529182879377444
+        190.24856596558377
       ],
-      "median": 59.90338164251228,
-      "spreadPct": 229.90251853906946,
-      "indicative": true
+      "median": 190.24856596558377,
+      "spreadPct": 0,
+      "indicative": false
     },
     "wakeupsPerS.avg": {
       "values": [
-        580.8224786905223,
-        108.69567282773289,
-        102.39200849705685
+        580.8224786905223
       ],
-      "median": 108.69567282773289,
-      "spreadPct": 440.1559489416928,
-      "indicative": true
+      "median": 580.8224786905223,
+      "spreadPct": 0,
+      "indicative": false
     },
     "frames.fpsActive": {
       "values": [
-        11.9,
-        8.2,
-        12.3
+        11.9
       ],
       "median": 11.9,
-      "spreadPct": 34.453781512605055,
-      "indicative": true
+      "spreadPct": 0,
+      "indicative": false
     },
     "frames.p50Ms": {
       "values": [
-        86.2,
-        116.3,
-        82.7
+        86.2
       ],
       "median": 86.2,
-      "spreadPct": 38.97911832946635,
-      "indicative": true
+      "spreadPct": 0,
+      "indicative": false
     },
     "frames.p95Ms": {
       "values": [
-        134,
-        169.3,
-        111.5
+        134
       ],
       "median": 134,
-      "spreadPct": 43.13432835820896,
-      "indicative": true
+      "spreadPct": 0,
+      "indicative": false
     },
     "frames.p99Ms": {
       "values": [
-        173.6,
-        194,
-        147.4
+        173.6
       ],
       "median": 173.6,
-      "spreadPct": 26.843317972350228,
-      "indicative": true
+      "spreadPct": 0,
+      "indicative": false
     },
     "frames.over33Pct": {
       "values": [
-        93.2,
-        100,
-        99.7
+        93.2
       ],
-      "median": 99.7,
-      "spreadPct": 6.820461384152454,
+      "median": 93.2,
+      "spreadPct": 0,
       "indicative": false
     },
     "mpv.renderMsP95": {
@@ -160,38 +134,30 @@
     },
     "mpv.frameDrops": {
       "values": [
-        4397,
-        0,
-        0
+        4397
       ],
-      "median": 0,
-      "spreadPct": null,
+      "median": 4397,
+      "spreadPct": 0,
       "indicative": false
     },
     "io.rchar": {
       "values": [
-        86620232,
-        439797,
-        443428
+        86620232
       ],
-      "median": 443428,
-      "spreadPct": 19435.04582480132,
-      "indicative": true
+      "median": 86620232,
+      "spreadPct": 0,
+      "indicative": false
     },
     "io.wchar": {
       "values": [
-        9019207,
-        707164,
-        764104
+        9019207
       ],
-      "median": 764104,
-      "spreadPct": 1087.8156638363364,
-      "indicative": true
+      "median": 9019207,
+      "spreadPct": 0,
+      "indicative": false
     },
     "fds.peak": {
       "values": [
-        133,
-        133,
         133
       ],
       "median": 133,
@@ -199,5 +165,5 @@
       "indicative": false
     }
   },
-  "note": "ok"
+  "note": "only 1 valid run(s); fewer than 3 => indicative"
 }

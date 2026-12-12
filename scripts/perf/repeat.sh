@@ -11,6 +11,7 @@ for i in $(seq 1 "$n"); do
   [ -f "$d/tmp$i/$sc-grid.png" ] && mv -f "$d/tmp$i/$sc-grid.png" "$d/run$i-grid.png"
   for f in "$d"/tmp$i/*-proxy.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-proxy.json"; done
   for f in "$d"/tmp$i/*-paused.png; do [ -f "$f" ] && mv -f "$f" "$d/run$i-paused.png"; done
+  for f in "$d"/tmp$i/*-player-log.txt; do [ -f "$f" ] && mv -f "$f" "$d/run$i-player-log.txt"; done
   rm -rf "$d/tmp$i"
 done
 node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null

@@ -67,6 +67,9 @@ jobs:
       - name: Perf frame-time summary
         run: node --test scripts/perf/frames.test.mjs
 
+      - name: Perf player-overlay playback gate
+        run: node --test scripts/perf/playback-gate.test.mjs
+
       - name: Windows click timing negative controls
         run: node --test scripts/windows-composition/click-timing.test.mjs
 

@@ -43,6 +43,7 @@ for i in $(seq 1 "$n"); do
   for f in "$d"/tmp$i/*.png; do [ -f "$f" ] && mv -f "$f" "$d/run$i-$(basename "$f")"; done
   for f in "$d"/tmp$i/*-proxy.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-proxy.json"; done
   for f in "$d"/tmp$i/*-frames.json; do [ -f "$f" ] && mv -f "$f" "$d/run$i-frames.json"; done
+  for f in "$d"/tmp$i/*-player-log.txt; do [ -f "$f" ] && mv -f "$f" "$d/run$i-player-log.txt"; done
   rm -rf "$d/tmp$i"
 done
 node scripts/perf/aggregate.mjs "$d" --out "$d/summary.json" >/dev/null
