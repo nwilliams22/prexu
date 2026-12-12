@@ -3,7 +3,8 @@
 Status: **complete on Linux, partial cross-platform** (measurement beads `prexu-wl3b.1`, BAD-641; low-end
 profile `prexu-wl3b.17`, BAD-674; CI gates `prexu-wl3b.4`, BAD-643). Every scenario in BAD-639 now has a low-end or
 unconstrained Linux figure, or a stated reason it is not measured (see the summary table below). This audit describes
-`origin/main` as of the commit it was written against; individual sections name the commit each was measured at.
+`origin/main` at **`e24ec54`** (hero-rotation decision BAD-809); individual sections name the commit each was
+measured at.
 Windows and macOS cover signed-in Home only, for the reasons in the platform notes below.
 Harness: `scripts/perf/` (see its README). All runtime numbers are Linux, release build with
 `--features tauri/custom-protocol`, Xvfb 1600x1000 with Mesa llvmpipe **software rendering** (not GPU numbers),
