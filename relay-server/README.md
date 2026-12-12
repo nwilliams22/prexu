@@ -123,7 +123,7 @@ relay-server/target/production/release/prexu-relay --host 127.0.0.1 --port 9847 
 | `--host`, `--port` | Bind address. Without TLS it must be loopback unless `--insecure-behind-proxy`. |
 | `--public-url` | `ws(s)://host[:port]/ws` advertised in invitations; invitations are off without it. |
 | `--tls-cert`, `--tls-key` | Terminate TLS in the relay instead of a proxy. |
-| `--owner-plex-uuid` / `PREXU_RELAY_OWNER_PLEX_UUID` | Friends-only access, above. |
+| `--owner-plex-uuid` / `PREXU_RELAY_OWNER_PLEX_UUID` | Friends-only access, above. Unset means open access; set but empty or invalid stops the relay at startup. |
 | `$CREDENTIALS_DIRECTORY/tmdb_api_key` or `TMDB_API_KEY` | TMDb read access token; without it `/tmdb/*` answers `503` to admitted users. |
 
 `relay-server/prexu-relay.service` is a hardened systemd unit

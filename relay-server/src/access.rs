@@ -68,6 +68,21 @@ pub fn parse_owner_uuid(value: &str) -> Result<String, String> {
     }
 }
 
+/// Resolve the configured operator uuid (`--owner-plex-uuid` /
+/// `PREXU_RELAY_OWNER_PLEX_UUID`). Unset means open access; a value that is
+/// set must be a valid uuid. An empty or blank value is an error rather than
+/// "unset", so a broken env file cannot silently open the relay to every
+/// Plex account.
+pub fn owner_uuid_from_config(value: Option<&str>) -> Result<Option<String>, String> {
+    match value {
+        None => Ok(None),
+        Some(v) if v.trim().is_empty() => Err(
+            "PREXU_RELAY_OWNER_PLEX_UUID / --owner-plex-uuid is set but empty; set it to the operator's plex.tv account uuid, or unset it to admit any valid Plex account".into(),
+        ),
+        Some(v) => parse_owner_uuid(v).map(Some),
+    }
+}
+
 /// The token holder's Plex relationships, as plex.tv reported them.
 #[derive(Debug, Clone, Default)]
 pub struct Relations {
@@ -193,5 +208,19 @@ mod tests {
         assert!(parse_owner_uuid("").is_err());
         assert!(parse_owner_uuid("not-a-uuid").is_err());
         assert!(parse_owner_uuid("1234").is_err());
+    }
+
+    #[test]
+    fn owner_uuid_config_unset_is_open_but_set_empty_is_refused() {
+        assert_eq!(owner_uuid_from_config(None).unwrap(), None);
+        assert_eq!(
+            owner_uuid_from_config(Some("0A1B2C3D4E5F6A7B")).unwrap(),
+            Some("0a1b2c3d4e5f6a7b".to_string())
+        );
+        for blank in ["", "  ", "\n"] {
+            let err = owner_uuid_from_config(Some(blank)).unwrap_err();
+            assert!(err.contains("set but empty"), "{err}");
+        }
+        assert!(owner_uuid_from_config(Some("not-a-uuid")).is_err());
     }
 }

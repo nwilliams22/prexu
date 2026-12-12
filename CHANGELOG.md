@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Relay
 
+- A `PREXU_RELAY_OWNER_PLEX_UUID` (or `--owner-plex-uuid`) that is set but
+  empty or blank now stops the relay at startup with an error, instead of
+  being treated as unset and starting open to every Plex account.
 - Friends-only access: with `--owner-plex-uuid` (`PREXU_RELAY_OWNER_PLEX_UUID`)
   the relay admits only the operator, the operator's accepted Plex friends and
   Plex Home members, on `/ws` and every `/tmdb/*` route including

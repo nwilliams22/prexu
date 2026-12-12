@@ -5,6 +5,7 @@ use tokio_rustls::TlsAcceptor;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
+use prexu_relay::access::owner_uuid_from_config;
 use prexu_relay::bind_policy::{check_bind, BindDecision};
 use prexu_relay::credentials::tmdb_api_key_from_process;
 use prexu_relay::listener::{serve, ListenerLimits, MAX_CONNECTIONS_PER_IP};
@@ -82,13 +83,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
-    let owner = args
-        .owner_plex_uuid
-        .as_deref()
-        .filter(|value| !value.trim().is_empty());
+    let owner = owner_uuid_from_config(args.owner_plex_uuid.as_deref())?;
     let mut state = AppState::new()
         .with_tmdb_api_key(tmdb_api_key)
-        .with_owner_plex_uuid(owner)?;
+        .with_owner_plex_uuid(owner.as_deref())?;
     if state.owner_plex_uuid.is_some() {
         info!("Access: friends-only (operator account, its Plex friends and Plex Home)");
     } else {
