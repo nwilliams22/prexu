@@ -53,6 +53,27 @@ describe("SplashScreen", () => {
     }
   });
 
+  it("comes back as the Installing view when an update starts after it was dismissed", () => {
+    const { rerender, container } = render(<SplashScreen ready={true} />);
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(screen.queryByText("Prexu")).not.toBeInTheDocument();
+
+    // Install started from the sidebar.
+    rerender(<SplashScreen ready={true} updating={true} updateProgress={40} />);
+    expect(screen.getByText("Installing update...")).toBeInTheDocument();
+    expect(screen.getByText("40%")).toBeInTheDocument();
+    expect((container.firstChild as HTMLElement).style.opacity).toBe("1");
+
+    // A failed install hands the screen back.
+    rerender(<SplashScreen ready={true} updating={false} />);
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(screen.queryByText("Installing update...")).not.toBeInTheDocument();
+  });
+
   it("becomes hidden after fade out completes", () => {
     render(<SplashScreen ready={true} />);
     // Advance past MIN_DISPLAY_MS + fade duration (700 + 400 = 1100ms)

@@ -52,7 +52,9 @@ function SplashScreen({ ready, updating, updateProgress }: SplashScreenProps) {
     };
   }, [canDismiss]);
 
-  if (hidden) return null;
+  // An update install started after the splash was dismissed (from the
+  // sidebar) brings the splash back as the Installing view.
+  if (hidden && !updating) return null;
 
   const progressPct = updateProgress ?? 0;
 
@@ -60,7 +62,7 @@ function SplashScreen({ ready, updating, updateProgress }: SplashScreenProps) {
     <div
       style={{
         ...styles.container,
-        opacity: fadeOut ? 0 : 1,
+        opacity: fadeOut && !updating ? 0 : 1,
         transition: "opacity 0.4s ease-out",
       }}
     >

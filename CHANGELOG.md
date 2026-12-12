@@ -85,6 +85,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-address cap is off with `--insecure-behind-proxy`, where every client
   shares the proxy's address.
 
+### App updates
+
+- One shared update state drives the splash, the sidebar notice and the mobile
+  bottom-bar badge. Installing an update from the sidebar now brings back the
+  full-screen "Installing update..." view with its progress, and the app checks
+  for updates once per launch and once per 15 minutes instead of once for each
+  of those places.
+- A failed update download or signature check no longer leaves the app stuck
+  on "Installing"; the failure is logged under `updater`.
+
 ### Watch Together
 
 - The invite picker lists your accepted Plex friends (from
