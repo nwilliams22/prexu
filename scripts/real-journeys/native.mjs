@@ -503,7 +503,9 @@ try {
             const input = JSON.parse(body);
             const numeric = v => typeof v === 'number' && Number.isFinite(v);
             const ok = req.url.endsWith('/stats') ? input && Object.values(input).every(numeric)
-              : input && numeric(input.cycles) && numeric(input.errors) && numeric(input.plays) && Object.entries(input.failedSteps || {}).every(([k, v]) => /^[a-z-]{1,20}$/.test(k) && numeric(v));
+              : input && numeric(input.cycles) && numeric(input.errors) && numeric(input.plays) && Object.entries(input.failedSteps || {}).every(([k, v]) => /^[a-z-]{1,20}$/.test(k) && numeric(v))
+                && Object.entries(input.failReasons || {}).every(([k, v]) => /^[a-z-]{1,20}:[a-z0-9-]{1,30}$/.test(k) && numeric(v))
+                && Array.isArray(input.failures ?? []) && (input.failures ?? []).length <= 12 && JSON.stringify(input.failures ?? []).length <= 40000;
             if (!ok) throw new Error('event');
             if (req.url.endsWith('/summary')) mixedSummary = input;
             else if (process.env.PREXU_JOURNEY_STATS) { const { appendFile } = await import('node:fs/promises'); await appendFile(process.env.PREXU_JOURNEY_STATS, JSON.stringify(input) + '\n', { mode: 0o600 }); }

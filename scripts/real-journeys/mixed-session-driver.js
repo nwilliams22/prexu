@@ -102,11 +102,23 @@ async function run() {
     await post('ready', '');
     const end = Date.now() + seconds * 1000;
     let cycle = 0, errors = 0, plays = 0;
-    const failedSteps = {};
+    const failedSteps = {}, failReasons = {}, failures = [];
+    // BAD-811: record which throw fired and what the page showed, so a failing step names its cause.
+    const label = b => (b.getAttribute('aria-label') || b.title || b.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     const step = async (name, fn) => {
       if (Date.now() >= end) return;
-      try { await fn(); } catch { errors++; failedSteps[name] = (failedSteps[name] || 0) + 1; go('/'); await sleep(2000); }
+      try { await fn(); } catch (e) {
+        errors++; failedSteps[name] = (failedSteps[name] || 0) + 1;
+        const reason = `${name}:${/^[a-z0-9-]{1,30}$/.test(e?.message) ? e.message : 'other'}`;
+        failReasons[reason] = (failReasons[reason] || 0) + 1;
+        if (failures.length < 12) failures.push({ cycle, reason, path: location.pathname.slice(0, 60), time: Math.round(time * 10) / 10,
+          headings: [...document.querySelectorAll('h1,h2')].slice(0, 8).map(h => h.textContent.trim().slice(0, 40)),
+          buttons: buttons().slice(0, 60).map(label).filter(Boolean) });
+        if (button('Stop')) button('Stop').click(); // never leave a player running into the next cycle
+        go('/'); await sleep(2000);
+      }
     };
+    const within = async (fn, timeout, reason) => { try { await until(fn, timeout); } catch { throw new Error(reason); } };
     while (Date.now() < end) {
       cycle++;
       await step('home', async () => { await nav('Home', '/'); await scrollMain(4); });
@@ -115,16 +127,16 @@ async function run() {
       for (const key of detailKeys) await step('detail-browse', async () => { go(`/item/${key}`); await until(() => document.querySelector('h1'), 20000); await sleep(1500); });
       await step('detail-pattern', async () => { go('/item/2'); await until(() => heading('Prexu QA Pattern'), 20000); await sleep(2000); });
       await step('play-stop', async () => {
-        if (location.pathname !== '/item/2') { go('/item/2'); await until(() => heading('Prexu QA Pattern'), 20000); }
+        if (location.pathname !== '/item/2') { go('/item/2'); await within(() => heading('Prexu QA Pattern'), 20000, 'no-detail'); }
         time = 0;
         const start = button('Play from Beginning') || buttons().find(b => b.textContent.trim() === '▶ Play');
-        if (!start) throw new Error('play');
+        if (!start) throw new Error('no-play-button');
         start.click();
-        await until(() => time >= 8, 45000);
+        await within(() => time >= 8, 45000, 'time-below-8');
         if (time >= 55) throw new Error('watch-state'); // never let the fixture reach the watched threshold
-        await until(() => button('Stop'), 5000);
+        await within(() => button('Stop'), 5000, 'no-stop-button');
         button('Stop').click();
-        await until(() => !button('Stop'), 15000);
+        await within(() => !button('Stop'), 15000, 'stop-stuck');
         plays++;
         await sleep(2000);
       });
@@ -134,7 +146,7 @@ async function run() {
         scrolledPx, domNodes: document.getElementsByTagName('*').length }));
     }
     unlisten();
-    await post('summary', JSON.stringify({ cycles: cycle, errors, plays, failedSteps }));
+    await post('summary', JSON.stringify({ cycles: cycle, errors, plays, failedSteps, failReasons, failures }));
     // Transient steps may fail over hours; the run is only useful if most cycles complete.
     await emit(stage, cycle >= 1 && plays >= 1 && errors <= Math.max(2, cycle * 0.05) ? 'PASS' : 'FAIL');
     await emit('native-driver', 'PASS');
