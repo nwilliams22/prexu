@@ -260,6 +260,32 @@ timing gate; every run passed the resource gate and exited 0. CPU is the run's a
   baseline and the 2.0% `qaHome` limit; even freezing the backdrop and text as well leaves 1.79%. The remaining
   per-rotation cost (backdrop swap and its 240 ms cross-fade, text change) is tracked in bead `prexu-wl3b.23`.
 
+#### Cheaper rotation attempts (prexu-wl3b.23 / BAD-809, 2026-12-12)
+
+Same profile, `PERF_FX_LEVEL=full`. The control is the release build of `fd0ea27` (same frontend as `main`). The
+other rows are scratch release builds of a two-slot hero that was never pushed: two `<img>` layers that stay mounted,
+the next slide loaded and `decode()`d into the hidden one, and the incoming slot fading in on top. Variants were picked
+by a temporary runtime switch. Every run was `valid` and exited 0. CPU is the run's average, % of one core.
+
+| Build | Variant | Length | CPU avg % | CPU peak % | Wake-ups/s |
+|---|---|---|---|---|---|
+| `fd0ea27` | control | 240 s | 4.00 | 15.0 | 31 |
+| two-slot | `will-change: opacity` on both slots | 600 s | 10.10 | 47.2 | — |
+| two-slot | no `will-change` | 240 s | 9.85 | 44.3 | 34 |
+| two-slot | hidden slot `visibility: hidden` between fades | 240 s | 10.67 | 41.7 | 41 |
+| two-slot | hidden slot hidden, instant swap (no cross-fade) | 240 s | 3.90 | 12.7 | 35 |
+
+- **Two stable layers more than double the cost.** Keeping both slots mounted, with or without `will-change`, turns
+  the cross-fade into about 6 extra points of CPU. The design was dropped.
+- **Pre-decoding does not lower the total.** It moves the decode earlier, but the CPU is still spent. Backdrops are
+  already requested at display size (`useBackdropWidth`, BAD-677).
+- **Even with no cross-fade, a rotation still costs about 2 points.** That variant is a look change, and it still
+  measures 3.9%, the same as the control. Only freezing the backdrop got near the limit: 1.79% (BAD-677). In this
+  renderer, the backdrop swap itself (load, decode, full-hero repaint every 8 s) is what is over budget, not how it
+  is animated.
+- **Not measured:** a longer interval. At about 2.2 points per 8 s rotation, the limit needs one rotation every
+  ~90 s or more. Auto picks Reduced under Xvfb/llvmpipe, so this profile only reaches Full when the user sets it.
+
 ## Not yet measured
 
 - **Watch Together** is measured (row above, `scripts/perf/scenarios.mjs watch-together`, 3 runs, resource-class gate, steal
