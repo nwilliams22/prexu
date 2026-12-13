@@ -226,6 +226,35 @@ pub async fn player_load_external_sub(
     state.with_mpv(|mpv| mpv.command("sub-add", &[mpv_quote(&url).as_str(), "select"]))
 }
 
+/// mpv's own default for `sub-margin-y` (scaled px against a 720-tall OSD).
+pub const SUB_MARGIN_Y_DEFAULT: i64 = 22;
+/// Upper bound for `sub-margin-y`, so a bad measurement can never push
+/// subtitles off the top of the 720 scaled-px OSD.
+pub const SUB_MARGIN_Y_MAX: i64 = 600;
+
+/// Clamp a requested subtitle bottom margin to a sane range. Non-finite
+/// input falls back to mpv's default.
+pub(crate) fn clamp_sub_margin_y(margin: f64) -> i64 {
+    if !margin.is_finite() {
+        return SUB_MARGIN_Y_DEFAULT;
+    }
+    (margin.round() as i64).clamp(0, SUB_MARGIN_Y_MAX)
+}
+
+/// Raise text subtitles above the in-window control bar while it is shown
+/// (prexu-yox2). `margin` is in mpv scaled pixels (720-tall OSD); the
+/// frontend converts the measured bar height, and sends
+/// [`SUB_MARGIN_Y_DEFAULT`] again when the controls hide.
+#[tauri::command]
+pub async fn player_set_sub_margin_y(
+    margin: f64,
+    state: State<'_, PlayerState>,
+) -> Result<(), String> {
+    let value = clamp_sub_margin_y(margin);
+    log::debug!("[player:cmd] set_sub_margin_y {} (requested {})", value, margin);
+    state.with_mpv(|mpv| mpv.set_property("sub-margin-y", value))
+}
+
 #[tauri::command]
 pub async fn player_set_audio_delay_ms(
     ms: i32,
@@ -471,9 +500,20 @@ pub async fn player_engine_status() -> Result<EngineStatus, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        css_font_to_family, mpv_quote, redact_url, sub_style_writes, validate_header_field,
-        validate_url_scheme, SubStyle,
+        clamp_sub_margin_y, css_font_to_family, mpv_quote, redact_url, sub_style_writes,
+        validate_header_field, validate_url_scheme, SubStyle, SUB_MARGIN_Y_DEFAULT,
+        SUB_MARGIN_Y_MAX,
     };
+
+    #[test]
+    fn sub_margin_y_is_clamped_and_rounded() {
+        assert_eq!(clamp_sub_margin_y(22.0), 22);
+        assert_eq!(clamp_sub_margin_y(123.6), 124);
+        assert_eq!(clamp_sub_margin_y(-5.0), 0);
+        assert_eq!(clamp_sub_margin_y(10_000.0), SUB_MARGIN_Y_MAX);
+        assert_eq!(clamp_sub_margin_y(f64::NAN), SUB_MARGIN_Y_DEFAULT);
+        assert_eq!(clamp_sub_margin_y(f64::INFINITY), SUB_MARGIN_Y_DEFAULT);
+    }
 
     #[test]
     fn takes_first_family_and_strips_quotes() {

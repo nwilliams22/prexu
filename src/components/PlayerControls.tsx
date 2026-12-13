@@ -178,6 +178,7 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
           time-pos tick. ControlsBottomBar (buttons + menus) is memoized
           over the tick-stable chrome slice so it skips those ticks. */}
       <div
+        data-player-bottom-chrome=""
         style={{
           ...styles.bottomArea,
           pointerEvents: visible || seekBar.isDragging ? "auto" : "none",

@@ -24,6 +24,7 @@ import { useAudioEnhancements } from "../hooks/useAudioEnhancements";
 import { usePreferences } from "../hooks/usePreferences";
 import { useSkipSegments, clampSkipTarget } from "../hooks/player/useSkipSegments";
 import { useShowCreditsLength } from "../hooks/player/useShowCreditsLength";
+import { useSubtitleChromeMargin } from "../hooks/player/useSubtitleChromeMargin";
 import { usePlayerControlsVisibility } from "../hooks/player/usePlayerControlsVisibility";
 import { useVideoClickHandling } from "../hooks/player/useVideoClickHandling";
 import { useEpisodeNavigation } from "../hooks/player/useEpisodeNavigation";
@@ -299,6 +300,15 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
       logger.debug("player", "chrome reflow observer detached");
     };
   }, []);
+
+  // Native subs sit above the control bar while it is shown (prexu-yox2).
+  // Pop-out and minimize own their own subtitle placement.
+  useSubtitleChromeMargin({
+    enabled: isNativeEngine && !isPopOut && !playerMinimize.isMinimized,
+    ready: isNativeEngine && player.duration > 0,
+    chromeVisible,
+    layoutKey: renderTick,
+  });
 
   // Hide the player chrome (controls + gradient) WHILE the window is actively
   // being resized. The mpv host (a native Win32 HWND) tracks the new size
