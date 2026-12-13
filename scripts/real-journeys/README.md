@@ -428,6 +428,13 @@ Before each capture the run also asserts the `data-fx-*` attributes match the le
 and, in Reduced, that no element has a `backdrop-filter`; the facts are in the
 report's `effects` array (BAD-807).
 
+`PREXU_JOURNEY_LOBBY_QUALITY_PROMPT=1` adds `lobby-quality-prompt-stacked`
+(prexu-ktct): after `host-participant-overlay` the host page emits synthetic
+`player://perf` samples (half the frames dropped) until the dropped-frame offer
+appears, requires the offer to sit wholly below the participant avatars and
+inside the window, captures `host-participant-overlay-quality-prompt`, and
+dismisses the offer. The drops are forced; this checks layout, not detection.
+
 To accept a **deployed** relay instead of a spawned one (BAD-746), set
 `PREXU_JOURNEY_RELAY_URL=wss://<host>/ws`. The journey checks `/health` over
 verified TLS, still requires invalid-token rejection, and skips only the

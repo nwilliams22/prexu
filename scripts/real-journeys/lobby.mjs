@@ -220,6 +220,35 @@ try {
   // Guest subtitles with the chrome shown must sit above the bar (prexu-yox2).
   await clients[1].revealControls(); await screenshot(1, 'guest-controls-shown');
   await clients[0].revealControls(); await screenshot(0, 'host-participant-overlay'); add(stage, 'PASS');
+  if (process.env.PREXU_JOURNEY_LOBBY_QUALITY_PROMPT === '1') {
+    // prexu-ktct: force the dropped-frame offer up with synthetic player://perf
+    // samples (half the frames dropped) and require it to stack below the
+    // participant avatars instead of covering them. Dismissed afterwards.
+    stage = 'lobby-quality-prompt-stacked';
+    const host = clients[0].page;
+    const end = Date.now() + 45000;
+    while (!(await host.evaluate(() => !!document.querySelector('[data-testid="quality-fallback-prompt"]')))) {
+      check(Date.now() < end);
+      await host.evaluate(async () => {
+        const { emit } = await import('/node_modules/@tauri-apps/api/event.js');
+        await emit('player://perf', { frameDropCount: 0, decoderFrameDropCount: 0, voDelayedFrameCount: 0, droppedDelta: 12,
+          delayedDelta: 0, intervalMs: 1000, hwdecCurrent: 'no', estimatedVfFps: 24, sustainedDrops: true });
+      });
+      await sleep(1000);
+    }
+    await clients[0].revealControls();
+    const layout = await host.evaluate(() => {
+      const box = el => { const r = el?.getBoundingClientRect(); return r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      return { avatars: box(document.querySelector('.wt-participants')), prompt: box(document.querySelector('[data-testid="quality-fallback-prompt"]')),
+        width: innerWidth, height: innerHeight };
+    });
+    process.stderr.write(`quality-prompt layout ${JSON.stringify(layout)}\n`);
+    const { avatars: a, prompt: q } = layout;
+    check(a && q && q.top >= a.bottom && q.bottom <= layout.height && q.right <= layout.width && a.right <= layout.width);
+    await screenshot(0, 'host-participant-overlay-quality-prompt');
+    await host.getByRole('button', { name: 'Keep current quality' }).click();
+    add(stage, 'PASS');
+  }
   stage = 'lobby-participant-states';
   const states = (await observe(host)).lobbyStates;
   check(['Invited', 'Joined · buffering', 'Ready'].every(state => states.includes(state)));

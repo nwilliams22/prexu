@@ -263,6 +263,16 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
   const [panelPinned, setPanelPinned] = useState(false);
   const recoveryVisible = wt.isInSession && (wt.resyncing || wt.struggling || wt.lobby?.hostAway || wt.participants.some((p) => p.state === "reconnecting"));
   const chromeVisible = controlsVisible || panelPinned || !!recoveryVisible;
+  // CPU-starvation offer (prexu-wl3b.19): non-blocking, playback continues.
+  const qualityFallbackPrompt = (stacked: boolean) =>
+    player.qualityFallback?.offer && !player.isLoading && !player.playbackError ? (
+      <QualityFallbackPrompt
+        offer={player.qualityFallback.offer}
+        onAccept={player.qualityFallback.accept}
+        onDismiss={player.qualityFallback.dismiss}
+        stacked={stacked}
+      />
+    ) : null;
 
   // Force chrome reflow when the WebView viewport changes (e.g. popout-exit,
   // fullscreen-enter). WebView2 + tao resize → CSS reflow is lazy; the fixed/
@@ -932,22 +942,18 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
         />
       )}
 
-      {/* CPU-starvation offer (prexu-wl3b.19): non-blocking, playback continues. */}
-      {player.qualityFallback?.offer && !player.isLoading && !player.playbackError && (
-        <QualityFallbackPrompt
-          offer={player.qualityFallback.offer}
-          onAccept={player.qualityFallback.accept}
-          onDismiss={player.qualityFallback.dismiss}
-        />
-      )}
-
-      {/* Watch Together participant overlay */}
-      {wt.isInSession && (
-        <ParticipantOverlay
-          participants={wt.participants}
-          visible={chromeVisible}
-        />
-      )}
+      {/* Watch Together: participant avatars and the CPU-starvation offer
+          share one top-right column, so the offer stacks below the avatars
+          instead of covering them (prexu-ktct). */}
+      {wt.isInSession ? (
+        <div className="wt-top-stack" data-testid="wt-top-stack">
+          <ParticipantOverlay
+            participants={wt.participants}
+            visible={chromeVisible}
+          />
+          {qualityFallbackPrompt(true)}
+        </div>
+      ) : qualityFallbackPrompt(false)}
 
       {/* Keyboard shortcuts overlay */}
       <KeyboardShortcutsOverlay

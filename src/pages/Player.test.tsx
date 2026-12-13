@@ -23,7 +23,7 @@ vi.mock("../hooks/useAuth", () => ({
   }),
 }));
 
-const loadState = vi.hoisted(() => ({ isLoading: false, isBuffering: false }));
+const loadState = vi.hoisted(() => ({ isLoading: false, isBuffering: false, qualityFallback: undefined as undefined | { offer: { preset: string; dropRatio: number } | null; accept: () => void; dismiss: () => void } }));
 vi.mock("../hooks/usePlayer", () => ({
   usePlayer: () => ({
     engine: "html5",
@@ -744,6 +744,27 @@ it("shows reconnecting participants even after the playback controls auto-hide",
     const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
     expect(getByTestId("participant-overlay")).toHaveAttribute("data-visible", "true");
   } finally { chromeState.visible = true; watchState.isInSession = false; watchState.participants = []; }
+});
+
+it("stacks the quality-fallback offer below the participant avatars in a session (prexu-ktct)", () => {
+  watchState.isInSession = true;
+  loadState.qualityFallback = { offer: { preset: "1080p", dropRatio: 0.2 }, accept: vi.fn(), dismiss: vi.fn() };
+  try {
+    const { getByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    const stack = getByTestId("wt-top-stack");
+    const children = [...stack.children].map((e) => e.getAttribute("data-testid"));
+    expect(children).toEqual(["participant-overlay", "quality-fallback-prompt"]);
+    expect(getByTestId("quality-fallback-prompt").style.position).toBe("relative");
+  } finally { watchState.isInSession = false; loadState.qualityFallback = undefined; }
+});
+
+it("keeps the quality-fallback offer pinned top-right outside a session", () => {
+  loadState.qualityFallback = { offer: { preset: "1080p", dropRatio: 0.2 }, accept: vi.fn(), dismiss: vi.fn() };
+  try {
+    const { getByTestId, queryByTestId } = render(<MemoryRouter><Player ratingKey="123" offset={null} /></MemoryRouter>);
+    expect(queryByTestId("wt-top-stack")).toBeNull();
+    expect(getByTestId("quality-fallback-prompt").style.position).toBe("absolute");
+  } finally { loadState.qualityFallback = undefined; }
 });
 
 it("routes transport controls through shared playback actions", () => {

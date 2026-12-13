@@ -4,6 +4,11 @@ interface QualityFallbackPromptProps {
   offer: QualityFallbackOffer;
   onAccept: () => void;
   onDismiss: () => void;
+  /**
+   * Laid out by a parent column (the Watch Together top-right stack, below
+   * the participant avatars) instead of pinned to the top-right corner.
+   */
+  stacked?: boolean;
 }
 
 /**
@@ -12,9 +17,9 @@ interface QualityFallbackPromptProps {
  * item at the current position on a lower-resolution server transcode, and
  * dismissing hides the offer for the rest of the item.
  */
-export default function QualityFallbackPrompt({ offer, onAccept, onDismiss }: QualityFallbackPromptProps) {
+export default function QualityFallbackPrompt({ offer, onAccept, onDismiss, stacked = false }: QualityFallbackPromptProps) {
   return (
-    <div style={styles.container} role="status" aria-live="polite" data-testid="quality-fallback-prompt">
+    <div style={stacked ? styles.stacked : styles.container} role="status" aria-live="polite" data-testid="quality-fallback-prompt">
       <div style={styles.text}>
         <strong style={styles.title}>Playback is stuttering</strong>
         <span>This computer is dropping frames on this video.</span>
@@ -72,3 +77,6 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "pointer",
   },
 };
+
+/** Same box, positioned by the parent column instead of the player corner. */
+styles.stacked = { ...styles.container, position: "relative", top: undefined, right: undefined };
