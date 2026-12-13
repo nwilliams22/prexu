@@ -235,8 +235,10 @@ test.describe("Item Detail: error handling", () => {
       })
     );
     await page.goto("/item/999");
-    // The page should render an error state, not crash
-    await expect(page.getByText(/not found|error/i)).toBeVisible();
+    // A missing item renders plain copy with Retry, not the raw 404 text (prexu-0tzj)
+    await expect(page.getByText("This item is no longer on the server.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /retry/i })).toBeVisible();
+    await expect(page.getByText(/404/)).toHaveCount(0);
   });
 });
 
