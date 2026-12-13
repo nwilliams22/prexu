@@ -113,6 +113,20 @@ describe("useItemDetailData", () => {
     expect(result.current.item).toBeNull();
   });
 
+  it("cold load 404 surfaces plain missing-item copy, not the raw API text", async () => {
+    const notFound = Object.assign(new Error("Plex API error: 404 Not Found"), { status: 404 });
+    mockGetItemMetadata.mockRejectedValueOnce(notFound);
+
+    const { result } = renderHook(() => useItemDetailData());
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.error).toBe("This item is no longer on the server.");
+    expect(result.current.item).toBeNull();
+  });
+
   it("serves a fresh cached bundle instantly with no network call (stale-while-revalidate)", async () => {
     mockGetItemMetadata.mockResolvedValueOnce(makeMovie("1", "Cached Movie"));
     await warmItemDetailCache(stableServer, "1");

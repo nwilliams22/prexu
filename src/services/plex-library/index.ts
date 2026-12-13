@@ -18,7 +18,7 @@
  *   - images.ts      — getImageUrl
  */
 
-export { getLibrarySections } from "./base";
+export { getLibrarySections, PlexApiError } from "./base";
 export {
   getLibraryItems,
   getRecentlyAdded,

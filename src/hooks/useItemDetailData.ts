@@ -17,6 +17,7 @@ import { applyOffsetFloors } from "../services/cache-invalidators";
 import { onWatchStateChangedDetail } from "../services/watch-state-events";
 import { logger } from "../services/logger";
 import { isSingleSeasonPage } from "../utils/season-cast";
+import { detailLoadErrorMessage } from "../utils/detail-error";
 import type {
   PlexMediaItem,
   PlexMovie,
@@ -582,7 +583,11 @@ export function useItemDetailData(): ItemDetailData {
         if (!cached) {
           // Only surface a page-level error on a true cold-load failure — a
           // background revalidation failure just keeps showing stale data.
-          setError(err instanceof Error ? err.message : "Failed to load item");
+          logger.warn("detail", "cold load failed", {
+            ratingKey,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          setError(detailLoadErrorMessage(err));
         } else {
           logger.warn("detail", "background revalidation failed, keeping stale item detail", {
             ratingKey,

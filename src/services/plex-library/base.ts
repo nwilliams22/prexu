@@ -15,6 +15,21 @@ import { validateResponse, librarySectionsResponseSchema } from "../validation";
 import { metadataContainerSchema, safeParsePlex } from "../plex-schemas";
 
 /**
+ * A non-2xx response from the Plex server. The message keeps the historical
+ * "Plex API error: <status> <text>" form; `status` lets callers map specific
+ * codes (for example 404) to user-facing copy without parsing the message.
+ */
+export class PlexApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, statusText: string) {
+    super(`Plex API error: ${status} ${statusText}`);
+    this.name = "PlexApiError";
+    this.status = status;
+  }
+}
+
+/**
  * JSON fetch helper — shared by all plex-library modules.
  *
  * `signal` is optional and backward-compatible: pass an AbortController's
@@ -29,9 +44,7 @@ export async function fetchJson<T>(
 ): Promise<T> {
   const response = await serverFetch(serverUri, serverToken, path, signal);
   if (!response.ok) {
-    throw new Error(
-      `Plex API error: ${response.status} ${response.statusText}`
-    );
+    throw new PlexApiError(response.status, response.statusText);
   }
   return response.json() as Promise<T>;
 }
