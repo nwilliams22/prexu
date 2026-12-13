@@ -1270,3 +1270,40 @@ Reading it:
 - **Player overlay (rerun 2026-12-12 03:05-03:50Z, origin/main 1d5f261 with the BAD-800 playback gate, Full arm only):** all three Full runs exited 0 and passed the playback gate (`plays` 34 each, `[player:stats]` present). CPU is about 173% Full vs 176% Reduced, i.e. no difference (the video decode on llvmpipe dominates). Frame-interval p95 is 145-154 ms Full vs 129-144 ms Reduced, p50 about the same; Reduced is slightly better at p95 but the ranges nearly touch, so this is indicative only. The earlier Full runs 2 and 3 that stalled (paused at 0:06) were not reproduced; their cause remains undiagnosed. The Full arm in this table is the rerun; `player-overlay-full/player-overlay/summary.json` holds the 3 new runs.
 - Raw files: `scripts/perf/results-lowend-effects2/*/*/summary.json`, `run<i>.json`, `run<i>-frames.json`.
 
+## Linux 4 h mixed session, release build (BAD-818 / `prexu-z8cf`)
+
+Release `prexu` built from `main` with plain `cargo build --release` (LTO on), run under Xvfb
+(llvmpipe software rendering, no GPU) against the Prexu QA Test Server by
+`scripts/perf/mixed-session.sh`, 14 400 s, 10 s sampling, 1 425 samples. Follow-up to the 2 h
+debug-build run that measured +152 MB/h process-tree RSS.
+
+- Journey: 127 cycles, 126 plays, 0 errors, `failedSteps` empty, so playback stayed in the mix.
+- Per-process series: `mixed-4h-release.procs.csv` (RSS and PSS per process per sample) and
+  `mixed-4h-release.json` (`perProcessSlopeMbPerHour`). Slopes below were recomputed from the CSV
+  by least squares over t < 2 h and t >= 2 h.
+
+| Process | RSS slope first 2 h | RSS slope last 2 h | RSS start / at 2 h / end (MB) |
+| --- | --- | --- | --- |
+| `prexu` (main) | +484 MB/h | **+81 MB/h** | 247 / 1427 / 1583 |
+| `WebKitWebProcess` | +21 MB/h | +12 MB/h | 379 / 477 / 486 |
+| `WebKitNetworkProcess` | +0.1 MB/h | 0.0 MB/h | 72 / 72 / 72 |
+
+`prexu` hourly mean RSS: 773, 1259, 1474, 1556 MB (increments 486, 215, 82). PSS tells the same
+story (`prexu` last-2 h +80 MB/h). FDs 193 -> 186, sockets 43 -> 38, timerfds 8 -> 8, JS timers
+and DOM nodes flat (2 207 -> 2 207).
+
+**Verdict: not a plateau by the 20 MB/h criterion; the growing process is `prexu` (the Rust
+main process), not the web process.** `WebKitWebProcess` is close to the criterion (12 MB/h) but
+above it too. Growth is decelerating, so this may be allocator/cache warm-up rather than an
+unbounded leak; 4 h cannot separate the two.
+
+Limits:
+
+- The sampler marked the run `valid: false` for timing class only: CPU steal averaged 6.0% (limit
+  5%) and 95.0% of machine samples had CPU PSI some avg10 < 10% (limit 95%). Resource sampling
+  was valid (`validResources: true`). Memory slope is not a timing measurement, but the run does
+  not meet the stated host-quiet gate.
+- Software rendering: llvmpipe frame buffers are allocated in the app process, which could
+  inflate `prexu` RSS compared with a GPU session. Not isolated here.
+- `binarySourceRevision` is "not independently verified".
+- Not measured: GPU session, Windows, macOS, a run longer than 4 h.
