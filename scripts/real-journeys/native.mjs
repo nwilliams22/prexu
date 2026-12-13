@@ -193,7 +193,7 @@ let effectsReport;
 // (TAURI_CONFIG) can run beside another agent's journey that holds 1420.
 const vitePort = Number(process.env.PREXU_JOURNEY_PORT || 1420);
 if (!Number.isInteger(vitePort) || vitePort < 1024 || vitePort > 65535) throw new Error('PREXU_JOURNEY_PORT');
-const CONTROLS_SHOTS = ['1-speed-popup-open', '2-speed-1.25-picked', '3-hidden-after-mouse-pick', '4-speed-1-picked-keyboard', '5-hidden-after-keyboard-pick', '6-other-app-focused', '7-hidden-after-window-blur'];
+const CONTROLS_SHOTS = ['0-subs-controls-shown', '0-subs-controls-hidden', '1-speed-popup-open', '2-speed-1.25-picked', '3-hidden-after-mouse-pick', '4-speed-1-picked-keyboard', '5-hidden-after-keyboard-pick', '6-other-app-focused', '7-hidden-after-window-blur'];
 const CONTROLS_KEYS = ['Down', 'Up', 'Return', 'space'];
 let scrollMetrics;
 let displayNumber;
