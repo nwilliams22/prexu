@@ -3,6 +3,7 @@ import { renderWithProviders, screen } from "../__tests__/test-utils";
 import userEvent from "@testing-library/user-event";
 import { createWatchInvite } from "../__tests__/mocks/plex-data";
 import InviteNotification from "./InviteNotification";
+import { playNotificationSound } from "../utils/notificationSound";
 
 const mockNavigate = vi.fn();
 
@@ -43,6 +44,16 @@ beforeEach(() => {
 });
 
 describe("InviteNotification", () => {
+  // prexu-31ql: the sound belongs to useInviteState; the card must not add a
+  // second one when an invite appears.
+  it("does not play the notification sound itself when an invite arrives", () => {
+    const { rerender } = renderWithProviders(<InviteNotification />);
+    mockInvites = [createWatchInvite()];
+    rerender(<InviteNotification />);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(playNotificationSound).not.toHaveBeenCalled();
+  });
+
   it("renders nothing when there are no invites", () => {
     mockInvites = [];
     const { container } = renderWithProviders(<InviteNotification />);

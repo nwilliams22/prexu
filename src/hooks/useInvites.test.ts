@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { StrictMode, createElement, type ReactNode } from "react";
 import { renderHook, act } from "@testing-library/react";
+import { playNotificationSound } from "../utils/notificationSound";
 import { parseInvite } from "../services/watch-sync";
 import { useInvites, useInviteState } from "./useInvites";
 
@@ -121,4 +123,58 @@ it("removes every invite at its ten-minute deadline without a mounted popup", ()
     expect(result.current.invites).toHaveLength(0);
     unmount();
   } finally { vi.useRealTimers(); }
+});
+
+// Regression for prexu-31ql: one incoming invite plays exactly one sound.
+describe("useInviteState — invite notification sound (prexu-31ql)", () => {
+  const wire = (sessionId: string) => ({
+    type: "invite_received" as const,
+    session_id: sessionId,
+    media_title: "Prexu QA Pattern",
+    media_rating_key: "2",
+    media_type: "movie",
+    sender_username: "qa-guest",
+    sender_thumb: "",
+    sent_at: Date.now(),
+    relay_url: "ws://relay.test",
+  });
+  const strict = ({ children }: { children: ReactNode }) =>
+    createElement(StrictMode, null, children);
+
+  beforeEach(() => {
+    vi.mocked(playNotificationSound).mockClear();
+  });
+
+  it("plays the sound exactly once for one invite, even under StrictMode", () => {
+    const { result } = renderHook(() => useInviteState("token", null), { wrapper: strict });
+    act(() => registeredHandlers.invite_received(wire("s1")));
+    expect(result.current.invites).toHaveLength(1);
+    expect(playNotificationSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not play again when the same session is delivered again", () => {
+    const { result } = renderHook(() => useInviteState("token", null));
+    act(() => registeredHandlers.invite_received(wire("s1")));
+    act(() => registeredHandlers.invite_received(wire("s1")));
+    act(() => registeredHandlers.pending_invites({ invites: [wire("s1")] }));
+    expect(result.current.invites).toHaveLength(1);
+    expect(playNotificationSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays once for one batch of pending invites", () => {
+    const { result } = renderHook(() => useInviteState("token", null));
+    act(() => registeredHandlers.pending_invites({ invites: [wire("s1"), wire("s2")] }));
+    expect(result.current.invites).toHaveLength(2);
+    expect(playNotificationSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays nothing when an invite is revoked, and again for a later invite", () => {
+    const { result } = renderHook(() => useInviteState("token", null));
+    act(() => registeredHandlers.invite_received(wire("s1")));
+    act(() => registeredHandlers.invite_revoked({ session_id: "s1" }));
+    expect(result.current.invites).toHaveLength(0);
+    expect(playNotificationSound).toHaveBeenCalledTimes(1);
+    act(() => registeredHandlers.invite_received(wire("s1")));
+    expect(playNotificationSound).toHaveBeenCalledTimes(2);
+  });
 });

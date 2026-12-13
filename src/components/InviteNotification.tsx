@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useInvites } from "../hooks/useInvites";
 import { useFocusTrap } from "../hooks/useFocusTrap";
-import { playNotificationSound } from "../utils/notificationSound";
 import type { WatchInvite } from "../types/watch-together";
 import { ChevronLeft, ChevronRight, Clock, Play, Users } from "lucide-react";
 import "./WatchTogether.css";
@@ -22,12 +21,11 @@ function InviteNotification() {
   // Keep index in bounds
   const safeIndex = Math.min(currentIndex, Math.max(invites.length - 1, 0));
 
-  // Play sound when a new invite arrives
+  // Show the newest invite when one arrives. The sound is played by
+  // useInviteState, not here, so one invite plays exactly one sound.
   const [prevCount, setPrevCount] = useState(invites.length);
   useEffect(() => {
     if (invites.length > prevCount) {
-      playNotificationSound();
-      // Show the newest invite
       setCurrentIndex(invites.length - 1);
     }
     setPrevCount(invites.length);

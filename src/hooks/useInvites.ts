@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { parseInvite, watchSync } from "../services/watch-sync";
 import { getPlexUser } from "../services/plex-api";
 import { getRelayUrl } from "../services/storage";
@@ -103,7 +103,6 @@ export function useInviteState(
         setInvites((prev) => {
           // Avoid duplicate invites for same session
           if (prev.some((i) => i.sessionId === invite.sessionId)) return prev;
-          playNotificationSound();
           return [...prev, invite];
         });
       }
@@ -123,7 +122,6 @@ export function useInviteState(
             (i) => !existingIds.has(i.sessionId)
           );
           if (newInvites.length > 0) {
-            playNotificationSound();
             return [...prev, ...newInvites];
           }
           return prev;
@@ -139,6 +137,20 @@ export function useInviteState(
       unsubPendingInvites();
     };
   }, []);
+
+  // The one place the invite sound is played (prexu-31ql). It runs after a
+  // commit, never inside a state updater (StrictMode runs updaters twice),
+  // and plays once per commit that adds a session not shown before, so one
+  // live invite or one batch of pending invites makes exactly one sound.
+  const announcedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const announced = announcedRef.current;
+    const fresh = invites.filter((invite) => !announced.has(invite.sessionId)).length;
+    announcedRef.current = new Set(invites.map((invite) => invite.sessionId));
+    if (fresh === 0) return;
+    void logger.info("watch:invite", `${fresh} new invite(s) shown; playing notification sound once`);
+    void playNotificationSound();
+  }, [invites]);
 
   // Memoize so AppProviders' high-frequency re-renders don't hand a new
   // object to every Invite consumer. Identity changes only when invite state
