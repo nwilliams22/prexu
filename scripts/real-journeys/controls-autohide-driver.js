@@ -1,7 +1,6 @@
 /** Player chrome auto-hide after real speed picks, window blur and pointer exit. */
 import { getAuth, getServer, saveRelayUrl } from '/src/services/storage/index.ts';
 import { listen } from '/node_modules/@tauri-apps/api/event.js';
-import { invoke } from '/node_modules/@tauri-apps/api/core.js';
 const endpoint = __JOURNEY_ENDPOINT__;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000) {
@@ -78,17 +77,6 @@ async function run() {
       if (!start) throw new Error('play');
       start.click();
       await until(() => time > 1 && speedSelect());
-      await emit(stage);
-
-      // 0. Subtitles sit above the bar while it shows and drop back when it
-      // hides (prexu-yox2). QA Pattern's first subtitle track is selected.
-      stage = 'controls-subs-above-chrome';
-      step = 'subs';
-      await invoke('player_set_sub_track', { id: 1 });
-      await showChrome(0);
-      await sleep(1000);
-      await shot('0-subs-controls-shown');
-      await expectHidden('0-subs-controls-hidden');
       await emit(stage);
 
       // 1. Mouse: open the native popup with a real click, pick 1.25× with keys.

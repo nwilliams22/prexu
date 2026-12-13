@@ -217,6 +217,8 @@ try {
     return a.playing && b.playing && !a.lobby && !b.lobby && a.time > 1 && b.time > 1;
   });
   await screenshot(0, 'host-auto-playback'); await screenshot(1, 'guest-auto-playback');
+  // Guest subtitles with the chrome shown must sit above the bar (prexu-yox2).
+  await clients[1].revealControls(); await screenshot(1, 'guest-controls-shown');
   await clients[0].revealControls(); await screenshot(0, 'host-participant-overlay'); add(stage, 'PASS');
   stage = 'lobby-participant-states';
   const states = (await observe(host)).lobbyStates;
