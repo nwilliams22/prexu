@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Linux: a half-screen snap is not saved as maximized
+
+- A window that GTK reports as maximized while it is also snapped to a half
+  or quarter of the screen is now recorded as tiled. Closing Prexu from such
+  a snap (with or without a player fullscreen round trip) saves it as not
+  maximized at the tile's size, so the next launch reopens at that size and
+  position as a normal window instead of filling the monitor. A real maximize
+  still restores maximized (BAD-755).
+
 ### Linux: main-process memory no longer climbs over a long session
 
 - The Linux app caps glibc malloc at 4 arenas at startup. Previously each busy

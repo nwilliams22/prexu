@@ -556,16 +556,22 @@ pub(crate) fn track_main_window(window: &tauri::WebviewWindow) {
 
 // ── Linux (GTK) ─────────────────────────────────────────────────────────────
 
+/// A window that is tiled to some edges but not to all four is a half or
+/// quarter tile, whatever else its state says. A real maximize carries no
+/// tiled edges (or all four), so `MAXIMIZED` together with a partial tile is
+/// read as the tile: saving it as maximized reopens a half-screen snap as a
+/// full-screen window (BAD-755).
 #[cfg(target_os = "linux")]
 fn gdk_mode(state: gtk::gdk::WindowState, popout: bool) -> WindowMode {
     use gtk::gdk::WindowState as S;
+    let edges = [S::LEFT_TILED, S::RIGHT_TILED, S::TOP_TILED, S::BOTTOM_TILED];
+    let tiled_edges = edges.iter().filter(|e| state.contains(**e)).count();
+    let partial_tile = (1..4).contains(&tiled_edges);
     if state.contains(S::FULLSCREEN) {
         WindowMode::Fullscreen
-    } else if state.contains(S::MAXIMIZED) {
+    } else if state.contains(S::MAXIMIZED) && !partial_tile {
         WindowMode::Maximized
-    } else if state
-        .intersects(S::TILED | S::LEFT_TILED | S::RIGHT_TILED | S::TOP_TILED | S::BOTTOM_TILED)
-    {
+    } else if state.contains(S::MAXIMIZED) || tiled_edges > 0 || state.contains(S::TILED) {
         WindowMode::Tiled
     } else if popout {
         WindowMode::PopOut
@@ -1190,6 +1196,58 @@ mod tests {
         t.observe_at(WindowMode::PopOut, (480, 270), ms(20_000));
         t.observe_at(WindowMode::Maximized, (3440, 1412), ms(30_000));
         assert_eq!(t.exit_patch(true).maximized, Some(false));
+    }
+
+    /// BAD-755 reopen: the owner's window was restored maximized, snapped to
+    /// the left half of the monitor, went through player fullscreen and was
+    /// closed. The tile is the user's un-maximized state and must be saved as
+    /// not maximized, at the tile's size.
+    #[test]
+    fn a_maximized_window_snapped_to_a_tile_saves_not_maximized() {
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        let mut t = NormalSizeTracker::new();
+        t.seed_saved(Some((1920, 2132)), Some((0, 0)), Some(true));
+        t.observe_at(WindowMode::Maximized, (3840, 2132), ms(0));
+        assert_eq!(t.exit_patch(true).maximized, Some(true));
+        // Quick-tile left (KWin un-maximizes the window as it tiles it).
+        t.observe_at(WindowMode::Tiled, (1920, 2132), ms(60_000));
+        assert_eq!(t.exit_patch(true).maximized, Some(false));
+        // Player fullscreen round trip; KWin may hand it back maximized.
+        t.observe_at(WindowMode::Fullscreen, (3840, 2160), ms(120_000));
+        t.observe_at(WindowMode::Tiled, (1920, 2132), ms(3_000_000));
+        t.observe_at(WindowMode::Maximized, (3840, 2132), ms(3_000_004));
+        // Closed while fullscreen, too.
+        t.observe_at(WindowMode::Fullscreen, (3840, 2160), ms(3_100_000));
+        t.observe_mode_at(WindowMode::Fullscreen, ms(3_200_000));
+        let patch = t.exit_patch(true);
+        assert_eq!(patch.maximized, Some(false));
+        assert_eq!(patch.size, Some((1920, 2132)));
+        let saved = r#"{"main":{"decorated":true,"fullscreen":false,"height":2132,"maximized":true,"prev_x":0,"prev_y":0,"visible":true,"width":1920,"x":0,"y":0}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&patch_state_json(saved, &patch).unwrap()).unwrap();
+        assert_eq!(v["main"]["maximized"], false);
+    }
+
+    /// A half or quarter tile is a tile even if the compositor also reports
+    /// it as maximized; a real maximize is still maximized (BAD-755).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn tiled_is_not_maximized() {
+        use gtk::gdk::WindowState as S;
+        let left = S::TILED | S::LEFT_TILED | S::TOP_TILED | S::BOTTOM_TILED;
+        let quarter = S::TILED | S::LEFT_TILED | S::TOP_TILED;
+        assert_eq!(gdk_mode(left, false), WindowMode::Tiled);
+        assert_eq!(gdk_mode(quarter, false), WindowMode::Tiled);
+        assert_eq!(gdk_mode(left | S::MAXIMIZED, false), WindowMode::Tiled);
+        assert_eq!(gdk_mode(quarter | S::MAXIMIZED | S::FOCUSED, false), WindowMode::Tiled);
+        assert_eq!(gdk_mode(S::MAXIMIZED, false), WindowMode::Maximized);
+        assert_eq!(gdk_mode(S::MAXIMIZED | S::FOCUSED, false), WindowMode::Maximized);
+        let all = S::TILED | S::LEFT_TILED | S::RIGHT_TILED | S::TOP_TILED | S::BOTTOM_TILED;
+        assert_eq!(gdk_mode(all | S::MAXIMIZED, false), WindowMode::Maximized);
+        assert_eq!(gdk_mode(left | S::FULLSCREEN, false), WindowMode::Fullscreen);
+        assert_eq!(gdk_mode(S::empty(), false), WindowMode::Normal);
+        assert_eq!(gdk_mode(S::empty(), true), WindowMode::PopOut);
     }
 
     #[test]
