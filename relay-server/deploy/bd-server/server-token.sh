@@ -117,9 +117,14 @@ check() {
       cred_state=missing
     fi
   fi
-  # Shows the credential's name and path, never its contents.
-  loaded=$(systemctl show -p LoadCredential --value "$UNIT" 2>/dev/null || true)
-  case "$loaded" in *"$CRED_NAME:"*) loaded=yes ;; *) loaded=no ;; esac
+  # The unit plus drop-ins as systemd has them; names the credential's path,
+  # never its contents. A pending daemon-reload means the files are not live.
+  if systemctl cat "$UNIT" 2>/dev/null | grep -q "^LoadCredential=$CRED_NAME:" \
+    && [ "$(systemctl show -p NeedDaemonReload --value "$UNIT" 2>/dev/null)" = no ]; then
+    loaded=yes
+  else
+    loaded=no
+  fi
   live=$( [ -n "$sid" ] && relay_serves "$sid" || echo "not asked (no server id)")
 
   echo "drop-in $DROPIN: $( [ -f "$DROPIN" ] && echo present || echo missing )"

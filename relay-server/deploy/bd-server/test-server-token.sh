@@ -126,11 +126,13 @@ confs() { cat "\$UNIT_DIR/prexu-relay.service"; cat "\$UNIT_DIR"/prexu-relay.ser
 prop() { confs | sed -n "s/^\$1=//p" | tr '\n' ' ' | sed 's/ \$//'; }
 case "\$1" in
   daemon-reload) ;;
+  cat) confs ;;
   show)
     case "\$3" in
       LoadCredential) prop LoadCredential; echo ;;
       Environment) prop Environment; echo ;;
       InvocationID) echo ;;
+      NeedDaemonReload) echo no ;;
       MainPID) cat "\$T/relay.pid" ;;
     esac ;;
   restart)
@@ -161,7 +163,7 @@ EOF
   for _ in $(seq 1 40); do curl -fsS --max-time 1 "$RELAY_LOCAL/health" >/dev/null 2>&1 && break; sleep 0.25; done
   relay_pid() { cat "$T/relay.pid"; }
   journal() { cat "$T/journal.log"; }
-  unit_props() { systemctl show -p LoadCredential --value prexu-relay; systemctl show -p Environment --value prexu-relay; }
+  unit_props() { systemctl cat prexu-relay; systemctl show -p Environment --value prexu-relay; }
 fi
 
 CRED="$ETC/owner_plex_token"
@@ -258,7 +260,8 @@ if [ "$SYSTEMD" = yes ]; then
   if tr '\0' '\n' </proc/"$pid"/cmdline | grep -qF -- "$TOKEN" || tr '\0' '\n' </proc/"$pid"/environ | grep -qF -- "$TOKEN"; then
     die "the token is in the relay's argv or environment"
   fi
-  systemctl show -p LoadCredential --value prexu-relay | grep -q owner_plex_token || die "systemd does not load owner_plex_token"
+  systemctl cat prexu-relay | grep -qx "LoadCredential=owner_plex_token:$CRED" || die "systemd does not load owner_plex_token"
+  journal | grep -q 'operator token read from \$CREDENTIALS_DIRECTORY/owner_plex_token' || die "the relay did not read the systemd credential"
   pass "systemd: relay argv and environment hold no token; LoadCredential carries it"
   run rollback2 "$SCRIPT" --rollback || die "second rollback failed"
 fi
