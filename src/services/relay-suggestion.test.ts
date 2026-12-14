@@ -10,6 +10,7 @@ describe("parseAdvertisedRelay", () => {
   });
   it.each([
     ["plain ws://", "ws://relay.example.test/ws"],
+    ["plain ws:// on the LAN", "ws://192.168.1.5:9847/ws"],
     ["http", "https://relay.example.test/ws"],
     ["credentials", "wss://user:pw@relay.example.test/ws"],
     ["query", "wss://relay.example.test/ws?token=x"],
@@ -20,6 +21,23 @@ describe("parseAdvertisedRelay", () => {
     ["empty", ""],
   ])("rejects %s", (_label, text) => {
     expect(parseAdvertisedRelay(text)).toBeNull();
+  });
+  it("debug builds accept a loopback ws:// relay and nothing else plain", () => {
+    expect(import.meta.env.DEV).toBe(true);
+    expect(parseAdvertisedRelay("ws://127.0.0.1:9847/ws")).toBe("ws://127.0.0.1:9847/ws");
+    expect(parseAdvertisedRelay("ws://localhost:9847/ws")).toBe("ws://localhost:9847/ws");
+    for (const text of ["ws://192.168.1.5:9847/ws", "ws://relay.example.test/ws", "ws://127.0.0.1:9847/other", "ws://127.0.0.2/ws"]) {
+      expect(parseAdvertisedRelay(text)).toBeNull();
+    }
+    expect(serverAuthProbeUrl("ws://127.0.0.1:9847/ws", "abc")).toBe("http://127.0.0.1:9847/server-auth?machine_id=abc");
+  });
+  it("release builds accept no ws:// relay at all, loopback included", () => {
+    vi.stubEnv("DEV", false);
+    try {
+      expect(parseAdvertisedRelay("ws://127.0.0.1:9847/ws")).toBeNull();
+      expect(parseAdvertisedRelay("ws://localhost:9847/ws")).toBeNull();
+      expect(parseAdvertisedRelay("wss://relay.example.test/ws")).toBe("wss://relay.example.test/ws");
+    } finally { vi.unstubAllEnvs(); }
   });
   it("builds the probe URL from the relay host", () => {
     expect(serverAuthProbeUrl("wss://relay.example.test/ws", "abc-123")).toBe("https://relay.example.test/server-auth?machine_id=abc-123");

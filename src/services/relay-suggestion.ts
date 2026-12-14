@@ -30,12 +30,12 @@ const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
  * The first `wss://` address in `summary` that is a safe relay URL, or null.
  *
  * Guards: `wss://` only (a `ws://` address would carry the token in clear
- * text); a DNS host name or IP address with no credentials; path `/ws`; no
+ * text; debug builds alone also accept `ws://127.0.0.1|localhost/ws`); a DNS host name or IP address with no credentials; path `/ws`; no
  * query or fragment; at most 256 characters.
  */
 export function parseAdvertisedRelay(summary: string | null | undefined): string | null {
   if (!summary || summary.length > 4096) return null;
-  for (const match of summary.matchAll(/wss:\/\/[^\s"'<>]+/gi)) {
+  for (const match of summary.matchAll(/wss?:\/\/[^\s"'<>]+/gi)) {
     const candidate = match[0].replace(/[.,;:!?)\]]+$/, "");
     const url = validRelayUrl(candidate);
     if (url) return url;
@@ -47,7 +47,8 @@ function validRelayUrl(value: string): string | null {
   if (value.length > MAX_RELAY_URL_LENGTH) return null;
   let url: URL;
   try { url = new URL(value); } catch { return null; }
-  if (url.protocol !== "wss:" || url.username || url.password || url.search || url.hash) return null;
+  if (url.protocol !== "wss:" && !devLoopbackRelay(url)) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
   if (url.pathname !== "/ws") return null;
   const host = url.hostname;
   if (!host || host.length > 253) return null;
@@ -55,6 +56,18 @@ function validRelayUrl(value: string): string | null {
   const isName = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(host);
   if (!isIpv6 && !isName) return null;
   return url.href;
+}
+
+/**
+ * Debug builds only: allow a plain `ws://` relay on this machine's loopback
+ * address, so the real-app QA run can use a local relay without a trusted TLS
+ * certificate (decision on BAD-836). `import.meta.env.DEV` is the constant
+ * `false` in release builds, so this exception is compiled out of them; no
+ * runtime flag, environment variable or setting can enable it.
+ */
+function devLoopbackRelay(url: URL): boolean {
+  if (!import.meta.env.DEV) return false;
+  return url.protocol === "ws:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost") && url.pathname === "/ws";
 }
 
 interface PlexDirectory { key?: string; type?: string }
@@ -94,7 +107,7 @@ export async function findAdvertisedRelay(server: ServerData): Promise<string | 
 /** `wss://host/ws` → `https://host/server-auth?machine_id=…`. */
 export function serverAuthProbeUrl(relayUrl: string, machineId: string): string {
   const url = new URL(relayUrl);
-  url.protocol = "https:";
+  url.protocol = url.protocol === "ws:" ? "http:" : "https:";
   url.pathname = "/server-auth";
   url.search = `?machine_id=${encodeURIComponent(machineId)}`;
   return url.href;
