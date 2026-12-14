@@ -6,6 +6,7 @@ import * as audio from "../../utils/notificationSound";
 
 vi.mock("../../services/storage", async (original) => ({ ...await original<typeof storage>(),
   getRelayUrl: vi.fn(), hasManualRelayUrl: vi.fn(), saveRelayUrl: vi.fn(), clearRelayUrl: vi.fn(),
+  realSaveRelayUrl: (await original<typeof storage>()).saveRelayUrl, realClearRelayUrl: (await original<typeof storage>()).clearRelayUrl,
   getInviteVolume: vi.fn(), saveInviteVolume: vi.fn(), getInviteSoundConfig: vi.fn(), saveInviteSoundConfig: vi.fn(),
 }));
 vi.mock("../../utils/notificationSound", () => ({ previewSound: vi.fn(), previewCustomDataUrl: vi.fn(), validateCustomSound: vi.fn() }));
@@ -138,4 +139,45 @@ it("retrying a failed volume read preserves an unsaved sound draft", async () =>
   await waitFor(() => expect(screen.getByRole("slider")).toHaveValue("75"));
   expect(screen.getByRole("radio", { name: "Bell" })).toBeChecked();
   expect(screen.getByText("Not saved")).toBeVisible();
+});
+
+describe("server-suggested relay", () => {
+  const server = { name: "bd-server", clientIdentifier: "machine-a", uri: "https://plex.test:32400" };
+  function suggestedPanel() {
+    return render(<ConnectionsSettingsPanel serverUri={server.uri} server={server} isRelayConnected refreshInvites={refresh} />);
+  }
+  beforeEach(() => {
+    localStorage.clear();
+    const real = storage as unknown as { realSaveRelayUrl: typeof storage.saveRelayUrl; realClearRelayUrl: typeof storage.clearRelayUrl };
+    vi.mocked(storage.saveRelayUrl).mockImplementation(real.realSaveRelayUrl);
+    vi.mocked(storage.clearRelayUrl).mockImplementation(real.realClearRelayUrl);
+  });
+
+  it("names the source, explains the token, and removing it keeps it removed", async () => {
+    await storage.recordRelaySuggestion("machine-a", "wss://relay.example.test/ws");
+    suggestedPanel();
+    expect(await screen.findByText("Suggested by bd-server")).toBeVisible();
+    expect(screen.getByText("wss://relay.example.test/ws")).toBeVisible();
+    expect(screen.getByText(/not your Plex account token/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Remove suggested relay" }));
+    expect(await screen.findByText("Suggested relay removed")).toBeVisible();
+    expect(screen.getByText("Automatic")).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect((await storage.getRelaySelection(server)).source).toBe("automatic");
+    await userEvent.click(screen.getByRole("button", { name: "Use suggested relay" }));
+    expect(await screen.findByText("Suggested by bd-server")).toBeVisible();
+  });
+
+  it("a typed URL overrides the suggestion for this server and reset goes back to it", async () => {
+    await storage.recordRelaySuggestion("machine-a", "wss://relay.example.test/ws");
+    suggestedPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "Use custom relay URL" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Custom relay URL" }), { target: { value: "wss://mine.test/ws" } });
+    await userEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+    expect(await screen.findByText("Custom", { selector: "p" })).toBeVisible();
+    expect(screen.getByText(/Suggested by bd-server: wss:\/\/relay.example.test\/ws/)).toBeVisible();
+    expect((await storage.getRelaySelection(server)).url).toBe("wss://mine.test/ws");
+    await userEvent.click(screen.getByRole("button", { name: "Reset to suggested relay" }));
+    expect(await screen.findByText("Suggested by bd-server")).toBeVisible();
+  });
 });

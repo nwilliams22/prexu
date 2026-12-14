@@ -74,7 +74,7 @@ function Settings() {
         {category.id === "parental-controls" && <ParentalControlsPanel isAdmin={isAdmin} />}
         <div hidden={category.id !== "connections"}>
           <DownloadSettingsPanel />
-          <ConnectionsSettingsPanel serverUri={server?.uri} isRelayConnected={isRelayConnected} refreshInvites={refreshInvites} onFailureChange={setDeviceFailure} />
+          <ConnectionsSettingsPanel serverUri={server?.uri} server={server} isRelayConnected={isRelayConnected} refreshInvites={refreshInvites} onFailureChange={setDeviceFailure} />
         </div>
         {category.id === "about" && <AboutSettingsPanel serverUri={server?.uri} isAdmin={isAdmin} />}
       </SettingsShell>

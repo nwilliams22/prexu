@@ -104,6 +104,7 @@ export const STORAGE_KEYS = {
   SERVER: "server_data",
   CLIENT_ID: "client_identifier",
   RELAY_URL: "prexu_relay_url",
+  RELAY_SERVERS: "prexu_relay_servers",
   PREFERENCES: "prexu_preferences",
   ADMIN_AUTH: "admin_auth_data",
   ACTIVE_USER: "active_user",

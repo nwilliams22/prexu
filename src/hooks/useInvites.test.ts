@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { StrictMode, createElement, type ReactNode } from "react";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import { playNotificationSound } from "../utils/notificationSound";
 import { parseInvite } from "../services/watch-sync";
 import { useInvites, useInviteState } from "./useInvites";
@@ -32,8 +32,15 @@ vi.mock("../services/plex-api", () => ({
 }));
 
 vi.mock("../services/storage", () => ({
-  getRelayUrl: vi.fn(() => Promise.resolve("ws://relay.test")),
+  getRelayUrl: vi.fn(() => Promise.resolve("wss://relay.test/ws")),
+  relayTokenFor: vi.fn((_url: string, token: string) => Promise.resolve(token === "token" ? "server-token" : token)),
 }));
+
+const mockRefreshSuggestion = vi.fn(() => Promise.resolve(true));
+vi.mock("../services/relay-suggestion", () => ({
+  refreshRelaySuggestion: (...args: unknown[]) => mockRefreshSuggestion(...(args as [])),
+}));
+vi.mock("../services/tmdb", () => ({ resetTmdbRelayCache: vi.fn() }));
 
 vi.mock("../utils/notificationSound", () => ({
   playNotificationSound: vi.fn(),
@@ -177,4 +184,15 @@ describe("useInviteState — invite notification sound (prexu-31ql)", () => {
     act(() => registeredHandlers.invite_received(wire("s1")));
     expect(playNotificationSound).toHaveBeenCalledTimes(2);
   });
+});
+
+it("refreshes the server's relay suggestion, tells the user once, and connects with the relay's token", async () => {
+  const server = { name: "bd-server", clientIdentifier: "m", accessToken: "server-token", uri: "https://plex.test" };
+  const notice = vi.fn();
+  renderHook(() => useInviteState("token", server, notice));
+  await waitFor(() => expect(mockWatchSyncConnect).toHaveBeenCalled());
+  expect(mockRefreshSuggestion).toHaveBeenCalledWith(server);
+  expect(notice).toHaveBeenCalledWith("bd-server");
+  // relayTokenFor picked the server token for this relay; the account token was not sent.
+  expect(mockWatchSyncConnect).toHaveBeenLastCalledWith("wss://relay.test/ws", "server-token", "tester", "thumb.jpg");
 });

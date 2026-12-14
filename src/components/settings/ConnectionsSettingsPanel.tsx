@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getRelayUrl, hasManualRelayUrl, saveRelayUrl, clearRelayUrl, deriveRelayUrl,
+  getRelaySelection, removeRelaySuggestion, restoreRelaySuggestion, type RelaySuggestion,
   getInviteVolume, saveInviteVolume, getInviteSoundConfig, saveInviteSoundConfig,
   type BuiltinSound, type NotificationSoundConfig } from "../../services/storage";
 import { previewSound, previewCustomDataUrl, validateCustomSound } from "../../utils/notificationSound";
@@ -13,10 +14,14 @@ const loadVolume = () => getInviteVolume(true);
 const loadSound = () => getInviteSoundConfig(true);
 const sounds = ["chime", "bell", "pop", "ping", "soft", "custom"] as const;
 
-export function ConnectionsSettingsPanel({ serverUri, isRelayConnected, refreshInvites, onFailureChange }: {
-  serverUri?: string; isRelayConnected: boolean; refreshInvites: () => void; onFailureChange?: (failed: boolean) => void;
+/** The selected Plex server, whose relay settings this panel edits. */
+interface RelayServer { name: string; clientIdentifier: string; uri: string }
+
+export function ConnectionsSettingsPanel({ serverUri, server, isRelayConnected, refreshInvites, onFailureChange }: {
+  serverUri?: string; server?: RelayServer | null; isRelayConnected: boolean; refreshInvites: () => void; onFailureChange?: (failed: boolean) => void;
 }) {
   const [savedUrl, setSavedUrl] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<RelaySuggestion | null>(null);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [loadState, setLoadState] = useState("loading");
@@ -40,12 +45,21 @@ export function ConnectionsSettingsPanel({ serverUri, isRelayConnected, refreshI
     let current = true;
     setLoadState("loading");
     (async () => {
+      if (server) {
+        const selection = await getRelaySelection(server, true);
+        if (current) {
+          setSavedUrl(selection.source === "custom" ? selection.url : null);
+          setSuggestion(selection.suggestion);
+          setLoadState("ready");
+        }
+        return;
+      }
       const manual = await hasManualRelayUrl(true);
       const url = manual ? await getRelayUrl(undefined, true) : null;
-      if (current) { setSavedUrl(url); setLoadState("ready"); }
+      if (current) { setSavedUrl(url); setSuggestion(null); setLoadState("ready"); }
     })().catch(() => { if (current) setLoadState("error"); });
     return () => { current = false; };
-  }, [attempt]);
+  }, [attempt, server]);
   useEffect(() => {
     let current = true;
     setValidCustom(null);
@@ -73,12 +87,25 @@ export function ConnectionsSettingsPanel({ serverUri, isRelayConnected, refreshI
     if (savingRef.current || (!reset && (!dirty || !valid))) return;
     savingRef.current = true; setSaving(true); setRelayError(false); setMessage("");
     const next = reset ? null : draft.trim();
+    const id = server?.clientIdentifier;
     try {
-      if (next === null) await clearRelayUrl(); else await saveRelayUrl(next);
+      if (next === null) await (id ? clearRelayUrl(id) : clearRelayUrl());
+      else await (id ? saveRelayUrl(next, id) : saveRelayUrl(next));
       setSavedUrl(next); setDraft(next ?? ""); setEditing(false);
-      setMessage(reset ? "Relay set to auto-detect" : "Relay address saved");
+      setMessage(reset ? (activeSuggestion ? "Relay set to the suggested relay" : "Relay set to auto-detect") : "Relay address saved");
       refreshInvites();
       editButton.current?.focus();
+    } catch { setRelayError(true); }
+    finally { savingRef.current = false; setSaving(false); }
+  }
+  async function setSuggestionRemoved(removed: boolean) {
+    if (!server || savingRef.current) return;
+    savingRef.current = true; setSaving(true); setRelayError(false); setMessage("");
+    try {
+      await (removed ? removeRelaySuggestion : restoreRelaySuggestion)(server.clientIdentifier);
+      setSuggestion((s) => s && { ...s, removed });
+      setMessage(removed ? "Suggested relay removed" : "Using the suggested relay");
+      refreshInvites();
     } catch { setRelayError(true); }
     finally { savingRef.current = false; setSaving(false); }
   }
@@ -108,7 +135,11 @@ export function ConnectionsSettingsPanel({ serverUri, isRelayConnected, refreshI
       else previewSound(sound.value.sound, volume.value);
     } catch { setPreviewError(true); }
   }
-  const autoUrl = serverUri ? deriveRelayUrl(serverUri) : null;
+  const autoUrl = (server?.uri ?? serverUri) ? deriveRelayUrl((server?.uri ?? serverUri)!) : null;
+  const activeSuggestion = suggestion && !suggestion.removed ? suggestion : null;
+  const serverName = server?.name ?? "This server";
+  const usingSuggestion = savedUrl === null && activeSuggestion !== null;
+  const shownUrl = savedUrl ?? activeSuggestion?.url ?? autoUrl;
   return <>
     <p className="settings-help">These settings apply to all profiles on this device.</p>
     {(volume.status === "error" || sound.status === "error") && <p role="status">Some changes are not saved. <a href="#N2-row">Review invitation sounds</a></p>}
@@ -116,9 +147,12 @@ export function ConnectionsSettingsPanel({ serverUri, isRelayConnected, refreshI
       {loadState === "loading" && <p role="status">Loading relay settings…</p>}
       {loadState === "error" && <p role="alert">Could not load settings <button onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
       {loadState === "ready" && <>
-        <p>{savedUrl === null ? "Automatic" : "Custom"}</p>
-        <p><code>{savedUrl !== null ? settingsAddress(savedUrl) : autoUrl ? settingsAddress(autoUrl) : "No server selected"}</code></p>
-        {savedUrl !== null && <p className="settings-help">Automatic: {autoUrl ? settingsAddress(autoUrl) : "No server selected"}</p>}
+        <p>{savedUrl !== null ? "Custom" : usingSuggestion ? `Suggested by ${serverName}` : "Automatic"}</p>
+        <p><code>{shownUrl ? settingsAddress(shownUrl) : "No server selected"}</code></p>
+        {usingSuggestion && <p className="settings-help">Prexu sends this relay {serverName}&apos;s own server access token, not your Plex account token.</p>}
+        {savedUrl !== null && !activeSuggestion && <p className="settings-help">Automatic: {autoUrl ? settingsAddress(autoUrl) : "No server selected"}</p>}
+        {savedUrl !== null && activeSuggestion && <p className="settings-help">Suggested by {serverName}: {settingsAddress(activeSuggestion.url)}</p>}
+        {suggestion?.removed && <p className="settings-help">{serverName} suggests a relay: {settingsAddress(suggestion.url)}</p>}
         <p role="status">{isRelayConnected ? "Connected to relay" : "Not connected"}</p>
         <button id="relay-edit" ref={editButton} disabled={saving} hidden={editing} onClick={() => { setDraft(savedUrl ?? ""); setEditing(true); setMessage(""); }}>{savedUrl === null ? "Use custom relay URL" : "Edit relay URL"}</button>
         {editing && <form onSubmit={(e) => { e.preventDefault(); void saveRelay(); }}>
@@ -127,7 +161,9 @@ export function ConnectionsSettingsPanel({ serverUri, isRelayConnected, refreshI
           </SettingsRow>
           <div className="settings-actions"><button type="submit" disabled={saving || !dirty || !valid}>{saving ? "Saving…" : "Save"}</button><button type="button" disabled={saving} onClick={cancel}>Cancel</button></div>
         </form>}
-        {savedUrl !== null && <button disabled={saving} onClick={() => void saveRelay(true)}>Reset to auto-detect</button>}
+        {savedUrl !== null && <button disabled={saving} onClick={() => void saveRelay(true)}>{activeSuggestion ? "Reset to suggested relay" : "Reset to auto-detect"}</button>}
+        {usingSuggestion && !editing && <button disabled={saving} onClick={() => void setSuggestionRemoved(true)}>Remove suggested relay</button>}
+        {savedUrl === null && suggestion?.removed && !editing && <button disabled={saving} onClick={() => void setSuggestionRemoved(false)}>Use suggested relay</button>}
         {relayError && <p role="alert" className="settings-error">Could not save relay address. Try again.</p>}
         <p role="status">{message}</p>
       </>}

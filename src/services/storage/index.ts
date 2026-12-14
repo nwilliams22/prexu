@@ -33,7 +33,15 @@ export {
   clearRelayUrl,
   hasManualRelayUrl,
   getRelayHttpUrl,
+  getRelaySelection,
+  getServerRelaySettings,
+  recordRelaySuggestion,
+  removeRelaySuggestion,
+  restoreRelaySuggestion,
+  relayTokenFor,
+  sameRelayUrl,
 } from "./server";
+export type { RelaySelection, RelaySource, RelaySuggestion, ServerRelaySettings } from "./server";
 export {
   getDefaultPreferences,
   getPreferences,

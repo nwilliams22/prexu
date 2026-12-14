@@ -16,6 +16,8 @@ import {
 vi.mock("./storage", () => ({
   getRelayHttpUrl: vi.fn().mockResolvedValue("http://relay.test:9847"),
   getServer: vi.fn().mockResolvedValue(null),
+  getRelayUrl: vi.fn().mockResolvedValue("ws://relay.test:9847/ws"),
+  relayTokenFor: vi.fn((_url: string, token: string) => Promise.resolve(token)),
   getAuth: vi.fn().mockResolvedValue({ authToken: "plex-token", clientIdentifier: "c" }),
 }));
 

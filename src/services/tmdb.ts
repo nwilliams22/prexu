@@ -13,7 +13,7 @@ import type {
   TmdbSearchTvResponse,
   TmdbFindResponse,
 } from "../types/content-request";
-import { getAuth, getRelayHttpUrl, getServer } from "./storage";
+import { getAuth, getRelayHttpUrl, getRelayUrl, getServer, relayTokenFor } from "./storage";
 import { CONNECTIVITY_TIMEOUT_MS, timedFetch } from "./plex-api";
 import { logger, redactUrl } from "./logger";
 import { RELAY_NOT_AUTHORIZED } from "./watch-sync";
@@ -57,7 +57,10 @@ export class TmdbUnavailableError extends Error {
  */
 async function relayHeaders(): Promise<Record<string, string>> {
   const auth = await getAuth();
-  return auth?.authToken ? { "X-Plex-Token": auth.authToken } : {};
+  if (!auth?.authToken) return {};
+  // A server-suggested relay gets that server's token, never the account token.
+  const token = await relayTokenFor(await getRelayUrl(), auth.authToken);
+  return { "X-Plex-Token": token };
 }
 
 /** Fetch JSON from the relay TMDb proxy. */

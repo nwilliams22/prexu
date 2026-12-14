@@ -17,6 +17,7 @@ work and acceptance. This audit did not fetch the remote or certify hardware.
 | [Playback smoke test](phase2-smoke-test.md) | Current Windows/Linux playback scenarios |
 | [macOS native smoke test](macos-smoke-test.md) | Strict Mac gates and real-app native/fallback acceptance results |
 | [Relay setup](remote-access-setup.md) | Actual relay arguments, URLs, and health endpoints |
+| [Server-suggested relay](watch-together-relay-suggestion.md) | Owner setup, per-server relay settings, and which token a suggested relay receives |
 | [Relay operator guide](../relay-server/README.md) | Friends-only access, cache TTL, operator troubleshooting, bd-server deployment |
 | [macOS bundles](macos-bundles.md) | Bundled LGPL media, ad-hoc signing, manual candidates and acceptance |
 | [App icons](app-icons.md) | Brand SVGs and regenerating every bundle icon |

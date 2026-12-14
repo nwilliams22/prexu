@@ -7,6 +7,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../useAuth";
 import { watchSync } from "../../services/watch-sync";
 import { getPlexUser } from "../../services/plex-api";
+import { relayTokenFor } from "../../services/storage";
 import type { WatchLobbySnapshot } from "../../types/watch-together";
 import { logger } from "../../services/logger";
 
@@ -106,8 +107,11 @@ export function useWatchTogetherSession(
       // If not connected but we have a relay URL (from invite), connect first
       if (!watchSync.isConnected && relayUrl && authToken) {
         try {
-          const user = await getPlexUser(authToken);
-          watchSync.connect(relayUrl, authToken, user.username, user.thumb);
+          const [user, relayToken] = await Promise.all([
+            getPlexUser(authToken),
+            relayTokenFor(relayUrl, authToken),
+          ]);
+          watchSync.connect(relayUrl, relayToken, user.username, user.thumb);
 
           // A socket open is not usable until the relay accepts auth.
           await new Promise<void>((resolve, reject) => {

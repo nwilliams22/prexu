@@ -1,7 +1,10 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { parseInvite, watchSync } from "../services/watch-sync";
 import { getPlexUser } from "../services/plex-api";
-import { getRelayUrl } from "../services/storage";
+import { getRelayUrl, relayTokenFor } from "../services/storage";
+import { refreshRelaySuggestion } from "../services/relay-suggestion";
+import { resetTmdbRelayCache } from "../services/tmdb";
+import type { ServerData } from "../types/plex";
 import { playNotificationSound } from "../utils/notificationSound";
 import { logger } from "../services/logger";
 import { inviteTimeLeft } from "../services/watch-invites";
@@ -33,25 +36,45 @@ export function useInvites(): InviteContextValue {
  */
 export function useInviteState(
   authToken: string | null,
-  serverUri: string | null = null
+  server: ServerData | null = null,
+  /** Called once when the server's suggested relay is newly applied. */
+  onRelaySuggested?: (serverName: string) => void,
 ): InviteContextValue {
   const [invites, setInvites] = useState<WatchInvite[]>([]);
   const [isRelayConnected, setIsRelayConnected] = useState(false);
+  const onRelaySuggestedRef = useRef(onRelaySuggested);
+  useEffect(() => { onRelaySuggestedRef.current = onRelaySuggested; }, [onRelaySuggested]);
 
+  // Depend on the server's fields, not the object, so a re-created but equal
+  // server object does not reconnect the relay.
+  const serverName = server?.name, serverId = server?.clientIdentifier;
+  const serverToken = server?.accessToken, serverUri = server?.uri ?? null;
   const connectToRelay = useCallback(async () => {
     if (!authToken) return;
+    const server = serverName !== undefined && serverId && serverToken && serverUri
+      ? { name: serverName, clientIdentifier: serverId, accessToken: serverToken, uri: serverUri }
+      : null;
 
     try {
+      if (server) {
+        // Pick up the server's advertised relay (bounded; never throws).
+        const applied = await refreshRelaySuggestion(server).catch(() => false);
+        if (applied) {
+          resetTmdbRelayCache();
+          onRelaySuggestedRef.current?.(server.name);
+        }
+      }
       const [user, relayUrl] = await Promise.all([
         getPlexUser(authToken),
         getRelayUrl(serverUri),
       ]);
+      const relayToken = await relayTokenFor(relayUrl, authToken);
 
-      watchSync.connect(relayUrl, authToken, user.username, user.thumb);
+      watchSync.connect(relayUrl, relayToken, user.username, user.thumb);
     } catch {
       void logger.error("watch:invite", "failed to connect to relay");
     }
-  }, [authToken, serverUri]);
+  }, [authToken, serverName, serverId, serverToken, serverUri]);
 
   const dismissInvite = useCallback((sessionId: string) => {
     setInvites((prev) => prev.filter((inv) => inv.sessionId !== sessionId));

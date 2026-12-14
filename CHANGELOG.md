@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Watch Together: server-suggested relay
+
+- A Plex server owner can advertise a Watch Together relay with a collection
+  named `Prexu` whose summary holds the `wss://…/ws` address. Friends of that
+  library get it automatically, with a short notice, once the relay confirms
+  it serves that server (`GET /server-auth`).
+- A suggested relay receives only that server's own access token, never the
+  plex.tv account token. The relay can admit a server's users by that token
+  (`--plex-server-id` plus the operator's token as the `owner_plex_token`
+  credential).
+- Relay settings are now per Plex server. Settings → Connections shows where
+  the relay came from and offers Remove, Use suggested relay, and a custom
+  URL. A removed suggestion stays removed until the server advertises a
+  different address. See `docs/watch-together-relay-suggestion.md`.
+
 ### Fix Match
 
 - Each result shows its poster (from Plex's own match response, with a fixed

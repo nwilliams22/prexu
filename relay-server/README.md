@@ -53,6 +53,23 @@ read -rs T; printf 'X-Plex-Token: %s\n' "$T" | curl -fsS -H @- -H 'Accept: appli
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["uuid"])'; unset T
 ```
 
+**Library users by server token (optional).** With `--plex-server-id
+<machineIdentifier>` (`PREXU_RELAY_PLEX_SERVER_ID`) and your Plex token in the
+`owner_plex_token` credential (`PREXU_RELAY_OWNER_PLEX_TOKEN` outside systemd),
+the relay also admits everyone your Plex server is shared with, by the
+**server-scoped** token plex.tv issued them for that server, never their
+account token. It maps those tokens to users with
+`plex.tv/api/servers/<id>/shared_servers`, using your token (cached for 60 s).
+This is the one mode in which the relay holds your Plex token. Library users may
+invite each other, and you may invite them. `GET /server-auth?machine_id=<id>`
+answers `{"server_token_auth": true}` only for that server. Prexu clients use it
+before applying a relay the server advertises. See
+[docs/watch-together-relay-suggestion.md](../docs/watch-together-relay-suggestion.md).
+On systemd, add a drop-in with
+`LoadCredential=owner_plex_token:/etc/prexu-relay/owner_plex_token` and
+`Environment=PREXU_RELAY_PLEX_SERVER_ID=<id>`. The bd-server installer does not
+set this up yet.
+
 **Hosts invite only their own friends.** On every relay, friends-only or not,
 an invite is delivered only when the target is on the *host's* Plex friends
 list or in the host's Plex Home, checked with the host's token. Otherwise the
@@ -124,6 +141,7 @@ relay-server/target/production/release/prexu-relay --host 127.0.0.1 --port 9847 
 | `--public-url` | `ws(s)://host[:port]/ws` advertised in invitations; invitations are off without it. |
 | `--tls-cert`, `--tls-key` | Terminate TLS in the relay instead of a proxy. |
 | `--owner-plex-uuid` / `PREXU_RELAY_OWNER_PLEX_UUID` | Friends-only access, above. Unset means open access; set but empty or invalid stops the relay at startup. |
+| `--plex-server-id` / `PREXU_RELAY_PLEX_SERVER_ID` + `$CREDENTIALS_DIRECTORY/owner_plex_token` or `PREXU_RELAY_OWNER_PLEX_TOKEN` | Admit your server's users by server token, above. Needs `--owner-plex-uuid`; a missing token stops the relay at startup. |
 | `$CREDENTIALS_DIRECTORY/tmdb_api_key` or `TMDB_API_KEY` | TMDb read access token; without it `/tmdb/*` answers `503` to admitted users. |
 
 `relay-server/prexu-relay.service` is a hardened systemd unit

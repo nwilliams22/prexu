@@ -3,6 +3,7 @@
  * Reduces the nesting pyramid in App.tsx to a single component.
  */
 
+import { useCallback } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { useInviteState, InviteProvider } from "../hooks/useInvites";
 import {
@@ -50,7 +51,11 @@ export default function AppProviders({ children }: AppProvidersProps) {
   const auth = useAuth();
   const toastState = useToastState();
   const homeUsersState = useHomeUsersState();
-  const inviteState = useInviteState(auth.authToken, auth.server?.uri ?? null);
+  const { toast } = toastState;
+  const onRelaySuggested = useCallback((serverName: string) => {
+    toast(`Using ${serverName}'s Watch Together relay. Change it in Settings → Connections.`, "info");
+  }, [toast]);
+  const inviteState = useInviteState(auth.authToken, auth.server ?? null, onRelaySuggested);
   const contentRequestState = useContentRequestState(
     auth.authToken,
     auth.activeUser,
