@@ -761,6 +761,18 @@ card art size, poster path and text (BAD-717), library column count and card siz
 the scrolling page with a `backdrop-filter` (BAD-639). It changes nothing on
 the server.
 
+Add `PREXU_JOURNEY_HOME_FIT=1` for Home sizing only (BAD-839, driver
+`home-fit-driver.js`). `PREXU_JOURNEY_EFFECTS_SIZE` also accepts `3840x2160`
+and `3440x1440` here, and `GDK_SCALE=2` is passed to the app for the 200%
+scaling case. The driver signs in, picks Dark and Full, shows slide 1, and
+captures `fit-top` and `fit-end` (scrolled to the bottom). `effectsReport`
+records the hero's share of the page height, the hero title, summary and Play
+sizes, each poster row's position, poster size and visible card count,
+`rowsFullyInView` and whether the page scrolls. To run it beside another
+journey holding `:1420`, build the debug app with
+`TAURI_CONFIG='{"build":{"devUrl":"http://localhost:1439"}}'` and set
+`PREXU_JOURNEY_PORT=1439`. Read-only.
+
 The home journey also captures every hero slide in Dark and then Light
 (picked in Settings › Appearance), each with a `-bare` twin in which the
 hero label and title are transparent, and records their glyph boxes and
