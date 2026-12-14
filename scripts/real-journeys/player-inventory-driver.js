@@ -113,6 +113,21 @@ function hookDump(el, names) {
   }
   return out;
 }
+/** Diagnostic (prexu-r0k9): page-level state that separates a stale isFullscreen from a real window state. */
+function stateDump() {
+  const v = document.querySelector('video');
+  const ae = document.activeElement;
+  return {
+    fullscreenElement: document.fullscreenElement ? document.fullscreenElement.tagName.toLowerCase() : null,
+    exitFsButton: Boolean(document.querySelector('[aria-label="Exit fullscreen"]')),
+    outer: `${outerWidth}x${outerHeight}`, inner: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`,
+    hasFocus: document.hasFocus(), visibility: document.visibilityState,
+    active: ae ? `${ae.tagName.toLowerCase()}${ae.getAttribute('aria-label') ? `[${ae.getAttribute('aria-label')}]` : ''}` : null,
+    dialogs: [...document.querySelectorAll('[role="dialog"]')].map(d => d.getAttribute('aria-label')),
+    videoTime: v ? Number(v.currentTime.toFixed(2)) : null, videoPaused: v ? v.paused : null,
+    hooks: hookDump(speedSelect(), ['ControlsBottomBar', 'Player']),
+  };
+}
 /**
  * Leave fullscreen. Xvfb has no window manager, so a fullscreen window is not
  * found by xdotool and real input cannot reach it (the harness ends the run on
@@ -402,7 +417,7 @@ async function run() {
       fact('PK-01', '←/→ ±10 s', Math.abs(r - 10) < 3 && Math.abs(l + 10) < 3, { right: r, left: l });
       const sr = await timeDelta(() => key('shift+Right'), 800);
       const sl = await timeDelta(() => key('shift+Left'), 800);
-      fact('PK-01', 'Shift+←/→ chapter or 30 s', Math.abs(sr - 30) < 3 && Math.abs(sl + 30) < 3, { shiftRight: sr, shiftLeft: sl });
+      fact('PK-01', 'Shift+←/→ chapter or 30 s', Math.abs(sr - 30) < 3 && Math.abs(sl + 30) < 3, { shiftRight: sr, shiftLeft: sl, state: (Math.abs(sr - 30) < 3 && Math.abs(sl + 30) < 3) ? null : stateDump() });
       await showControls();
       const [mx, my] = center(byLabel('Mute'));
       await input('move', mx, my);
@@ -486,7 +501,7 @@ async function run() {
       await input('dblclick', innerWidth / 2, innerHeight / 2);
       const dfs = await soon(() => document.querySelector('[aria-label="Exit fullscreen"]'), 3000);
       const dLeftBy = await leaveFullscreen();
-      fact('PK-02', 'double-click fullscreen', dfs, { leftBy: dLeftBy });
+      fact('PK-02', 'double-click fullscreen', dfs, { leftBy: dLeftBy, state: dfs ? null : stateDump() });
       const ae = document.activeElement;
       const activeBeforeEsc = ae ? `${ae.tagName.toLowerCase()}${ae.getAttribute('aria-label') ? `[${ae.getAttribute('aria-label')}]` : ''}` : null;
       await key('Escape');
@@ -500,7 +515,7 @@ async function run() {
         probe = { muteToggledByM: Boolean(byLabel('Unmute')) !== before, hasFocus: document.hasFocus(), hooks: hookDump(speedSelect(), ['ControlsBottomBar', 'Player']) };
         if (probe.muteToggledByM) await key('m');
       }
-      fact('PK-01', 'Esc exits player', left, { activeBeforeEsc, hasFocus: document.hasFocus(), fullscreen: Boolean(document.querySelector('[aria-label="Exit fullscreen"]')), dialogs: [...document.querySelectorAll('[role="dialog"]')].map(d => d.getAttribute('aria-label')), probe });
+      fact('PK-01', 'Esc exits player', left, { activeBeforeEsc, hasFocus: document.hasFocus(), fullscreen: Boolean(document.querySelector('[aria-label="Exit fullscreen"]')), dialogs: [...document.querySelectorAll('[role="dialog"]')].map(d => d.getAttribute('aria-label')), probe, state: left ? null : stateDump() });
       if (!left) { await press('Stop'); await soon(() => !seek(), 10000); }
     }
     await emit(stage);
