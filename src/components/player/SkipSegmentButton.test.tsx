@@ -1,6 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
-import SkipSegmentButton from "./SkipSegmentButton";
+import SkipSegmentButton, {
+  SKIP_STACK_BOTTOM_DEFAULT,
+  SKIP_STACK_CHROME_GAP,
+  skipStackBottom,
+} from "./SkipSegmentButton";
 import type { ActiveSegment } from "../../hooks/player/useSkipSegments";
 
 const introSegment: ActiveSegment = { type: "intro", start: 0, end: 90 };
@@ -130,5 +134,73 @@ describe("SkipSegmentButton", () => {
     unmount();
     fireEvent.keyDown(window, { key: "s" });
     expect(props.onSkip).not.toHaveBeenCalled();
+  });
+});
+
+// ── BAD-838: stack rides above the seek bar while the controls are shown ─────
+
+describe("SkipSegmentButton chrome offset (BAD-838)", () => {
+  let chrome: HTMLDivElement | null = null;
+
+  function mountChrome(seekTop: number) {
+    chrome = document.createElement("div");
+    chrome.setAttribute("data-player-bottom-chrome", "");
+    const seekBlock = document.createElement("div");
+    seekBlock.getBoundingClientRect = () =>
+      ({ top: seekTop, bottom: seekTop + 40, left: 0, right: 0, width: 0, height: 40, x: 0, y: seekTop, toJSON: () => ({}) }) as DOMRect;
+    chrome.appendChild(seekBlock);
+    document.body.appendChild(chrome);
+  }
+
+  afterEach(() => {
+    chrome?.remove();
+    chrome = null;
+  });
+
+  it("skipStackBottom keeps the resting offset while the chrome is hidden", () => {
+    expect(skipStackBottom(false, 300)).toBe(SKIP_STACK_BOTTOM_DEFAULT);
+    expect(skipStackBottom(true, 0)).toBe(SKIP_STACK_BOTTOM_DEFAULT);
+  });
+
+  it("skipStackBottom clears the seek block plus a gap while the chrome is shown", () => {
+    expect(skipStackBottom(true, 150)).toBe(150 + SKIP_STACK_CHROME_GAP);
+    // Never lower than the resting offset.
+    expect(skipStackBottom(true, 20)).toBe(SKIP_STACK_BOTTOM_DEFAULT);
+  });
+
+  it("raises the stack above the seek labels when controls are visible", () => {
+    // jsdom innerHeight is 768; seek block top at 618 => 150 px chrome.
+    mountChrome(window.innerHeight - 150);
+    const { getByTestId } = renderSkip({ segment: creditsSegment, chromeVisible: true });
+    expect(getByTestId("skip-segment-stack").style.bottom).toBe(
+      `${150 + SKIP_STACK_CHROME_GAP}px`,
+    );
+  });
+
+  it("drops back to the resting position when controls hide", () => {
+    mountChrome(window.innerHeight - 150);
+    const { getByTestId, rerender, props } = renderSkip({
+      segment: creditsSegment,
+      chromeVisible: true,
+    });
+    rerender(<SkipSegmentButton {...props} chromeVisible={false} />);
+    expect(getByTestId("skip-segment-stack").style.bottom).toBe(
+      `${SKIP_STACK_BOTTOM_DEFAULT}px`,
+    );
+  });
+
+  it("keeps the Next Episode button and its order when raised", () => {
+    mountChrome(window.innerHeight - 150);
+    const { getAllByRole } = renderSkip({
+      segment: creditsSegment,
+      chromeVisible: true,
+      hasNextEpisode: true,
+      onNextEpisode: vi.fn(),
+    });
+    expect(getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Skip Credits",
+      "Next Episode",
+      "Dismiss",
+    ]);
   });
 });

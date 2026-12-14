@@ -928,6 +928,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
           onDismiss={dismissSegment}
           hasNextEpisode={hasNextItem}
           onNextEpisode={canChangeItem ? handleNextEpisode : undefined}
+          chromeVisible={chromeVisible && !isResizing}
         />
       )}
 

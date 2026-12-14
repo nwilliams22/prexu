@@ -1,6 +1,37 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ActiveSegment } from "../../hooks/player/useSkipSegments";
+import { BOTTOM_CHROME_SELECTOR } from "../../hooks/player/useSubtitleChromeMargin";
 import { resolveSkipPillDecision } from "./skipSegmentDecision";
+
+/** Resting distance (CSS px) from the player bottom while the chrome is hidden. */
+export const SKIP_STACK_BOTTOM_DEFAULT = 100;
+/** Gap (CSS px) between the stack and the top of the seek-bar time labels. */
+export const SKIP_STACK_CHROME_GAP = 16;
+
+/**
+ * Bottom offset for the skip stack (BAD-838). While the chrome is shown the
+ * stack sits fully above the seek block (time labels included) so it never
+ * covers "Ends …", the remaining time or the bar; when it hides, the stack
+ * drops back to its resting position.
+ */
+export function skipStackBottom(chromeVisible: boolean, chromeHeightPx: number): number {
+  if (!chromeVisible || !(chromeHeightPx > 0)) return SKIP_STACK_BOTTOM_DEFAULT;
+  return Math.max(SKIP_STACK_BOTTOM_DEFAULT, Math.round(chromeHeightPx + SKIP_STACK_CHROME_GAP));
+}
+
+/**
+ * Distance from the bottom of `container` (the stack's positioning parent)
+ * to the top of the seek block — the bottom chrome's first child, which holds
+ * the time labels above the bar. 0 when the chrome is absent.
+ */
+export function measureSeekBlockHeight(container: HTMLElement | null): number {
+  const area = document.querySelector<HTMLElement>(BOTTOM_CHROME_SELECTOR);
+  if (!area) return 0;
+  const seekBlock = (area.firstElementChild as HTMLElement | null) ?? area;
+  const top = seekBlock.getBoundingClientRect().top;
+  const bottom = container ? container.getBoundingClientRect().bottom : window.innerHeight;
+  return Math.max(0, bottom - top);
+}
 
 interface SkipSegmentButtonProps {
   segment: ActiveSegment;
@@ -8,6 +39,8 @@ interface SkipSegmentButtonProps {
   onDismiss: () => void;
   hasNextEpisode?: boolean;
   onNextEpisode?: () => void;
+  /** True while the player controls (seek bar + buttons) are shown. */
+  chromeVisible?: boolean;
 }
 
 /**
@@ -30,7 +63,35 @@ export default function SkipSegmentButton({
   onDismiss,
   hasNextEpisode,
   onNextEpisode,
+  chromeVisible = false,
 }: SkipSegmentButtonProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [chromeHeight, setChromeHeight] = useState(0);
+
+  // Track the seek block's height above the player bottom while the chrome is
+  // shown. A ResizeObserver on the bottom chrome catches control compaction,
+  // a long "Ends at" label wrapping, and window/fullscreen resizes.
+  useLayoutEffect(() => {
+    if (!chromeVisible) return;
+    const parent = containerRef.current?.offsetParent as HTMLElement | null;
+    const update = () => setChromeHeight(measureSeekBlockHeight(parent ?? null));
+    update();
+    window.addEventListener("resize", update);
+    const area = document.querySelector<HTMLElement>(BOTTOM_CHROME_SELECTOR);
+    const observer =
+      area && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    if (observer && area) {
+      observer.observe(area);
+      if (area.firstElementChild) observer.observe(area.firstElementChild);
+    }
+    return () => {
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [chromeVisible]);
+
+  const bottom = skipStackBottom(chromeVisible, chromeHeight);
+
   const { primaryLabel, showNextEpisode } = resolveSkipPillDecision(
     segment.type,
     Boolean(hasNextEpisode),
@@ -69,7 +130,11 @@ export default function SkipSegmentButton({
   }, [onNextEpisode]);
 
   return (
-    <div style={styles.container}>
+    <div
+      ref={containerRef}
+      data-testid="skip-segment-stack"
+      style={{ ...styles.container, bottom: `${bottom}px` }}
+    >
       <div style={styles.buttonStack}>
         <button
           onClick={onSkip}
@@ -126,8 +191,11 @@ function ChevronIcon() {
 const styles: Record<string, React.CSSProperties> = {
   container: {
     position: "absolute",
-    bottom: "100px",
+    bottom: `${SKIP_STACK_BOTTOM_DEFAULT}px`,
     right: "2rem",
+    // Same 0.3 s ease as the controls' opacity fade, so the stack rides up
+    // and down with the chrome.
+    transition: "bottom 0.3s ease",
     display: "flex",
     alignItems: "flex-end",
     gap: "0.5rem",
