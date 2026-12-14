@@ -714,6 +714,8 @@ try {
   for (const name of ['PATH','LANG','LD_LIBRARY_PATH','PREXU_STOCK_WEBVIEW','GTK_THEME','GDK_SCALE']) if (process.env[name]) env[name] = process.env[name];
   // WebKit / allocator A/B switches for memory measurements (BAD-686).
   for (const name of Object.keys(process.env)) if (/^(PREXU_WEBKIT_|WEBKIT_|MALLOC_)|^GLIBC_TUNABLES$/.test(name)) env[name] = process.env[name];
+  // Heap profiler preload (e.g. a profiling libjemalloc) for allocation attribution (prexu-9334).
+  if (process.env.PREXU_JOURNEY_LD_PRELOAD) env.LD_PRELOAD = process.env.PREXU_JOURNEY_LD_PRELOAD;
   Object.assign(env, { PATH: `${root}/bin:${env.PATH}`, HOME: root, XDG_CONFIG_HOME: `${root}/config`,
     XDG_DATA_HOME: `${root}/data`, XDG_CACHE_HOME: `${root}/cache`, XDG_RUNTIME_DIR: root,
     DISPLAY: `:${number}`, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' });

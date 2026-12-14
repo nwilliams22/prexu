@@ -1307,3 +1307,59 @@ Limits:
   inflate `prexu` RSS compared with a GPU session. Not isolated here.
 - `binarySourceRevision` is "not independently verified".
 - Not measured: GPU session, Windows, macOS, a run longer than 4 h.
+
+## `prexu` main-process RSS growth attributed: glibc arena retention (BAD-829 / `prexu-9334`)
+
+Follow-up to the BAD-818 verdict above. Same harness (`scripts/perf/mixed-session.sh`, Xvfb,
+llvmpipe, QA Test Server), release build of `68a9290` with `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`
+and `CARGO_PROFILE_RELEASE_STRIP=none` so heap profiles symbolize. A side watcher summarised
+`/proc/<prexu>/smaps` every 5 min (anonymous, file-backed, memfd, and anonymous VMAs aligned to
+64 MiB, which is how glibc lays out non-main arena heaps). Profiling used jemalloc 5.3.0 built with
+`--enable-prof`, preloaded through the new `PREXU_JOURNEY_LD_PRELOAD` launcher switch with
+`MALLOC_CONF=prof:true,prof_active:true,lg_prof_sample:19,lg_prof_interval:30`.
+
+| Run (2026-12-14) | Allocator | Length | `prexu` RSS (anon, non-file) | Slope |
+| --- | --- | --- | --- | --- |
+| A: profiled | jemalloc (preload) | 2 h, 64 cycles, 63 plays, 0 errors | 106 -> 111 MB (total 329 -> 334, peak 408) | +4.0 / -18.5 MB/h (first / second hour) |
+| B: baseline | glibc (default) | 25 min, stopped once attributed | 271 -> 543 MB | +848 MB/h |
+| C: fix | glibc, `M_ARENA_MAX=4` | 4 h, 127 cycles, 126 plays, 0 errors | 170 -> 223 MB (total 364 -> 276, peak 442) | +17.9 / **+7.6 MB/h** (first / last 2 h) |
+
+**Live heap does not grow.** jemalloc's own view of live `prexu` allocations (jeprof totals over 75
+dumps) stayed between 80 and 146 MB for two hours (121 MB at 15 min, 95 MB at 1 h 50 min, 146 MB at
+the last dump, which landed mid-playback) with no upward trend, and RSS under jemalloc was flat. There
+is no live-allocation leak in `prexu`. The largest live owners are the llvmpipe GL context created by
+`app_lib::player::linux_compositor::ensure_gl_area_attached` -> `gdk_gl_context_realize` (~50 MB),
+the mpv render path (`mpv_render_context_render`, mesa `libgallium`) and libav frame buffers
+(`av_malloc`) on decoder threads.
+
+**The growth is glibc retaining freed memory in per-thread arenas.** Under glibc the same binary
+went from 15 to 439 MB of RSS in 64 MiB-aligned arena heaps in 25 min, across **94 arenas** (the
+glibc default cap is 8 x cores = 96 on this 12-core host). The process runs 53-162 threads (mpv
+decoders, llvmpipe rasterizer threads, tokio, GTK/WebKit); each contending thread gets its own arena,
+and an arena keeps pages it has freed unless its top chunk can be trimmed. The churn that feeds them
+is the allocation sites above: llvmpipe/mesa buffers and libav frames, freed and reallocated on every
+play. This is the BAD-818 curve (+486, +215, +82 MB per hour): arenas filling to their fragmented
+high-water marks, decelerating as each one saturates.
+
+**Fix (landed): cap glibc arenas at 4 in `src-tauri/src/main.rs`** with `mallopt(M_ARENA_MAX, 4)`
+before any thread starts (Linux, glibc only; an explicit `MALLOC_ARENA_MAX` or
+`GLIBC_TUNABLES=...arena_max...` still wins). Run C, the same 4 h session as BAD-818 on the capped
+binary: arena heaps stayed at 6 (94-122 MB RSS) for the whole run; hourly mean anonymous RSS 186,
+202, 214, 222 MB (increments 16, 12, 8); **last-2 h slope +7.6 MB/h** (total RSS +7.6 MB/h; BAD-818:
++81 MB/h), under the 20 MB/h criterion. `prexu` ended at 276 MB RSS against 1 583 MB in BAD-818.
+Threads 132 -> 127 (peak 160), so the cap did not change the workload.
+
+Limits:
+
+- Software rendering only. llvmpipe rasterizer threads and its buffers are a large part of the
+  arena churn here; a GPU session has fewer threads in `prexu` and may grow less to begin with. Not
+  measured on a GPU box, Windows (different allocator) or macOS (different allocator).
+- Run B was stopped after 25 min because the attribution was already unambiguous; BAD-818's 4 h
+  glibc run above is the long baseline.
+- Timing validity: the sampler marked all runs `valid: false` on the host-quiet gate (run A: steal
+  6.8%, PSI-quiet 90.8%; run C: PSI-quiet only 62.0%, the host was building other work). Resource
+  sampling was valid; memory slopes are not timing measurements, but run C was **not** on a quiet host.
+- Total RSS in run C also lost ~140 MB of file-backed pages to host page-cache pressure, which is why
+  the table compares anonymous (non-file) RSS; total and anonymous last-2 h slopes agree (+7.6 MB/h).
+- `M_ARENA_MAX=4` trades some allocator concurrency for footprint. No playback errors were seen in
+  run C, but frame-timing under heavy decode was not separately measured.

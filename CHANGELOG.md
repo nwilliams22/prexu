@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Linux: main-process memory no longer climbs over a long session
+
+- The Linux app caps glibc malloc at 4 arenas at startup. Previously each busy
+  player/renderer thread got its own arena that kept freed memory, so the main
+  process grew from ~250 MB to ~1.6 GB over a 4 h session with a flat live
+  heap. `MALLOC_ARENA_MAX` still overrides the cap. Measurements:
+  `docs/performance.md` (BAD-829).
+
 ### Watch Together: server-suggested relay
 
 - A Plex server owner can advertise a Watch Together relay with a collection

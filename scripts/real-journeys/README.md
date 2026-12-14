@@ -344,6 +344,10 @@ default 180000) and after 20 s idle. `scrollMetrics` holds the samples.
 - `PREXU_WEBKIT_*`, `WEBKIT_*`, `MALLOC_*` and `GLIBC_TUNABLES` are passed to
   the app for WebKit and allocator A/B runs. Under Xvfb Prexu selects WebKit's
   CPU renderer (software GL); `PREXU_WEBKIT_GPU_RENDERING=1` keeps the GL path.
+- `PREXU_JOURNEY_LD_PRELOAD` becomes the app's `LD_PRELOAD` (it also reaches
+  `dbus-run-session` and the WebKit children). Used to preload a profiling
+  `libjemalloc.so` with `MALLOC_CONF=prof:true,...` for heap attribution
+  (prexu-9334, `docs/performance.md`).
 - Run-to-run noise on retained RSS is about ±40 MB; compare several runs before
   calling a smaller change.
 
