@@ -74,6 +74,14 @@ runs `headless-gate.mjs` in the BAD-674 low-end cgroup scope (3 runs, median): c
 `signedOut` runs in GitHub CI; `qaHome` needs `PREXU_QA_PLEX_AUTH` and the QA server, so it is a bd-server lab run.
 Set `PERF_APP` to the release binary (`cargo build --release --features tauri/custom-protocol`).
 
+Scenarios that play video (`watch-together`, `player-overlay`) need a libmpv with the scaler LUT fix
+(`docs/linux-dev.md`). A `cargo build` links the host library; bd-server's mpv 0.37.0 renders those
+captures black while the logs report frames. Set `LD_LIBRARY_PATH` to a directory holding the bundle's
+`libmpv.so.2` and the `libav*`, `libsw*` and `libplacebo` libraries it needs, taken from an extracted
+release AppImage's `usr/lib`. Check `/proc/<pid>/maps` to confirm the app loaded that copy.
+`watch-together` also needs `PREXU_QA_PLEX_GUEST_AUTH` and a release relay built from the same revision
+(`PERF_RELAY`; the default is `relay-server/target/release/prexu-relay`).
+
 ## Mixed-session leak run (mixed-session.sh)
 
 Drives the real debug app in Xvfb against the Prexu QA Test Server and samples it:

@@ -88,23 +88,28 @@ try {
     }
     if (name === 'watch-together') {
       // Release relay + protocol guest (PREXU_QA_PLEX_GUEST_AUTH). The host is the release app driven by xdotool:
-      // Settings > Connections > custom relay URL, then Watch Together on a QA movie, invite plex.1776, Start Session.
+      // Settings > Connections > custom relay URL, then Watch Together on a QA movie, invite the guest, Start Session.
       const relayBin = process.env.PERF_RELAY || 'relay-server/target/release/prexu-relay';
       const rport = process.env.PERF_RELAY_PORT || '18911', rurl = `ws://127.0.0.1:${rport}/ws`;
       relay = spawn(relayBin, ['--host', '127.0.0.1', '--port', rport, '--public-url', rurl], { detached: true, stdio: 'ignore' });
       await sleep(1000);
+      // Icon-rail positions re-checked on 2026-12-14 (BAD-832): the old avatar-menu (1390,126)/(1243,359) path to
+      // Settings is gone; the rail's gear (198,808) opens it. xdotool has no DOM selectors, so the one text-driven step
+      // is the invite: typing the guest's name into the dialog's focused friend search leaves it as the only row.
       const click = (x, y, ms) => { s.x('xdotool', 'mousemove', String(x), String(y), 'click', '1'); return sleep(ms); };
-      await click(1390, 126, 2000); await click(1243, 359, 4000);        // avatar menu > Settings
-      await click(470, 573, 3000);                                       // Connections & notifications
+      await click(198, 808, 4000);                                       // rail: Settings (gear)
+      await click(366, 620, 3000);                                       // Connections & notifications
       s.x('xdotool', 'mousemove', '1000', '600'); for (let i = 0; i < 15; i++) { s.x('xdotool', 'click', '5'); await sleep(100); }
-      await sleep(1500); await click(743, 470, 1500);                    // Use custom relay URL
+      await sleep(1500); await click(645, 458, 1500);                    // Relay connection: Use custom relay URL (page end)
       s.x('xdotool', 'type', '--delay', '40', rurl); await sleep(500); s.x('xdotool', 'key', 'Return'); await sleep(5000);
       s.shot(`${outDir}/watch-together-relay.png`);
       guest = startGuest(rurl); await sleep(4000);
       if (!guest.authed) throw new Error('guest not authenticated on relay');
-      await click(235, 368, 7000); await click(500, 440, 12000);        // Movies library > first movie
-      await click(869, 390, 5000); s.shot(`${outDir}/watch-together-dialog.png`);
-      await click(747, 534, 800); await click(921, 592, 15000);          // invite plex.1776, Start Session
+      await click(...RAIL.movies, 7000); await click(500, 440, 12000);  // rail: Movies > second card (Prexu QA, 2022)
+      await click(497, 386, 5000);                                       // detail: Watch Together
+      s.x('xdotool', 'type', '--delay', '40', guest.username || 'plex.1776'); await sleep(1500);
+      s.shot(`${outDir}/watch-together-dialog.png`);
+      await click(800, 531, 800); await click(927, 604, 15000);          // the one filtered friend row, Start Session
       if (!guest.joined) throw new Error('guest did not join the session; events: ' + guest.events.join(','));
       s.shot(`${outDir}/watch-together-playing.png`);
     }
