@@ -81,6 +81,20 @@ async function showChrome(step) {
   // Let the 0.3 s fade and the stack's 0.3 s rise finish.
   await sleep(900);
 }
+/** Screenshot with the controls held up: capture takes longer than the 3 s auto-hide,
+ *  so keep nudging the real pointer (40 px, above the 5 px jitter threshold) meanwhile. */
+async function shotShown(name, step) {
+  let i = 0, busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await input('move', innerWidth / 2 + step + (i++ % 2) * 40, innerHeight / 3); } finally { busy = false; }
+  }, 600);
+  try {
+    await until(chromeShown, 5000, 'chrome-shown-shot');
+    await shot(name);
+  } finally { clearInterval(timer); }
+}
 async function expectHidden() {
   await until(chromeHidden, 8000, 'chrome-hidden');
   await sleep(1200);
@@ -123,17 +137,22 @@ async function run() {
     const first = eps.find(e => e.parentIndex === 1 && e.index === 1) || eps[0];
     if (!first) throw new Error('no episodes');
     report.fixture = { show: SHOW_KEY, episode: first.ratingKey, title: first.title, episodes: eps.length, durationMs: first.duration };
+    // A Play button from the previous page (Home's hero) can still be in the DOM right
+    // after navigating; clicking it plays the wrong item. Wait for a new one.
+    const stale = new Set(document.querySelectorAll('button'));
     go(`/item/${first.ratingKey}`);
-    await until(() => playButton(), 60000, 'play-button');
+    let button;
+    await until(() => (button = playButton()) && !stale.has(button), 60000, 'play-button');
     let time = 0, duration = 0;
     const unlistenTime = await listen('player://time-pos', e => { time = e.payload; });
     const unlistenDur = await listen('player://duration', e => { duration = e.payload; });
     try {
-      playButton().click();
-      await until(() => time > 1, 90000, 'playback');
+      button.click();
+      await until(() => time > 1 && duration > 0, 90000, 'playback');
       await sleep(1000);
-      const total = duration > 0 ? duration : first.duration / 1000;
+      const total = duration;
       report.durationS = total;
+      if (Math.abs(total - first.duration / 1000) > 5) throw new Error(`wrong item playing: ${total}s, expected ${first.duration / 1000}s`);
       // 45 s before the end: inside the credits window (marker or synthetic).
       await invoke('player_seek', { seconds: Math.max(1, total - 45) });
       await until(() => time > total - 50, 15000, 'seeked');
@@ -146,7 +165,7 @@ async function run() {
     report.shown = facts();
     check('shown-clear-of-seek', clearOfSeek(report.shown), report.shown);
     check('shown-next-episode', report.shown.buttons.some(b => b.label === 'Next Episode'), report.shown.buttons.map(b => b.label));
-    await shot('skipstack-controls-shown');
+    await shotShown('skipstack-controls-shown', 0);
     await emit(stage);
 
     stage = 'skipstack-hidden';
@@ -163,10 +182,10 @@ async function run() {
     document.head.appendChild(style);
     await showChrome(-80);
     report.longEnds = facts();
+    await shotShown('skipstack-long-ends', -80);
     style.remove();
     check('long-ends-taller', report.longEnds.labels.b - report.longEnds.labels.t > report.shown.labels.b - report.shown.labels.t, { long: report.longEnds.labels, normal: report.shown.labels });
     check('long-ends-clear-of-seek', clearOfSeek(report.longEnds), report.longEnds);
-    await shot('skipstack-long-ends');
     await emit(stage);
 
     stage = 'skipstack-fullscreen';
@@ -177,7 +196,7 @@ async function run() {
     await showChrome(-40);
     report.fullscreen = facts();
     check('fullscreen-clear-of-seek', clearOfSeek(report.fullscreen), report.fullscreen);
-    await shot('skipstack-fullscreen');
+    await shotShown('skipstack-fullscreen', -40);
     document.querySelector('[aria-label="Exit fullscreen"]')?.click();
     await sleep(1000);
     await emit(stage);
