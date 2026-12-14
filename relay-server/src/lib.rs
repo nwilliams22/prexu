@@ -10,6 +10,7 @@ pub mod origin;
 pub mod pending_invites;
 pub mod plex_auth;
 pub mod server;
+pub mod server_users;
 pub mod session;
 pub mod state;
 pub mod tls;

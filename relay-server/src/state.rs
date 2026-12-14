@@ -14,6 +14,7 @@ use crate::client_limits::{ClientLimitConfig, ClientLimits};
 use crate::limits::{KeyedLimiter, TtlCache};
 use crate::pending_invites::PendingInvites;
 use crate::plex_auth::{AuthRecord, PlexEndpoints};
+use crate::server_users::ServerAuth;
 
 /// Shared application state (wrapped in Arc for thread-safe sharing).
 pub type SharedState = Arc<AppState>;
@@ -78,6 +79,9 @@ pub struct AppState {
     pub owner_plex_uuid: Option<String>,
     /// Where identity, friends and Plex Home are looked up.
     pub plex: PlexEndpoints,
+    /// Library-scoped admission by server token (see [`crate::server_users`]);
+    /// `None` admits plex.tv account tokens only.
+    pub server_auth: Option<Arc<ServerAuth>>,
     /// How often an open WebSocket re-checks admission (friends-only only).
     pub access_recheck_interval: Duration,
     /// plex.tv validations (cache misses) per client key address.
@@ -128,6 +132,7 @@ impl AppState {
             plex_auth_cache: TtlCache::new(PLEX_AUTH_CACHE_TTL, MAX_TRACKED_KEYS),
             owner_plex_uuid: None,
             plex: PlexEndpoints::default(),
+            server_auth: None,
             access_recheck_interval: ACCESS_RECHECK_INTERVAL,
             plex_auth_limit: KeyedLimiter::new(
                 PLEX_AUTH_MISSES_PER_CLIENT_PER_MIN,
@@ -161,6 +166,12 @@ impl AppState {
     /// Point plex.tv lookups at `endpoints` (tests use a local stub).
     pub fn with_plex_endpoints(mut self, endpoints: PlexEndpoints) -> Self {
         self.plex = endpoints;
+        self
+    }
+
+    /// Admit users of this Plex server by their server-scoped token.
+    pub fn with_server_auth(mut self, auth: ServerAuth) -> Self {
+        self.server_auth = Some(Arc::new(auth));
         self
     }
 

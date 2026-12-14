@@ -23,6 +23,9 @@ pub enum AuthFailure {
 #[derive(Clone)]
 pub struct AuthRecord {
     pub identity: PlexIdentity,
+    /// Admitted as a user of the operator's Plex server by its server token
+    /// ([`crate::server_users`]); the friends check does not apply.
+    pub library_user: bool,
     /// `None` when the friends or Home lookup failed; such a record is never
     /// cached.
     pub relations: Option<Arc<Relations>>,
@@ -75,6 +78,9 @@ pub async fn authenticate(
     client: &ClientKey,
 ) -> Result<AuthRecord, AuthFailure> {
     let result = lookup(state, token, client).await.and_then(|record| {
+        if record.library_user {
+            return Ok(record);
+        }
         access::admit(
             state.owner_plex_uuid.as_deref(),
             &record.identity.uuid,
@@ -100,6 +106,20 @@ async fn lookup(
     if token.len() > 512 {
         return Err(AuthFailure::Denied(Denial::InvalidToken));
     }
+    // A server token from the operator's library. The directory has its own
+    // TTL, so unsharing takes effect without waiting for `plex_auth_cache`.
+    let mut directory_unavailable = false;
+    if let Some(server_auth) = &state.server_auth {
+        match server_auth.directory(&state.http).await {
+            Some(dir) => {
+                if let Some(user) = dir.user_for(token) {
+                    debug!("[relay:server-auth] server token admitted");
+                    return Ok(library_record(user, &dir));
+                }
+            }
+            None => directory_unavailable = true,
+        }
+    }
     if let Some(record) = state.plex_auth_cache.get(&token.to_string()) {
         debug!("Plex token validation served from cache");
         return Ok(record);
@@ -110,13 +130,43 @@ async fn lookup(
     }
     let record = fetch_record(token, &state.http, &state.plex)
         .await
-        .map_err(AuthFailure::Denied)?;
+        .map_err(|denial| {
+            // plex.tv refuses server tokens, so while the library directory
+            // is unavailable a refusal says nothing definite about the caller:
+            // keep its open socket rather than close it on a plex.tv blip.
+            if directory_unavailable && denial == Denial::InvalidToken {
+                AuthFailure::Denied(Denial::LookupFailed)
+            } else {
+                AuthFailure::Denied(denial)
+            }
+        })?;
     if record.relations.is_some() {
         state
             .plex_auth_cache
             .insert(token.to_string(), record.clone());
     }
     Ok(record)
+}
+
+/// A library user's record: they may invite anyone else who uses the
+/// server, and the operator.
+fn library_record(
+    user: &crate::server_users::ServerUser,
+    dir: &crate::server_users::Directory,
+) -> AuthRecord {
+    AuthRecord {
+        identity: PlexIdentity {
+            username: user.username.clone(),
+            uuid: user.uuid.clone(),
+            thumb: user.thumb.clone(),
+        },
+        library_user: true,
+        relations: Some(Arc::new(Relations {
+            friend_uuids: dir.uuids().clone(),
+            friend_usernames: dir.usernames().clone(),
+            ..Relations::default()
+        })),
+    }
 }
 
 /// Response from the Plex user API.
@@ -156,6 +206,7 @@ pub async fn fetch_record(
                 uuid: token.to_string(),
                 thumb: format!("https://plex.tv/users/{}/avatar", token),
             },
+            library_user: false,
             relations: Some(Arc::new(Relations::everyone())),
         });
     }
@@ -179,6 +230,7 @@ pub async fn fetch_record(
     };
     Ok(AuthRecord {
         identity,
+        library_user: false,
         relations,
     })
 }

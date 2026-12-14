@@ -7,8 +7,11 @@ use tracing_subscriber::EnvFilter;
 
 use prexu_relay::access::owner_uuid_from_config;
 use prexu_relay::bind_policy::{check_bind, BindDecision};
-use prexu_relay::credentials::tmdb_api_key_from_process;
+use prexu_relay::credentials::{
+    resolve_named_credential, tmdb_api_key_from_process, CREDENTIALS_DIRECTORY_ENV,
+};
 use prexu_relay::listener::{serve, ListenerLimits, MAX_CONNECTIONS_PER_IP};
+use prexu_relay::server_users::{ServerAuth, OWNER_TOKEN_CREDENTIAL, OWNER_TOKEN_ENV};
 use prexu_relay::tls::{install_crypto_provider, load_tls_config};
 use prexu_relay::{build_router, spawn_cleanup_task, AppState};
 
@@ -51,6 +54,14 @@ struct Args {
     /// Without it any valid Plex account is admitted.
     #[arg(long, env = "PREXU_RELAY_OWNER_PLEX_UUID")]
     owner_plex_uuid: Option<String>,
+
+    /// The operator's Plex server `machineIdentifier`. When set, users that
+    /// server is shared with are admitted by their server-scoped token, so
+    /// they never send this relay their plex.tv account token. Needs
+    /// --owner-plex-uuid and the operator's Plex token in the
+    /// `owner_plex_token` credential (or PREXU_RELAY_OWNER_PLEX_TOKEN).
+    #[arg(long, env = "PREXU_RELAY_PLEX_SERVER_ID")]
+    plex_server_id: Option<String>,
 }
 
 #[tokio::main]
@@ -91,6 +102,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         info!("Access: friends-only (operator account, its Plex friends and Plex Home)");
     } else {
         warn!("Access: open to any valid Plex account; set --owner-plex-uuid (PREXU_RELAY_OWNER_PLEX_UUID) to admit only the operator's Plex friends");
+    }
+    if let Some(server_id) = args
+        .plex_server_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        if state.owner_plex_uuid.is_none() {
+            return Err(
+                "--plex-server-id needs --owner-plex-uuid (PREXU_RELAY_OWNER_PLEX_UUID)".into(),
+            );
+        }
+        let dir = std::env::var_os(CREDENTIALS_DIRECTORY_ENV);
+        let Some((token, source)) = resolve_named_credential(
+            dir.as_deref().map(std::path::Path::new),
+            OWNER_TOKEN_CREDENTIAL,
+            std::env::var(OWNER_TOKEN_ENV).ok(),
+        )?
+        else {
+            return Err(format!("--plex-server-id needs the operator's Plex token: provide the {OWNER_TOKEN_CREDENTIAL} credential or {OWNER_TOKEN_ENV}").into());
+        };
+        state = state.with_server_auth(ServerAuth::new(server_id, &token, "https://plex.tv")?);
+        info!(
+            "Access: users of Plex server {} admitted by server token; operator token read from {}",
+            server_id, source
+        );
     }
     if let Some(url) = &args.public_url {
         state = state.with_public_url(url)?;

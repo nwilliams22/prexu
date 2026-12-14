@@ -316,6 +316,8 @@ async fn check_invite(
     match plex_auth::authenticate(state, token, client).await {
         Ok(record) => match record.relations {
             Some(relations) if relations.may_invite(target) => InviteCheck::Allowed,
+            // Anyone the operator shares the library with may be invited.
+            Some(_) if library_has(state, target).await => InviteCheck::Allowed,
             Some(_) => {
                 info!("[relay:invite] rejected: not_friend");
                 InviteCheck::Refused("You can only invite people on your Plex friends list")
@@ -324,6 +326,17 @@ async fn check_invite(
         },
         Err(AuthFailure::Denied(denial)) if denial.is_definite() => InviteCheck::Revoked,
         Err(_) => InviteCheck::Refused("Couldn't check your Plex friends; try again"),
+    }
+}
+
+/// Whether `username` uses the operator's server (or owns it).
+async fn library_has(state: &SharedState, username: &str) -> bool {
+    match &state.server_auth {
+        Some(auth) => auth
+            .directory(&state.http)
+            .await
+            .is_some_and(|dir| dir.has_username(username)),
+        None => false,
     }
 }
 

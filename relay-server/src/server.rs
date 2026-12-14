@@ -34,6 +34,7 @@ pub fn build_router(state: SharedState) -> Router {
     Router::new()
         .route("/ws", get(ws_handler))
         .route("/health", get(health_handler))
+        .route("/server-auth", get(server_auth_handler))
         // TMDb proxy endpoints
         .route("/tmdb/status", get(tmdb_proxy::tmdb_status))
         .route("/tmdb/search/movie", get(tmdb_proxy::search_movie))
@@ -121,6 +122,24 @@ async fn health_handler(State(state): State<SharedState>) -> impl IntoResponse {
         "[relay:health] probe"
     );
     "OK"
+}
+
+/// `GET /server-auth?machine_id=<id>` → `{"server_token_auth": bool}`.
+///
+/// Tells a Prexu client whether this relay admits server-scoped tokens for
+/// the Plex server it found the relay through. The client sends that token
+/// only on `true`; it never learns which server this relay serves unless it
+/// already knows the server's id.
+async fn server_auth_handler(
+    State(state): State<SharedState>,
+    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let serves = query
+        .get("machine_id")
+        .filter(|id| crate::server_users::valid_machine_id(id))
+        .zip(state.server_auth.as_ref())
+        .is_some_and(|(id, auth)| auth.serves(id));
+    axum::Json(serde_json::json!({ "server_token_auth": serves }))
 }
 
 /// Background task to expire invitations and disconnected participant slots.

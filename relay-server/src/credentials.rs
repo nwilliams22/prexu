@@ -98,3 +98,25 @@ fn read_credential(path: &Path) -> Result<Option<String>, String> {
     }
     Ok(Some(key.to_string()))
 }
+
+/// Resolve a named operator secret: `<credentials_dir>/<name>` wins when it
+/// exists, otherwise `env_value` (blank counts as unset). Same file rules as
+/// the TMDb key.
+pub fn resolve_named_credential(
+    credentials_dir: Option<&Path>,
+    name: &str,
+    env_value: Option<String>,
+) -> Result<Option<(String, String)>, String> {
+    if let Some(dir) = credentials_dir {
+        if let Some(value) = read_credential(&dir.join(name))? {
+            return Ok(Some((
+                value,
+                format!("${CREDENTIALS_DIRECTORY_ENV}/{name}"),
+            )));
+        }
+    }
+    Ok(env_value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(|value| (value, "environment".to_string())))
+}
