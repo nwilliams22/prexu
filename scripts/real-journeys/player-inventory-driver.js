@@ -498,10 +498,17 @@ async function run() {
       await input('click', innerWidth / 2, innerHeight / 2);
       await soon(() => isPlaying(), 3000);
       await setPlaying(false);
+      // The product treats two clicks within 250 ms as a double-click and the
+      // previous single click's window may still be open; let it lapse first.
+      await sleep(400);
+      const dblSeen = [];
+      const dblProbe = e => dblSeen.push(`${e.type}@${Math.round(e.timeStamp)} ${e.target.tagName.toLowerCase()} detail=${e.detail}`);
+      for (const t of ['mousedown', 'click', 'dblclick']) document.addEventListener(t, dblProbe, true);
       await input('dblclick', innerWidth / 2, innerHeight / 2);
       const dfs = await soon(() => document.querySelector('[aria-label="Exit fullscreen"]'), 3000);
+      for (const t of ['mousedown', 'click', 'dblclick']) document.removeEventListener(t, dblProbe, true);
       const dLeftBy = await leaveFullscreen();
-      fact('PK-02', 'double-click fullscreen', dfs, { leftBy: dLeftBy, state: dfs ? null : stateDump() });
+      fact('PK-02', 'double-click fullscreen', dfs, { leftBy: dLeftBy, events: dblSeen, state: dfs ? null : stateDump() });
       const ae = document.activeElement;
       const activeBeforeEsc = ae ? `${ae.tagName.toLowerCase()}${ae.getAttribute('aria-label') ? `[${ae.getAttribute('aria-label')}]` : ''}` : null;
       await key('Escape');
