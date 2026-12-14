@@ -4,8 +4,10 @@
  * server. Window size comes from PREXU_JOURNEY_EFFECTS_SIZE (1280x800,
  * 1920x1080, 2560x1080 or 3440x1440).
  *
- * 1. Sign in, open "Prexu QA Seasons" (ratingKey 17) S01E01 and press Play, so
- *    the app builds its episode queue and "Next Episode" is offered.
+ * 1. Sign in, open "Prexu QA Markers" S01E01 and press Play, so the app builds
+ *    its episode queue and "Next Episode" is offered. Its 240 s episodes are
+ *    longer than the 90 s synthetic credits window (no QA episode carries a
+ *    Plex credits marker, and "Prexu QA Seasons" episodes are only 60 s).
  * 2. Seek into the end-credits window and wait for the skip stack.
  * 3. Wake the controls with real pointer motion: every stack rect must sit
  *    above the seek block's time labels ("Ends …", remaining time) and the bar.
@@ -19,7 +21,7 @@ import { invoke } from '/node_modules/@tauri-apps/api/core.js';
 import { listen } from '/node_modules/@tauri-apps/api/event.js';
 const endpoint = __JOURNEY_ENDPOINT__;
 const size = __EFFECTS_SIZE__;
-const SHOW_KEY = '17';
+const SHOW_TITLE = 'Prexu QA Markers';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000, label = '') {
   const end = Date.now() + timeout;
@@ -107,7 +109,16 @@ async function run() {
     stage = 'skipstack-start';
     const server = await getServer();
     const auth = `X-Plex-Token=${encodeURIComponent(server.accessToken)}`;
-    const leaves = await (await fetch(`${server.uri}/library/metadata/${SHOW_KEY}/allLeaves?${auth}`, { headers: { Accept: 'application/json' } })).json();
+    const getJson = async path => (await fetch(`${server.uri}${path}${path.includes('?') ? '&' : '?'}${auth}`, { headers: { Accept: 'application/json' } })).json();
+    const sections = (await getJson('/library/sections')).MediaContainer.Directory.filter(d => d.type === 'show');
+    let show;
+    for (const sec of sections) {
+      show = ((await getJson(`/library/sections/${sec.key}/all`)).MediaContainer.Metadata || []).find(m => m.title === SHOW_TITLE);
+      if (show) break;
+    }
+    if (!show) throw new Error('no fixture show');
+    const SHOW_KEY = show.ratingKey;
+    const leaves = await getJson(`/library/metadata/${SHOW_KEY}/allLeaves`);
     const eps = leaves.MediaContainer.Metadata || [];
     const first = eps.find(e => e.parentIndex === 1 && e.index === 1) || eps[0];
     if (!first) throw new Error('no episodes');

@@ -820,8 +820,10 @@ state for S01E01, as any play does.
 
 For the skip/next stack over the seek bar (BAD-838), add
 `PREXU_JOURNEY_SKIPSTACK=1` to the post-play variables (same sizes; driver
-`skipstack-driver.js`). It plays the same S01E01, seeks 45 s before the end
-and waits for the skip stack. With the controls woken by real pointer motion,
+`skipstack-driver.js`). It plays "Prexu QA Markers" S01E01 (240 s; no QA
+episode has a Plex credits marker and "Prexu QA Seasons" episodes are shorter
+than the 90 s synthetic credits window), seeks 45 s before the end and waits
+for the skip stack. With the controls woken by real pointer motion,
 every stack rect must end above the seek block's time labels ("Ends …" and the
 remaining time); after the normal auto-hide the stack must be back at 100 px.
 It repeats the shown check with the "Ends" label forced to wrap onto extra
