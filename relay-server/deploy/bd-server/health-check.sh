@@ -9,6 +9,10 @@
 # answer 401 "You're not authorized"; whether the TMDb key loaded and whether
 # the relay is friends-only are read from the journal when it is readable
 # (root or the systemd-journal group).
+# It also reports server-token mode as on or off. The server id comes from the
+# unit's PREXU_RELAY_PLEX_SERVER_ID (systemctl show, no root needed) or from
+# RELAY_PLEX_SERVER_ID; with one set, /server-auth must answer true for it on
+# loopback and through Funnel. No token and no server id is ever printed.
 # Override the endpoints with RELAY_LOCAL / RELAY_PUBLIC_HOST / RELAY_PUBLIC_PORT.
 set -euo pipefail
 
@@ -34,17 +38,53 @@ refused() {
 }
 refused "$LOCAL/tmdb/status"
 
-if journal=$(journalctl -u prexu-relay -b -o cat --no-pager 2>/dev/null) && [ -n "$journal" ]; then
+# Server-token mode: on when the unit sets a Plex server id.
+SERVER_ID="${RELAY_PLEX_SERVER_ID:-}"
+if [ -z "$SERVER_ID" ]; then
+  SERVER_ID=$(systemctl show -p Environment --value prexu-relay 2>/dev/null \
+    | tr ' ' '\n' | sed -n 's/^PREXU_RELAY_PLEX_SERVER_ID=//p' | tail -1 || true)
+fi
+# `server_auth URL`: true when the relay serves SERVER_ID; no token is sent.
+server_auth() {
+  local out
+  out=$(curl -fsS --max-time 10 "$1/server-auth?machine_id=$SERVER_ID") || fail "$1/server-auth unreachable"
+  [ "$out" = '{"server_token_auth":true}' ] \
+    || fail "$1/server-auth -> '$out' for the configured server, expected true (see server-token.sh --check)"
+  ok "$1/server-auth -> true for the configured server"
+}
+if [ -n "$SERVER_ID" ]; then
+  echo "info: server-token mode: on"
+  server_auth "$LOCAL"
+else
+  echo "info: server-token mode: off"
+fi
+
+# Only this run of the unit: an earlier start in the same boot must not pass
+# or fail the check.
+invocation=$(systemctl show -p InvocationID --value prexu-relay 2>/dev/null || true)
+if [ -n "$invocation" ]; then
+  journal=$(journalctl "_SYSTEMD_INVOCATION_ID=$invocation" -o cat --no-pager 2>/dev/null || true)
+else
+  journal=$(journalctl -u prexu-relay -b -o cat --no-pager 2>/dev/null || true)
+fi
+if [ -n "$journal" ]; then
   tmdb=$(printf '%s\n' "$journal" | grep -E 'TMDb proxy (enabled|disabled)' | tail -1)
-  access=$(printf '%s\n' "$journal" | grep -E 'Access: ' | tail -1)
   case "$tmdb" in
     *enabled*) ok "journal: TMDb key loaded" ;;
     *) fail "journal: TMDb key not loaded (check /etc/prexu-relay/tmdb_api_key): ${tmdb:-no startup line}" ;;
   esac
-  case "$access" in
-    *friends-only*) ok "journal: friends-only access" ;;
-    *) fail "journal: relay is not friends-only (check /etc/prexu-relay/relay.env): ${access:-no startup line}" ;;
-  esac
+  if printf '%s\n' "$journal" | grep -q 'Access: friends-only'; then
+    ok "journal: friends-only access"
+  else
+    access=$(printf '%s\n' "$journal" | grep -E 'Access: ' | head -1)
+    fail "journal: relay is not friends-only (check /etc/prexu-relay/relay.env): ${access:-no startup line}"
+  fi
+  if printf '%s\n' "$journal" | grep -q 'admitted by server token'; then
+    [ -n "$SERVER_ID" ] || fail "journal: relay runs server-token mode but the unit sets no server id"
+    ok "journal: server-token mode active"
+  elif [ -n "$SERVER_ID" ]; then
+    fail "journal: server id configured but no server-token startup line"
+  fi
 else
   echo "skip: journal not readable; run as root to check the TMDb key and friends-only mode"
 fi
@@ -62,6 +102,7 @@ body=$(curl -fsS --max-time 10 "$PUBLIC/health") || fail "$PUBLIC/health unreach
 ok "$PUBLIC/health -> OK (certificate verified)"
 
 refused "$PUBLIC/tmdb/status"
+[ -z "$SERVER_ID" ] || server_auth "$PUBLIC"
 
 # WebSocket upgrade forwarded through Funnel with an allowed app origin.
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --http1.1 \

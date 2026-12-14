@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the relay came from and offers Remove, Use suggested relay, and a custom
   URL. A removed suggestion stays removed until the server advertises a
   different address. See `docs/watch-together-relay-suggestion.md`.
+- Relay deploy: `relay-server/deploy/bd-server/server-token.sh` turns
+  server-token mode on (token read with hidden input or from a root-only file,
+  installed as a systemd credential, never printed), reports it with
+  `--check` and turns it off with `--rollback`. `health-check.sh` reports
+  server-token mode as on or off and checks `/server-auth`. The owner runbook
+  is in `docs/watch-together-relay-suggestion.md`.
 
 ### Fix Match
 

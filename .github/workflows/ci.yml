@@ -765,3 +765,30 @@ jobs:
           path: perf-gate/
           if-no-files-found: ignore
           retention-days: 14
+
+  relay-deploy:
+    name: Relay deploy scripts (server-token mode, real systemd)
+    # The runner is a throwaway VM with systemd as init and passwordless sudo,
+    # so install.sh and server-token.sh run for real here, never on bd-server.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build production relay
+        run: |
+          cargo build --manifest-path relay-server/Cargo.toml --locked --release --no-default-features \
+            --bin prexu-relay --target-dir relay-server/target/production
+
+      - name: server-token.sh in a temp root (fake systemctl)
+        run: relay-server/deploy/bd-server/test-server-token.sh relay-server/target/production/release/prexu-relay
+
+      - name: install.sh + server-token.sh under real systemd
+        run: sudo relay-server/deploy/bd-server/test-server-token.sh --systemd relay-server/target/production/release/prexu-relay
+
+      - name: Relay journal on failure
+        if: failure()
+        run: sudo journalctl -u prexu-relay -b --no-pager -o cat | tail -50 || true

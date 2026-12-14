@@ -7,8 +7,8 @@ suggestion or replace it in **Settings → Connections**.
 
 Status: implemented in the client (`src/services/relay-suggestion.ts`,
 `src/services/storage/server.ts`) and the relay (`relay-server/src/server_users.rs`).
-The live studio relay does not run server-token mode until the board deploys
-it (see [Owner setup](#owner-setup), step 2).
+The live studio relay does not run server-token mode until the owner runs the
+[bd-server runbook](#bd-server-runbook).
 
 ## Owner setup
 
@@ -44,6 +44,83 @@ it (see [Owner setup](#owner-setup), step 2).
 Prexu applies a suggestion only after step 2 is working. With step 1 alone, the
 relay answers `false` (or an older relay does not have `/server-auth`) and the
 advertisement is ignored.
+
+## bd-server runbook
+
+For the studio relay (`wss://bd-server.tail9ac04f.ts.net:10000/ws`). Run it on
+bd-server as an admin, from the Prexu checkout. Every step is copy-paste.
+
+**When.** The relay restarts once (about 2 s). That drops every Watch Together
+session on it, so pick a moment when nobody is watching together.
+
+**0. Get your Plex token.** It is the token of the Plex account that owns the
+server. For your own server it is the same token that server uses. In Plex Web,
+signed in as yourself: open any movie, **⋯ → Get Info → View XML**. The address
+of the tab that opens ends with `X-Plex-Token=…`. Copy only the part after the
+`=`. Paste it only into the hidden prompt in step 2, nowhere else.
+
+**1. Upgrade the relay** to a build that knows server-token mode (BAD-835 or
+later). No prompts; the TMDb key and the friends-only owner are kept:
+
+```bash
+git pull --ff-only
+cargo build --manifest-path relay-server/Cargo.toml --locked --release --no-default-features \
+  --bin prexu-relay --target-dir relay-server/target/production
+sudo relay-server/deploy/bd-server/install.sh relay-server/target/production/release/prexu-relay \
+  "$(sha256sum relay-server/target/production/release/prexu-relay | cut -d' ' -f1)"
+sudo relay-server/deploy/bd-server/server-token.sh --check     # expect: server-token mode: off
+```
+
+**2. Turn server-token mode on.** It asks for the token with hidden input:
+
+```bash
+sudo relay-server/deploy/bd-server/server-token.sh
+```
+
+It checks with plex.tv that the token belongs to the relay's owner account and
+that the account owns the server, finds the server id (with more than one owned
+server, add `--server-id <machineIdentifier>`), installs the token as
+`/etc/prexu-relay/owner_plex_token` (root, 0600, loaded with
+`LoadCredential=`), writes
+`/etc/systemd/system/prexu-relay.service.d/server-token.conf` and restarts the
+relay. It prints `token installed: <n> characters, sha256 prefix <8 hex>`,
+never the token. If the relay does not come back in server-token mode, it rolls
+back on its own and says so. Running it again with the same token changes
+nothing and does not restart the relay.
+
+The token never goes on a command line, in an environment file, in the unit or
+in a log. If you cannot use a terminal prompt, put the token alone in a file
+first (`sudo install -m 0600 /dev/null /root/plex-token`, then edit it as
+root) and run `server-token.sh --token-file /root/plex-token`. The script
+refuses a file that others can read, and deletes it once the token is
+installed.
+
+**3. Advertise it.** In Plex Web, create (or edit) the `Prexu` collection as in
+[Owner setup](#owner-setup), step 1, with this summary:
+
+```
+Prexu Watch Together relay: wss://bd-server.tail9ac04f.ts.net:10000/ws
+```
+
+**4. Check it.** Neither command prints a token or the server id:
+
+```bash
+sudo relay-server/deploy/bd-server/server-token.sh --check   # expect: server-token mode: on
+sudo relay-server/deploy/bd-server/health-check.sh           # expect: info: server-token mode: on,
+                                                             # /server-auth -> true (loopback and public), all ok
+```
+
+**Rollback.** One command returns the relay to today's account-token mode. It
+removes the drop-in and the token file and restarts the relay (same
+no-one-watching rule):
+
+```bash
+sudo relay-server/deploy/bd-server/server-token.sh --rollback   # ends with: server-token mode: off
+```
+
+Upgrading the relay later with `install.sh` keeps server-token mode on: it
+leaves `server-token.conf` and the token file in place. To change the token,
+run step 2 again.
 
 ## What a user sees
 
@@ -137,6 +214,12 @@ plex.tv calls.
 
 - Relay: `cargo test --features test-mode --test server_token`, plus unit tests
   in `server_users.rs`.
+- Deploy scripts: `relay-server/deploy/bd-server/test-server-token.sh <relay
+  binary>` runs `server-token.sh` and `health-check.sh` against a real relay
+  and a stub plex.tv in a temp root. CI also runs it with `--systemd` on the
+  runner, where systemd itself loads the credential. It checks the file modes,
+  the drop-in, `--check`, refusals, rollback and that the token is in no
+  output, log or unit property.
 - Client: `src/services/relay-suggestion.test.ts`, which covers:
   - `ws://`, credentials, query, path and length rejection;
   - a relay that refuses this server (mismatched owner);

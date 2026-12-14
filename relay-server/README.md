@@ -67,8 +67,8 @@ before applying a relay the server advertises. See
 [docs/watch-together-relay-suggestion.md](../docs/watch-together-relay-suggestion.md).
 On systemd, add a drop-in with
 `LoadCredential=owner_plex_token:/etc/prexu-relay/owner_plex_token` and
-`Environment=PREXU_RELAY_PLEX_SERVER_ID=<id>`. The bd-server installer does not
-set this up yet.
+`Environment=PREXU_RELAY_PLEX_SERVER_ID=<id>`. On bd-server,
+`deploy/bd-server/server-token.sh` does both (below).
 
 **Hosts invite only their own friends.** On every relay, friends-only or not,
 an invite is delivered only when the target is on the *host's* Plex friends
@@ -163,7 +163,9 @@ Files in `deploy/bd-server/`:
 | --- | --- |
 | `prexu-relay.service.d/funnel.conf` | Drop-in: loopback `ExecStart=` with the Funnel `--public-url`, and a **mandatory** `EnvironmentFile=/etc/prexu-relay/relay.env` so the unit cannot start open to every Plex account. |
 | `install.sh` | Root. Verifies the binary's sha256, installs binary, unit and drop-in, starts the service and runs the local health check. **First install** asks (hidden input) for the TMDb key → `/etc/prexu-relay/tmdb_api_key`, and for your Plex token, used once to look up your uuid and then discarded → `/etc/prexu-relay/relay.env` (`OWNER_PLEX_UUID=<uuid>` skips that prompt). **Upgrades** keep both files and ask nothing. Never runs `tailscale`. |
-| `health-check.sh` | No root, no credentials. `/health` → `OK`; `/tmdb/status` without a token → `401 You're not authorized`; `/ws` refuses a plain GET; then the public Funnel URL: verified certificate, the same 401, a `101` WebSocket upgrade, TLS group `X25519MLKEM768`. Run as root it also reads the journal: TMDb key loaded and `Access: friends-only`. |
+| `health-check.sh` | No root, no credentials. `/health` → `OK`; `/tmdb/status` without a token → `401 You're not authorized`; `/ws` refuses a plain GET; then the public Funnel URL: verified certificate, the same 401, a `101` WebSocket upgrade, TLS group `X25519MLKEM768`. Run as root it also reads the journal of the current run: TMDb key loaded and `Access: friends-only`. Reports `server-token mode: on/off`; when the unit sets `PREXU_RELAY_PLEX_SERVER_ID`, `/server-auth` must answer `true` for it on loopback and through Funnel. Prints no token and no server id. |
+| `server-token.sh` | Root. Turns server-token mode on: reads your Plex token with hidden input (or from a root-only `--token-file`, deleted afterwards), checks with plex.tv that it is the `relay.env` owner's and that the account owns the server, installs it as `/etc/prexu-relay/owner_plex_token` (root 0600, `LoadCredential=`) and writes the `server-token.conf` drop-in with `PREXU_RELAY_PLEX_SERVER_ID`. Prints only the token's length and sha256 prefix. A re-run that changes nothing does not restart. `--check` prints `server-token mode: on/off/incomplete`; `--rollback` removes both and restarts in account-token mode. Runbook: [docs/watch-together-relay-suggestion.md](../docs/watch-together-relay-suggestion.md#bd-server-runbook). |
+| `test-server-token.sh` | Tests `server-token.sh` and `health-check.sh` against a real relay binary and a stub plex.tv: in a temp root with a fake `systemctl` (no root), or `--systemd` under real systemd on a throwaway machine (CI). Never on bd-server. |
 
 Secrets on the host, both root:root 0600 in the 0700 directory
 `/etc/prexu-relay/`:
@@ -172,6 +174,8 @@ Secrets on the host, both root:root 0600 in the 0700 directory
   the unit, the environment, argv or `systemctl show`.
 - `relay.env` — `PREXU_RELAY_OWNER_PLEX_UUID=<uuid>`; an account id, not a
   token, kept out of the repository.
+- `owner_plex_token` — only in server-token mode (`server-token.sh`): your
+  Plex token, loaded with `LoadCredential=` like the TMDb key.
 
 Install or upgrade:
 
@@ -194,6 +198,8 @@ cd relay-server
 cargo test --locked                      # unit + integration (mock plex.tv)
 cargo test --locked --test friends_only  # friends-only admission, TTL, invites
 cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked --release --no-default-features --bin prexu-relay --target-dir target/production
+deploy/bd-server/test-server-token.sh target/production/release/prexu-relay   # deploy scripts, temp root
 ```
 
 Integration tests build with the `test-mode` feature, where a token is its own
