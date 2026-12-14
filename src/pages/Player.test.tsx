@@ -64,7 +64,7 @@ vi.mock("../hooks/useWatchTogether", () => ({
     syncStatus: "idle",
     syncTogglePlay: sharedControls.togglePlay,
     syncSeek: sharedControls.seek,
-    showNextEpisodePrompt: episodeEnd.ended,
+    hostReachedEof: episodeEnd.ended,
     loadNextEpisode: episodeEnd.load,
     leaveSession: vi.fn(),
   }),
@@ -249,10 +249,6 @@ vi.mock("../components/ParticipantOverlay", () => ({
 
 vi.mock("../components/SyncIndicator", () => ({
   default: () => <div data-testid="sync-indicator" />,
-}));
-
-vi.mock("../components/NextEpisodePrompt", () => ({
-  default: () => <div data-testid="next-episode-prompt" />,
 }));
 
 vi.mock("../components/player/ErrorOverlay", () => ({

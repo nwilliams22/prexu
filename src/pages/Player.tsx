@@ -606,10 +606,10 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
   // The host alone advances the group. The relay resets readiness and both
   // clients prepare the new episode behind the shared lobby before starting.
   useEffect(() => {
-    if (wt.showNextEpisodePrompt && wt.isHost && nextEp) {
+    if (wt.hostReachedEof && wt.isHost && nextEp) {
       wt.loadNextEpisode(nextEp.ratingKey, nextEp.title);
     }
-  }, [wt.showNextEpisodePrompt, wt.isHost, wt.loadNextEpisode, nextEp]);
+  }, [wt.hostReachedEof, wt.isHost, wt.loadNextEpisode, nextEp]);
 
   // Keyboard shortcuts overlay
   const [showShortcuts, setShowShortcuts] = useState(false);

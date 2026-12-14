@@ -1,5 +1,6 @@
 /**
- * Handles episode transitions and next-episode prompts in Watch Together sessions.
+ * Handles media switches in Watch Together sessions: following the host's
+ * new_media broadcast, and flagging host EOF so the player can advance the group.
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -8,10 +9,9 @@ import { watchSync } from "../../services/watch-sync";
 import type { UsePlayerResult } from "../usePlayer";
 
 export interface UseRemoteMediaSwitchResult {
-  showNextEpisodePrompt: boolean;
-  nextEpisodeInfo: { ratingKey: string; title: string } | null;
+  /** Host only: the current item reached EOF and the group has not advanced yet. */
+  hostReachedEof: boolean;
   loadNextEpisode: (ratingKey: string, title: string, mediaType?: "movie" | "episode") => void;
-  dismissNextEpisodePrompt: () => void;
 }
 
 export function useRemoteMediaSwitch(
@@ -22,11 +22,7 @@ export function useRemoteMediaSwitch(
 ): UseRemoteMediaSwitchResult {
   const navigate = useNavigate();
 
-  const [showNextEpisodePrompt, setShowNextEpisodePrompt] = useState(false);
-  const [nextEpisodeInfo, setNextEpisodeInfo] = useState<{
-    ratingKey: string;
-    title: string;
-  } | null>(null);
+  const [hostReachedEof, setHostReachedEof] = useState(false);
 
   // Listen for remote new_media events
   useEffect(() => {
@@ -57,7 +53,7 @@ export function useRemoteMediaSwitch(
   const { subscribeToEof } = player;
   useEffect(() => {
     if (!isInSession || !isHost) return;
-    return subscribeToEof(() => setShowNextEpisodePrompt(true));
+    return subscribeToEof(() => setHostReachedEof(true));
   }, [isInSession, isHost, subscribeToEof]);
 
   const loadNextEpisode = useCallback(
@@ -77,21 +73,13 @@ export function useRemoteMediaSwitch(
         replace: true,
       });
 
-      setShowNextEpisodePrompt(false);
-      setNextEpisodeInfo(null);
+      setHostReachedEof(false);
     },
     [isInSession, sessionId, isHost, navigate]
   );
 
-  const dismissNextEpisodePrompt = useCallback(() => {
-    setShowNextEpisodePrompt(false);
-    setNextEpisodeInfo(null);
-  }, []);
-
   return {
-    showNextEpisodePrompt,
-    nextEpisodeInfo,
+    hostReachedEof,
     loadNextEpisode,
-    dismissNextEpisodePrompt,
   };
 }

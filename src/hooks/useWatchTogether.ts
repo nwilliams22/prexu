@@ -24,8 +24,8 @@ export interface UseWatchTogetherResult {
   sessionId: string | null;
 
   // Episode transition
-  showNextEpisodePrompt: boolean;
-  nextEpisodeInfo: { ratingKey: string; title: string } | null;
+  /** Host only: the current item reached EOF; Player advances the group via the lobby. */
+  hostReachedEof: boolean;
 
   // Sync-aware actions (use these instead of player.togglePlay/seek when in session)
   syncTogglePlay: () => void;
@@ -34,7 +34,6 @@ export interface UseWatchTogetherResult {
   // Session control
   leaveSession: () => void;
   loadNextEpisode: (ratingKey: string, title: string, mediaType?: "movie" | "episode") => void;
-  dismissNextEpisodePrompt: () => void;
 }
 
 export { useWatchTogether } from "./watch-together/useWatchTogether";

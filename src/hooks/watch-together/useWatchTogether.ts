@@ -71,12 +71,10 @@ export function useWatchTogether(
     resyncing: drift.resyncing,
     struggling: drift.struggling,
     sessionId,
-    showNextEpisodePrompt: mediaSwitch.showNextEpisodePrompt,
-    nextEpisodeInfo: mediaSwitch.nextEpisodeInfo,
+    hostReachedEof: mediaSwitch.hostReachedEof,
     syncTogglePlay: playback.syncTogglePlay,
     syncSeek: playback.syncSeek,
     leaveSession,
     loadNextEpisode: mediaSwitch.loadNextEpisode,
-    dismissNextEpisodePrompt: mediaSwitch.dismissNextEpisodePrompt,
   };
 }

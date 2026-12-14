@@ -25,13 +25,13 @@ it("uses EOF rather than a paused position near the end", () => {
     subscribeToEof: (handler: () => void) => { eof = handler; return unsubscribe; },
   } as unknown as UsePlayerResult;
   const { result, unmount } = renderHook(() => useRemoteMediaSwitch(player, true, true, "room"));
-  expect(result.current.showNextEpisodePrompt).toBe(false);
+  expect(result.current.hostReachedEof).toBe(false);
   act(() => eof());
-  expect(result.current.showNextEpisodePrompt).toBe(true);
+  expect(result.current.hostReachedEof).toBe(true);
   act(() => result.current.loadNextEpisode("19", "Second episode"));
-  expect(result.current.showNextEpisodePrompt).toBe(false);
+  expect(result.current.hostReachedEof).toBe(false);
   act(() => eof());
-  expect(result.current.showNextEpisodePrompt).toBe(true);
+  expect(result.current.hostReachedEof).toBe(true);
   unmount();
   expect(unsubscribe).toHaveBeenCalledOnce();
 });
