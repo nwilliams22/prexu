@@ -110,6 +110,30 @@
   color-scheme: dark;
 }
 
+/* Home above 1920x1080 (BAD-839). Dashboard sets --home-scale (the smaller of
+   window width / 1920 and height / 1080, see useHomeScale) and this attribute
+   only when the scale is above 1, so the type and spacing tokens grow with the
+   window inside Home and nowhere else. The values are the :root ones above. */
+[data-home-scaled] {
+  --space-1: calc(4px * var(--home-scale));
+  --space-2: calc(8px * var(--home-scale));
+  --space-3: calc(12px * var(--home-scale));
+  --space-4: calc(16px * var(--home-scale));
+  --space-5: calc(24px * var(--home-scale));
+  --space-6: calc(32px * var(--home-scale));
+  --space-7: calc(48px * var(--home-scale));
+  --space-8: calc(64px * var(--home-scale));
+  --page-gutter: clamp(var(--space-4), 3vw, var(--space-7));
+  --fs-display-xl: calc(72px * var(--home-scale));
+  --fs-display: calc(64px * var(--home-scale));
+  --fs-title: calc(44px * var(--home-scale));
+  --fs-section: calc(28px * var(--home-scale));
+  --fs-subsection: calc(22px * var(--home-scale));
+  --fs-body: calc(15px * var(--home-scale));
+  --fs-caption: calc(12px * var(--home-scale));
+  --r-btn: calc(12px * var(--home-scale));
+}
+
 * {
   margin: 0;
   padding: 0;

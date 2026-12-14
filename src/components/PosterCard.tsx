@@ -512,6 +512,12 @@ function arePropsEqual(prev: PosterCardProps, next: PosterCardProps): boolean {
   return true;
 }
 
+/**
+ * Text and badge sizes scale with Home above 1920x1080 (BAD-839): Dashboard
+ * sets --home-scale there, and it is unset on every other page.
+ */
+const k = (size: string) => `calc(${size} * var(--home-scale, 1))`;
+
 const styles: Record<string, React.CSSProperties> = {
   card: {
     display: "flex",
@@ -612,7 +618,7 @@ const styles: Record<string, React.CSSProperties> = {
     right: "6px",
     background: "var(--accent)",
     color: "var(--on-accent)",
-    fontSize: "0.8rem",
+    fontSize: k("0.8rem"),
     fontWeight: 700,
     padding: "2px 6px",
     borderRadius: "4px",
@@ -624,7 +630,7 @@ const styles: Record<string, React.CSSProperties> = {
     right: "6px",
     background: "var(--accent)",
     color: "var(--on-accent)",
-    fontSize: "0.65rem",
+    fontSize: k("0.65rem"),
     fontWeight: 700,
     padding: "2px 6px",
     borderRadius: "4px",
@@ -656,7 +662,7 @@ const styles: Record<string, React.CSSProperties> = {
     pointerEvents: "none",
   },
   mediaBadge: {
-    fontSize: "0.6rem",
+    fontSize: k("0.6rem"),
     fontWeight: 700,
     padding: "1px 5px",
     borderRadius: "3px",
@@ -675,7 +681,7 @@ const styles: Record<string, React.CSSProperties> = {
     bottom: 0,
     left: 0,
     right: 0,
-    height: "5px",
+    height: k("5px"),
     background: "rgba(255,255,255,0.2)",
   },
   progressBar: {
@@ -686,19 +692,19 @@ const styles: Record<string, React.CSSProperties> = {
   textContainer: {
     display: "flex",
     flexDirection: "column",
-    gap: "2px",
-    padding: "0.4rem 0.15rem 0",
+    gap: k("2px"),
+    padding: `${k("0.4rem")} ${k("0.15rem")} 0`,
     overflow: "hidden",
   },
   title: {
-    fontSize: "0.95rem",
+    fontSize: k("0.95rem"),
     fontWeight: 500,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   subtitle: {
-    fontSize: "0.85rem",
+    fontSize: k("0.85rem"),
     color: "var(--text-secondary)",
     overflow: "hidden",
     textOverflow: "ellipsis",

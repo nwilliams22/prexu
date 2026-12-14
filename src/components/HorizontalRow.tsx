@@ -206,6 +206,9 @@ function HorizontalRow({ title, children, onSeeAll, meta }: HorizontalRowProps) 
   );
 }
 
+/** Literal sizes that scale with Home above 1920x1080 (BAD-839); 1 elsewhere. */
+const k = (size: string) => `calc(${size} * var(--home-scale, 1))`;
+
 const styles: Record<string, React.CSSProperties> = {
   section: {
     marginBottom: "var(--space-6)",
@@ -214,7 +217,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "0.75rem",
+    marginBottom: k("0.75rem"),
   },
   title: {
     fontFamily: "var(--font-display)",
@@ -235,8 +238,8 @@ const styles: Record<string, React.CSSProperties> = {
   seeAll: {
     background: "transparent",
     color: "var(--accent)",
-    fontSize: "0.85rem",
-    padding: "0.25rem 0.5rem",
+    fontSize: k("0.85rem"),
+    padding: `${k("0.25rem")} ${k("0.5rem")}`,
     borderRadius: "4px",
   },
   scrollWrapper: {
@@ -244,7 +247,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   scrollContainer: {
     display: "flex",
-    gap: "1rem",
+    gap: k("1rem"),
     overflowX: "auto",
     overflowY: "hidden",
     scrollSnapType: "x mandatory",

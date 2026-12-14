@@ -26,6 +26,12 @@ interface HeroSlideshowProps {
 }
 
 const AUTO_ROTATE_MS = 8000;
+/**
+ * A fixed size scaled with Home (BAD-839). Dashboard sets --home-scale above
+ * 1920x1080; everywhere else it is unset and this is the size itself. Type and
+ * spacing tokens are rescaled in styles.css, so only literal sizes need this.
+ */
+const k = (size: string) => `calc(${size} * var(--home-scale, 1))`;
 /** Unmounts the outgoing backdrop if its fade never reports an end. */
 const LEAVING_FALLBACK_MS = 1000;
 
@@ -154,9 +160,11 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
 
   const slide = slides[activeIndex];
   if (!slide) return null;
-  // Full-bleed Cinema hero (BAD-663): tall enough to read as the page's
-  // art, short enough that the Continue row shows at 1280x800.
-  const heroHeight = mobile ? 380 : tablet ? 500 : "clamp(440px, 60vh, 680px)";
+  // Full-bleed Cinema hero (BAD-663): 60% of the window on every desktop
+  // size (BAD-839). The old 680 px cap held it to 47% of a 3440x1440 window
+  // and 31% of 3840x2160, while 1920x1080 and 1280x800 already got 60%. The
+  // 45vw limit only matters on a window taller than it is wide.
+  const heroHeight = mobile ? 380 : tablet ? 500 : "max(440px, min(60vh, 45vw))";
 
   const goTo = (idx: number) => {
     setActiveIndex(idx);
@@ -264,7 +272,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             <p
               style={{
                 ...styles.summary,
-                maxWidth: mobile ? "100%" : "min(620px, 50%)",
+                maxWidth: mobile ? "100%" : `min(${k("620px")}, 50%)`,
               }}
             >
               {summary}
@@ -287,6 +295,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             <svg
               width={18}
               height={18}
+              style={styles.playIcon}
               viewBox="0 0 24 24"
               fill="currentColor"
             >
@@ -311,7 +320,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
               style={styles.dismissButton}
               aria-label="Dismiss recommendation"
             >
-              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+              <svg width={16} height={16} style={styles.dismissIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
@@ -356,6 +365,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             <svg
               width={24}
               height={24}
+              style={styles.arrowIcon}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -377,6 +387,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
             <svg
               width={24}
               height={24}
+              style={styles.arrowIcon}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -401,7 +412,7 @@ function HeroSlideshow({ slides, onDismiss, onPlay }: HeroSlideshowProps) {
                   i === activeIndex
                     ? "var(--accent)"
                     : "rgba(255,255,255,0.4)",
-                width: i === activeIndex ? 24 : 8,
+                width: k(i === activeIndex ? "24px" : "8px"),
               }}
               aria-label={`Go to slide ${i + 1}`}
               aria-current={i === activeIndex ? "true" : undefined}
@@ -447,7 +458,7 @@ const styles: Record<string, React.CSSProperties> = {
     right: 0,
     display: "flex",
     flexDirection: "column",
-    gap: "0.5rem",
+    gap: k("0.5rem"),
     zIndex: 2,
   },
   categoryRow: {
@@ -465,9 +476,9 @@ const styles: Record<string, React.CSSProperties> = {
   dismissButton: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "0.35rem",
+    gap: k("0.35rem"),
     // Solid, no blur: the hero scrolls with the page (BAD-639).
-    padding: "0.6rem 1.1rem",
+    padding: `${k("0.6rem")} ${k("1.1rem")}`,
     borderRadius: "var(--r-btn)",
     background: "var(--bg-2)",
     color: "var(--text-1)",
@@ -500,7 +511,7 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "pointer",
     display: "flex",
     flexDirection: "column" as const,
-    gap: "0.5rem",
+    gap: k("0.5rem"),
   },
   actions: {
     display: "flex",
@@ -511,8 +522,8 @@ const styles: Record<string, React.CSSProperties> = {
   playButton: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "0.5rem",
-    padding: "0.6rem 1.5rem",
+    gap: k("0.5rem"),
+    padding: `${k("0.6rem")} ${k("1.5rem")}`,
     borderRadius: "var(--r-btn)",
     background: "var(--accent-grad)",
     color: "var(--on-accent)",
@@ -521,15 +532,18 @@ const styles: Record<string, React.CSSProperties> = {
     border: "none",
     cursor: "pointer",
   },
+  playIcon: { width: k("18px"), height: k("18px") },
+  dismissIcon: { width: k("16px"), height: k("16px") },
+  arrowIcon: { width: k("24px"), height: k("24px") },
   rating: {
-    fontSize: "1rem",
+    fontSize: k("1rem"),
     fontWeight: 600,
     color: "var(--accent)",
   },
   progressTrack: {
-    width: "200px",
+    width: k("200px"),
     maxWidth: "50%",
-    height: "4px",
+    height: k("4px"),
     background: "rgba(255,255,255,0.2)",
     borderRadius: "2px",
     overflow: "hidden",
@@ -543,8 +557,8 @@ const styles: Record<string, React.CSSProperties> = {
     position: "absolute",
     top: "50%",
     transform: "translateY(-50%)",
-    width: "48px",
-    height: "48px",
+    width: k("48px"),
+    height: k("48px"),
     borderRadius: "50%",
     background: "var(--bg-2)",
     color: "var(--text-1)",
@@ -565,17 +579,17 @@ const styles: Record<string, React.CSSProperties> = {
   },
   dots: {
     position: "absolute",
-    bottom: "12px",
+    bottom: k("12px"),
     left: "50%",
     transform: "translateX(-50%)",
     display: "flex",
-    gap: "6px",
+    gap: k("6px"),
     alignItems: "center",
     zIndex: 3,
   },
   dot: {
-    height: "8px",
-    borderRadius: "4px",
+    height: k("8px"),
+    borderRadius: k("4px"),
     border: "none",
     padding: 0,
     cursor: "pointer",

@@ -29,7 +29,7 @@ import SkeletonCard from "../components/SkeletonCard";
 import EpisodeExpander from "../components/EpisodeExpander";
 import EmptyState from "../components/EmptyState";
 import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
-import { usePosterSize } from "../hooks/usePosterSize";
+import { homePosterWidth, useHomeScale } from "../hooks/usePosterSize";
 import {
   getMediaSubtitleShort as getSubtitle,
   getContinueWatchingPoster,
@@ -278,7 +278,10 @@ function Dashboard() {
     () => filterByRating(dashData.recentShows as (GroupedRecentItem & { contentRating?: string })[]),
     [dashData.recentShows, filterByRating],
   );
-  const { posterWidth } = usePosterSize();
+  // Home follows the window size above 1920x1080 (BAD-839): posters, hero
+  // text and spacing grow by one factor instead of jumping at a breakpoint.
+  const homeScale = useHomeScale();
+  const posterWidth = homePosterWidth(preferences.appearance.posterSize, homeScale);
   const sections = preferences.appearance.dashboardSections;
   const navigate = useNavigate();
   const { play } = usePlayerSession();
@@ -528,7 +531,9 @@ function Dashboard() {
       style={{
         ...styles.container,
         ...(mobile ? { padding: "1rem" } : {}),
+        ...(homeScale > 1 ? { "--home-scale": String(homeScale) } : {}),
       }}
+      data-home-scaled={homeScale > 1 ? "" : undefined}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
