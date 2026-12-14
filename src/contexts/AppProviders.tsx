@@ -53,7 +53,7 @@ export default function AppProviders({ children }: AppProvidersProps) {
   const homeUsersState = useHomeUsersState();
   const { toast } = toastState;
   const onRelaySuggested = useCallback((serverName: string) => {
-    toast(`Using ${serverName}'s Watch Together relay. Change it in Settings → Connections.`, "info");
+    toast(`Using ${serverName}'s Watch Together relay. Change it in Settings → Connections.`, "info", 8000);
   }, [toast]);
   const inviteState = useInviteState(auth.authToken, auth.server ?? null, onRelaySuggested);
   const contentRequestState = useContentRequestState(
