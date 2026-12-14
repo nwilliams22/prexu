@@ -818,6 +818,16 @@ and the pill's `backdrop-filter` in Full and Reduced. AUTO PLAY ON is ticked
 again and post-play is left with Stop. Playback updates the QA account's watch
 state for S01E01, as any play does.
 
+For the skip/next stack over the seek bar (BAD-838), add
+`PREXU_JOURNEY_SKIPSTACK=1` to the post-play variables (same sizes; driver
+`skipstack-driver.js`). It plays the same S01E01, seeks 45 s before the end
+and waits for the skip stack. With the controls woken by real pointer motion,
+every stack rect must end above the seek block's time labels ("Ends …" and the
+remaining time); after the normal auto-hide the stack must be back at 100 px.
+It repeats the shown check with the "Ends" label forced to wrap onto extra
+lines and in fullscreen, then stops playback before auto-advance. Rects go to
+the effects report.
+
 For the player's feature-inventory pass (BAD-649 items PC, PM, PK and MP), run
 `PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_PLAYERCHROME=1
 PREXU_JOURNEY_PLAYER_INVENTORY=1` with the same screenshot and size variables
