@@ -94,7 +94,10 @@ removes the suggestion.
 - *The address is checked before anything is sent.* It must be `wss://` (a
   `ws://` address would send the token in clear text), at most 256 characters,
   a DNS name or IP address, with no user name or password, path `/ws`, and no
-  query or fragment. The relay must also answer
+  query or fragment. (Debug builds alone also accept `ws://127.0.0.1/ws` or
+  `ws://localhost/ws` with any port, so the real-app QA run can use a local relay
+  without a trusted certificate (BAD-836). Release builds compile that
+  exception to `return false`.) The relay must also answer
   `GET /server-auth?machine_id=<this server>` with `true` before Prexu uses
   it. That probe carries no token.
 - *Relays the server did not suggest are unchanged.* A URL the user typed, and
