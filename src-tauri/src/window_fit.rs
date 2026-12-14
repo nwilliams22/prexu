@@ -16,6 +16,10 @@
 //!   A compositor edge tile, the player pop-out and (on some backends)
 //!   fullscreen are not maximized, so their geometry is saved as if it were
 //!   the user's normal window size.
+//!   The pop-out and fullscreen sizes are replaced with the normal size. A
+//!   tile the user closed the window from is kept (as a normal window, since
+//!   no client can ask KWin to re-tile it), so the next launch reopens where
+//!   the user snapped it instead of at the pre-tile size (BAD-755).
 //!
 //! The boot fit runs once the window is mapped and its monitor is known. A
 //! saved size that fits the monitor's work area is kept untouched. One that
@@ -149,6 +153,13 @@ pub(crate) struct NormalSizeTracker {
     user_maximized: Option<bool>,
     /// When the window last left fullscreen or the pop-out.
     player_exit_at: Option<Instant>,
+    /// Last size and position the window had while tiled by the compositor.
+    last_tile: Option<(u32, u32)>,
+    last_tile_pos: Option<(i32, i32)>,
+    /// Whether the user's own (non-fullscreen) state is a compositor tile:
+    /// closing then saves the tile's geometry so the next launch reopens
+    /// where the user snapped it, as a normal window (BAD-755).
+    user_tiled: bool,
 }
 
 impl Default for NormalSizeTracker {
@@ -174,6 +185,9 @@ impl NormalSizeTracker {
             mode: WindowMode::Normal,
             user_maximized: None,
             player_exit_at: None,
+            last_tile: None,
+            last_tile_pos: None,
+            user_tiled: false,
         }
     }
 
@@ -194,7 +208,10 @@ impl NormalSizeTracker {
             .is_some_and(|t| now.saturating_duration_since(t) < PLAYER_EXIT_SETTLE);
         if !settling {
             match mode {
-                WindowMode::Normal | WindowMode::Tiled => self.user_maximized = Some(false),
+                WindowMode::Normal | WindowMode::Tiled => {
+                    self.user_maximized = Some(false);
+                    self.user_tiled = mode == WindowMode::Tiled;
+                }
                 WindowMode::Maximized
                     if matches!(self.mode, WindowMode::Normal | WindowMode::Tiled) =>
                 {
@@ -215,8 +232,12 @@ impl NormalSizeTracker {
     }
 
     pub(crate) fn observe_at(&mut self, mode: WindowMode, inner: (u32, u32), now: Instant) {
-        if mode.is_normal() && inner.0 > 0 && inner.1 > 0 {
-            self.last_normal = Some(inner);
+        if inner.0 > 0 && inner.1 > 0 {
+            match mode {
+                WindowMode::Normal => self.last_normal = Some(inner),
+                WindowMode::Tiled => self.last_tile = Some(inner),
+                _ => {}
+            }
         }
         self.set_mode(mode, now);
     }
@@ -225,8 +246,10 @@ impl NormalSizeTracker {
     /// position is kept: the pop-out sits in a screen corner, and a tile or
     /// fullscreen window sits at the monitor origin.
     pub(crate) fn observe_position(&mut self, mode: WindowMode, pos: (i32, i32)) {
-        if mode.is_normal() {
-            self.last_normal_pos = Some(pos);
+        match mode {
+            WindowMode::Normal => self.last_normal_pos = Some(pos),
+            WindowMode::Tiled => self.last_tile_pos = Some(pos),
+            _ => {}
         }
         self.set_mode(mode, Instant::now());
     }
@@ -285,7 +308,22 @@ impl NormalSizeTracker {
     /// when the window closed outside its normal mode: the plugin saved the
     /// pop-out corner (or the tile / monitor origin), and the next launch
     /// would open the normal-size window there (BAD-735).
+    ///
+    /// A window the user left in a compositor tile (with or without a player
+    /// fullscreen round trip since) saves the tile's size, and its position
+    /// when known, as the normal geometry: no client can ask KWin to re-tile
+    /// it, so the next launch reopens as a normal window the size of the tile
+    /// instead of at the pre-tile size (BAD-755).
     pub(crate) fn exit_patch(&self, always_size: bool) -> StatePatch {
+        if self.user_tiled && self.user_maximized != Some(true) {
+            if let Some(tile) = self.last_tile {
+                return StatePatch {
+                    size: Some(tile),
+                    position: self.last_tile_pos,
+                    maximized: self.user_maximized,
+                };
+            }
+        }
         StatePatch {
             size: if always_size {
                 self.correction_always()
@@ -546,7 +584,9 @@ pub(crate) fn track_main_window(window: &tauri::WebviewWindow) {
             log::debug!("[window] fit: close requested in mode {mode:?}");
             // The last Resized can predate GTK's final allocation; measure again.
             match restorable_size(&win) {
-                Some(inner) if mode == WindowMode::Normal => record_resize(mode, inner),
+                Some(inner) if matches!(mode, WindowMode::Normal | WindowMode::Tiled) => {
+                    record_resize(mode, inner)
+                }
                 _ => record_mode(mode),
             }
         }
@@ -912,6 +952,42 @@ mod tests {
         t.observe(WindowMode::Normal, (0, 0));
         t.observe_mode(WindowMode::Tiled);
         assert_eq!(t.correction(), Some((1400, 900)));
+    }
+
+    /// BAD-755: a window closed from a half tile, directly or after a player
+    /// fullscreen round trip, reopens at the tile's size, not the pre-tile one.
+    #[test]
+    fn closing_from_a_tile_saves_the_tile_geometry() {
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        let mut t = NormalSizeTracker::new();
+        t.observe_at(WindowMode::Normal, (1600, 1000), ms(0));
+        t.observe_position(WindowMode::Normal, (100, 100));
+        t.observe_at(WindowMode::Tiled, (1920, 2132), ms(10_000));
+        t.observe_position(WindowMode::Tiled, (1920, 0));
+        let direct = t.exit_patch(true);
+        assert_eq!(direct.size, Some((1920, 2132)));
+        assert_eq!(direct.position, Some((1920, 0)));
+        assert_eq!(direct.maximized, Some(false));
+        t.observe_at(WindowMode::Fullscreen, (3840, 2160), ms(20_000));
+        assert_eq!(t.exit_patch(true), direct);
+        t.observe_at(WindowMode::Tiled, (1920, 2132), ms(30_000));
+        t.observe_at(WindowMode::Maximized, (3840, 2132), ms(30_004));
+        assert_eq!(t.exit_patch(true), direct);
+    }
+
+    #[test]
+    fn untiling_or_maximizing_drops_the_tile_geometry() {
+        let mut t = NormalSizeTracker::new();
+        t.observe(WindowMode::Normal, (1600, 1000));
+        t.observe(WindowMode::Tiled, (1920, 2132));
+        t.observe(WindowMode::Normal, (1600, 1000));
+        assert_eq!(t.exit_patch(true).size, Some((1600, 1000)));
+        t.observe(WindowMode::Tiled, (1920, 2132));
+        t.observe(WindowMode::Maximized, (3840, 2132));
+        let patch = t.exit_patch(true);
+        assert_eq!(patch.maximized, Some(true));
+        assert_eq!(patch.size, Some((1600, 1000)));
     }
 
     fn size_only(size: (u32, u32)) -> StatePatch {

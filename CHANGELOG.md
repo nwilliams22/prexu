@@ -12,9 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A window that GTK reports as maximized while it is also snapped to a half
   or quarter of the screen is now recorded as tiled. Closing Prexu from such
   a snap (with or without a player fullscreen round trip) saves it as not
-  maximized at the tile's size, so the next launch reopens at that size and
-  position as a normal window instead of filling the monitor. A real maximize
+  maximized, so the next launch does not fill the monitor. A real maximize
   still restores maximized (BAD-755).
+- Closing Prexu from a snap (half or quarter tile, KDE quick tile), directly or
+  while/after the player is fullscreen, now saves the tile's size instead of
+  the size the window had before it was snapped. The next launch reopens as a
+  normal window of that size; a Wayland compositor chooses where it goes, and
+  no client can ask KWin to re-tile it (BAD-755).
 
 ### Linux: main-process memory no longer climbs over a long session
 
