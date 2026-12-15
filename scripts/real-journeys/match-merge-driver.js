@@ -25,9 +25,9 @@ function go(key) {
   history.pushState({}, '', `/item/${key}`);
   dispatchEvent(new PopStateEvent('popstate'));
 }
-async function apply(key, destination, stage) {
+async function apply(key, destination, stage, title) {
   go(key);
-  await until(() => buttons().some(b => b.textContent.trim() === 'Fix Match'), 'fix-match');
+  await until(() => document.querySelector('h1')?.textContent === title && buttons().some(b => b.textContent.trim() === 'Fix Match'), 'fix-match');
   buttons().find(b => b.textContent.trim() === 'Fix Match').click();
   await until(() => dialog(), 'dialog');
   for (const [label, value] of [['Title', 'Dark Skies'], ['Year', '2013']]) {
@@ -80,9 +80,9 @@ async function run() {
     }
     touched = true;
     stage = 'native-match-normal';
-    await apply(originals[0].ratingKey, originals[0].ratingKey, stage);
+    await apply(originals[0].ratingKey, originals[0].ratingKey, stage, originals[0].title);
     stage = 'native-match-merged';
-    await apply(originals[1].ratingKey, originals[0].ratingKey, stage);
+    await apply(originals[1].ratingKey, originals[0].ratingKey, stage, originals[1].title);
     const old = await timedFetch(`${server.uri}/library/metadata/${originals[1].ratingKey}`, { headers });
     if (old.status !== 404 || (await metadata(originals[0].ratingKey)).Media.length !== 2) throw new Error('server did not merge');
   } catch (error) {
