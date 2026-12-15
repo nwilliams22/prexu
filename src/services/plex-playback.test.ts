@@ -731,6 +731,7 @@ function makeSetters(): PreparedMetadataSetters & Record<string, ReturnType<type
     setTitle: vi.fn(),
     setSubtitle: vi.fn(),
     setChapters: vi.fn(),
+    setPreviewIndexPath: vi.fn(),
     setMarkers: vi.fn(),
     setItemType: vi.fn(),
     setParentRatingKey: vi.fn(),
@@ -744,6 +745,22 @@ function makeSetters(): PreparedMetadataSetters & Record<string, ReturnType<type
 }
 
 describe("applyPreparedMetadata (prexu-bgz.31)", () => {
+  it("exposes only the selected online part's available index", () => {
+    const prepared = makePreparedSource();
+    prepared.part.indexes = "sd";
+    prepared.part.id = 42;
+    const setters = makeSetters();
+    applyPreparedMetadata(prepared, setters);
+    expect(setters.setPreviewIndexPath).toHaveBeenLastCalledWith("/library/parts/42/indexes/sd");
+    prepared.isLocal = true;
+    applyPreparedMetadata(prepared, setters);
+    expect(setters.setPreviewIndexPath).toHaveBeenLastCalledWith(null);
+    prepared.isLocal = false;
+    delete prepared.part.indexes;
+    applyPreparedMetadata(prepared, setters);
+    expect(setters.setPreviewIndexPath).toHaveBeenLastCalledWith(null);
+  });
+
   it("sets title/subtitle for a movie", () => {
     const prepared = makePreparedSource({
       item: {

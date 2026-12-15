@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import { createRef } from "react";
 import SeekBar, { chapterAt, chapterLabel } from "./SeekBar";
 import type { UseSeekBarResult } from "../../hooks/useSeekBar";
@@ -30,6 +30,7 @@ function seekBar(over: Partial<UseSeekBarResult> = {}): UseSeekBarResult {
 }
 
 describe("SeekBar (A · Cinema timeline)", () => {
+  afterEach(() => vi.useRealTimers());
   it("finds the chapter at a time and labels it", () => {
     expect(chapterAt(chapters, 30)?.index).toBe(1);
     expect(chapterAt(chapters, 90)?.index).toBe(2);
@@ -61,7 +62,8 @@ describe("SeekBar (A · Cinema timeline)", () => {
     expect(screen.queryByTestId("seek-preview")).toBeNull();
   });
 
-  it("shows the hovered chapter's still, time and name in the scrub preview", () => {
+  it("loads the hovered index image lazily, with time and chapter name", () => {
+    vi.useFakeTimers();
     const stillUrl = vi.fn((p: string) => `http://srv${p}`);
     render(
       <SeekBar
@@ -71,12 +73,27 @@ describe("SeekBar (A · Cinema timeline)", () => {
         mobile={false}
         chapters={chapters}
         stillUrl={stillUrl}
+        previewIndexPath="/library/parts/42/indexes/sd"
       />,
     );
     const preview = screen.getByTestId("seek-preview");
     expect(preview).toHaveTextContent("1:35");
     expect(preview).toHaveTextContent("Chapter 2 · The Oude Kerk");
-    expect(preview.querySelector("img")).toHaveAttribute("src", "http://srv/still/2");
-    expect(stillUrl).toHaveBeenCalledWith("/still/2", 320, 180);
+    expect(preview.querySelector("img")).toBeNull();
+    act(() => vi.advanceTimersByTime(120));
+    const image = preview.querySelector("img")!;
+    expect(image).toHaveAttribute("src", "http://srv/library/parts/42/indexes/sd/95000");
+    expect(image).not.toBeVisible();
+    fireEvent.load(image);
+    expect(image).toBeVisible();
+    expect(image).toHaveAttribute("decoding", "async");
   });
+});
+
+it("does not substitute chapter art for missing index thumbnails", () => {
+  const stillUrl = vi.fn();
+  render(<SeekBar seekBar={seekBar({ hoverTime: 95 })} currentTime={10}
+    duration={200} mobile={false} chapters={chapters} stillUrl={stillUrl} />);
+  expect(screen.getByTestId("seek-preview").querySelector("img")).toBeNull();
+  expect(stillUrl).not.toHaveBeenCalled();
 });

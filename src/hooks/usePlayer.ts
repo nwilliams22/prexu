@@ -93,6 +93,8 @@ export interface UsePlayerResult {
 
   // Media info
   chapters: PlexChapter[];
+  /** Selected part BIF endpoint, absent for offline or unindexed media. */
+  previewIndexPath?: string | null;
   markers: PlexMarker[];
   itemType: string;
   /** For episodes: the season's ratingKey, used by useShowCreditsLength to
@@ -263,6 +265,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
   const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   // Media info
+  const [previewIndexPath, setPreviewIndexPath] = useState<string | null>(null);
   const [chapters, setChapters] = useState<PlexChapter[]>([]);
   const [markers, setMarkers] = useState<PlexMarker[]>([]);
   const [itemType, setItemType] = useState("");
@@ -355,6 +358,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
         setTitle,
         setSubtitle,
         setChapters,
+        setPreviewIndexPath,
         setMarkers,
         setItemType,
         setParentRatingKey,
@@ -808,6 +812,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       title,
       subtitle,
       chapters,
+      previewIndexPath,
       markers,
       itemType,
       parentRatingKey,
@@ -848,6 +853,7 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
       title,
       subtitle,
       chapters,
+      previewIndexPath,
       markers,
       itemType,
       parentRatingKey,

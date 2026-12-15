@@ -2,14 +2,15 @@
  * Seek bar UI (A · Cinema, BAD-665): a full-width timeline with chapter
  * ticks, the elapsed time and current chapter on the left, the remaining
  * time and "Ends HH:MM" on the right, a draggable thumb, the buffered range,
- * and a scrub preview on hover that shows the hovered chapter's still (when
- * Plex generated one) with the time and chapter name.
+ * and a lazy scrub preview on hover using the selected part's Plex index,
+ * with the time and chapter name.
  */
 
 import type { UseSeekBarResult } from "../../hooks/useSeekBar";
 import type { PlexChapter } from "../../types/library";
 import { formatTime, getEndsAt } from "../../utils/time-format";
 import "./PlayerChrome.css";
+import ScrubPreviewImage from "./ScrubPreviewImage";
 
 interface SeekBarProps {
   seekBar: UseSeekBarResult;
@@ -17,7 +18,8 @@ interface SeekBarProps {
   duration: number;
   mobile: boolean;
   chapters?: PlexChapter[];
-  /** Builds a chapter still URL; width/height are a size hint. */
+  previewIndexPath?: string | null;
+  /** Builds an index image URL; width/height are a size hint. */
   stillUrl?: (path: string, width?: number, height?: number) => string;
 }
 
@@ -54,6 +56,7 @@ function SeekBar({
   mobile,
   chapters,
   stillUrl,
+  previewIndexPath,
 }: SeekBarProps) {
   const current = chapterAt(chapters, currentTime);
   const hovered =
@@ -70,8 +73,12 @@ function SeekBar({
     barWidth > PREVIEW_W
       ? Math.min(Math.max(seekBar.hoverX, PREVIEW_W / 2), barWidth - PREVIEW_W / 2)
       : seekBar.hoverX;
-  const previewStill =
-    hovered?.thumb && stillUrl ? stillUrl(hovered.thumb, 320, 180) : null;
+  // Millisecond offsets are relative to the selected media part. Round down
+  // to one second so subpixel pointer movement does not create new requests.
+  const previewStill = previewIndexPath && stillUrl && seekBar.hoverTime !== null
+    && Number.isFinite(seekBar.hoverTime)
+    ? stillUrl(`${previewIndexPath}/${Math.max(0, Math.floor(seekBar.hoverTime)) * 1000}`, 320, 180)
+    : null;
 
   return (
     <div className="pc-seek" data-mobile={mobile || undefined}>
@@ -145,9 +152,10 @@ function SeekBar({
             data-still={previewStill ? "" : undefined}
             style={{ left: `${previewLeft}px` }}
           >
-            {previewStill && (
-              <img className="pc-seek-preview-still" src={previewStill} alt="" />
-            )}
+            <ScrubPreviewImage
+              key={previewIndexPath && stillUrl ? stillUrl(previewIndexPath, 320, 180) : "none"}
+              url={previewStill}
+            />
             <span className="pc-seek-preview-label">
               {formatTime(seekBar.hoverTime)}
               {hovered && (

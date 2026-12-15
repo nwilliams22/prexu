@@ -727,6 +727,7 @@ export interface PreparedMetadataSetters {
   setTitle: (v: string) => void;
   setSubtitle: (v: string) => void;
   setChapters: (v: PlexChapter[]) => void;
+  setPreviewIndexPath?: (v: string | null) => void;
   setMarkers: (v: PlexMarker[]) => void;
   setItemType: (v: string) => void;
   setParentRatingKey: (v: string) => void;
@@ -759,6 +760,11 @@ export function applyPreparedMetadata(
   // responses put them on the part.
   setters.setChapters(prepared.item.Chapter ?? prepared.part.Chapter ?? []);
   setters.setPartId(prepared.part.id);
+  setters.setPreviewIndexPath?.(
+    !prepared.isLocal && prepared.part.indexes?.toLowerCase() === "sd" && prepared.part.id > 0
+      ? `/library/parts/${prepared.part.id}/indexes/sd`
+      : null,
+  );
   setters.setMarkers(prepared.playable.Marker ?? []);
   setters.setItemType(prepared.item.type);
   setters.setParentRatingKey(

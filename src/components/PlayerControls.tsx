@@ -59,7 +59,7 @@ interface PlayerControlsProps {
   suppressTransition?: boolean;
   syncIndicator?: React.ReactNode;
   chapters?: PlexChapter[];
-  /** Builds a chapter still URL for the scrub preview (BAD-665). */
+  /** Builds an index image URL for the scrub preview (BAD-665). */
   stillUrl?: (path: string, width?: number, height?: number) => string;
   onSeek?: (time: number) => void;
   onTogglePlay?: () => void;
@@ -190,6 +190,7 @@ function PlayerControls({ player, onExit, onPrevious, visible, suppressTransitio
           duration={player.duration}
           mobile={mobile}
           chapters={chapters}
+          previewIndexPath={player.previewIndexPath}
           stillUrl={stillUrl}
         />
         <ControlsBottomBar

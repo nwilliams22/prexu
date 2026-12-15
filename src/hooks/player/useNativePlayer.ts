@@ -103,6 +103,7 @@ export function useNativePlayer(
   const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   // Media info
+  const [previewIndexPath, setPreviewIndexPath] = useState<string | null>(null);
   const [chapters, setChapters] = useState<PlexChapter[]>([]);
   const [markers, setMarkers] = useState<PlexMarker[]>([]);
   const [itemType, setItemType] = useState("");
@@ -436,6 +437,7 @@ export function useNativePlayer(
         setTitle,
         setSubtitle,
         setChapters,
+        setPreviewIndexPath,
         setMarkers,
         setItemType,
         setParentRatingKey,
@@ -1098,6 +1100,7 @@ export function useNativePlayer(
       title,
       subtitle,
       chapters,
+      previewIndexPath,
       markers,
       itemType,
       parentRatingKey,
@@ -1138,6 +1141,7 @@ export function useNativePlayer(
       title,
       subtitle,
       chapters,
+      previewIndexPath,
       markers,
       itemType,
       parentRatingKey,

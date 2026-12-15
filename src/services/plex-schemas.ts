@@ -129,6 +129,7 @@ export type PlexChapter = z.infer<typeof plexChapterSchema>;
 
 export const plexMediaPartSchema = z
   .object({
+    indexes: z.string().optional().catch(undefined),
     id: z.number().catch(0),
     key: z.string().catch(""),
     duration: z.number().catch(0),

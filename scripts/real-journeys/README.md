@@ -1162,3 +1162,13 @@ pass before the second click was handled. The current check performs only the
 single pause click, separates it from the measured gesture, and waits for the
 complete event sequence. A snapshot of the final state alone cannot distinguish
 those harness errors from a product failure.
+
+## Indexed scrub previews
+
+`PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_PLAYERCHROME=1 PREXU_JOURNEY_SCRUB=1`
+selects the scrub-preview driver. With `PREXU_JOURNEY_SCREENSHOTS` set, it
+captures QA Pattern (rating key 2) at 25% and 75% and QA HEVC8 (12) without
+an index. Generate the Pattern fixture's BIF on the QA server before running;
+the driver deliberately fails if either fixture has the wrong index state.
+It checks no index requests before hover, selected-part millisecond offsets,
+loaded images, and time-only fallback. Reports never include authenticated URLs.
