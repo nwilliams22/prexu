@@ -1120,3 +1120,38 @@ reported (offset and watched flag only) or which request failed.
 With `PREXU_JOURNEY_DOWNLOAD_SCREENS=1`, the queue journey also downloads QA
 Pattern after Retry and captures the Movies section (`dl-<size>-movie-*`) before
 deleting it.
+
+## Native double-click fullscreen (PK-02)
+
+Use the focused player-inventory mode for repeated fullscreen-entry checks:
+
+```sh
+PREXU_JOURNEY_APP=/path/to/built/prexu \
+PREXU_JOURNEY_SHELL=1 PREXU_JOURNEY_PLAYERCHROME=1 \
+PREXU_JOURNEY_PLAYER_INVENTORY=1 PREXU_JOURNEY_FULLSCREEN_ONLY=1 \
+PREXU_JOURNEY_EFFECTS_SIZE=1280x800 \
+PREXU_JOURNEY_SCREENSHOTS=/path/to/evidence/run-1-shots \
+PREXU_JOURNEY_REPORT=/path/to/evidence/run-1.json \
+node scripts/real-journeys/native.mjs
+```
+
+Run sequentially with a new report/screenshot directory for each invocation.
+Each invocation signs in to the QA server in a fresh Tauri process and plays
+Prexu QA Seasons S01E02. It checks pointer wake, single-click pause and
+fullscreen entry; it does not run the full player inventory. A failed PK-02
+fact fails the focused run.
+
+The fullscreen fact records native window state, the Exit fullscreen button,
+DOM fullscreen, window/screen dimensions, pointer event counts/timestamps and
+native fullscreen events. It requires fullscreen to be off before the gesture,
+click details 1 then 2 followed by `dblclick`, and settled native/UI fullscreen
+state afterwards. Native fullscreen does not require `document.fullscreenElement`.
+
+The old setup clicked the same point twice in quick succession to pause and
+resume. The platform could count those as a double-click, entering fullscreen
+before the measured gesture. That gesture then exited fullscreen. Conversely,
+the old assertion could see the already-present Exit fullscreen button and
+pass before the second click was handled. The current check performs only the
+single pause click, separates it from the measured gesture, and waits for the
+complete event sequence. A snapshot of the final state alone cannot distinguish
+those harness errors from a product failure.

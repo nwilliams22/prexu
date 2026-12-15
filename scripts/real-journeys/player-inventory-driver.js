@@ -14,9 +14,11 @@
  */
 import { getAuth, getServer } from '/src/services/storage/index.ts';
 import { setEffectsLevel } from '/src/hooks/useVisualEffects.ts';
+import { getCurrentWindow } from '/node_modules/@tauri-apps/api/window.js';
 import { listen } from '/node_modules/@tauri-apps/api/event.js';
 const endpoint = __JOURNEY_ENDPOINT__;
 const size = __EFFECTS_SIZE__;
+const fullscreenOnly = __PLAYER_FULLSCREEN_ONLY__;
 const SHOW_KEY = '17';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000, label = '') {
@@ -185,6 +187,58 @@ async function startPlayback(path, { loadingShot = false } = {}) {
   }
   await sleep(1500);
 }
+/** Keep the single-click check separate from the platform's double-click gesture. */
+async function checkPointerControls() {
+  await leaveFullscreen();
+  await until(async () => !document.querySelector('[aria-label="Exit fullscreen"]') &&
+    !await getCurrentWindow().isFullscreen(), 5000, 'fullscreen-initially-off');
+  await seekTo(0.05);
+  await setPlaying(true);
+  await until(chromeHidden, 10000, 'idle-hide').catch(() => {});
+  const hiddenBefore = chromeHidden();
+  await input('move', innerWidth / 2 + 30, innerHeight / 2);
+  await sleep(400);
+  fact('PK-02', 'mouse move shows controls', hiddenBefore && !chromeHidden(), { hiddenBefore });
+  await input('click', innerWidth / 2, innerHeight / 2);
+  fact('PK-02', 'click toggles play', await soon(() => !isPlaying(), 3000));
+  // Do not resume by immediately clicking the same point: the platform counts
+  // that as click detail=2 and enters fullscreen BEFORE the gesture under test.
+  await sleep(600);
+  const snapshot = async () => ({
+    native: await getCurrentWindow().isFullscreen(),
+    exitFsButton: Boolean(document.querySelector('[aria-label="Exit fullscreen"]')),
+    dom: Boolean(document.fullscreenElement),
+    inner: [innerWidth, innerHeight], outer: [outerWidth, outerHeight],
+    screen: [screen.width, screen.height],
+  });
+  const before = await snapshot();
+  const events = [];
+  const fullscreenEvents = [];
+  const stop = await listen('player://fullscreen', e => fullscreenEvents.push(e.payload));
+  const probe = e => events.push({ type: e.type, time: Math.round(e.timeStamp), detail: e.detail, tag: e.target.tagName.toLowerCase() });
+  for (const type of ['mousedown', 'click', 'dblclick']) document.addEventListener(type, probe, true);
+  let after;
+  let complete;
+  try {
+    await input('dblclick', innerWidth / 2, innerHeight / 2);
+    // xdotool finishing is not evidence that the webview handled both clicks.
+    complete = await soon(() => events.some(e => e.type === 'dblclick' && e.detail === 2), 5000);
+    await soon(async () => (await snapshot()).native && Boolean(document.querySelector('[aria-label="Exit fullscreen"]')), 5000);
+    await sleep(350);
+    after = await snapshot();
+  } finally {
+    for (const type of ['mousedown', 'click', 'dblclick']) document.removeEventListener(type, probe, true);
+    stop();
+  }
+  const clicks = events.filter(e => e.type === 'click').map(e => e.detail);
+  const ok = !before.native && !before.exitFsButton && !before.dom && complete &&
+    clicks.length === 2 && clicks[0] === 1 && clicks[1] === 2 && after.native && after.exitFsButton;
+  await shot('fullscreen');
+  const leftBy = await leaveFullscreen();
+  fact('PK-02', 'double-click fullscreen', ok, { before, after, events, fullscreenEvents, leftBy });
+  return report.items['PK-02'].ok;
+}
+
 async function serverJson(path) {
   const server = await getServer();
   const url = `${server.uri}${path}${path.includes('?') ? '&' : '?'}X-Plex-Token=${encodeURIComponent(server.accessToken)}`;
@@ -240,6 +294,15 @@ async function run() {
     // ── Bar: PC-01, 03, 04, 05, 06, 07, 08, 09, 10, 17 ──
     stage = 'pinv-bar';
     await startPlayback(`/item/${e2.ratingKey}`, { loadingShot: true });
+    if (fullscreenOnly) {
+      stage = 'pinv-keys';
+      const ok = await checkPointerControls();
+      await stopPlayer();
+      await post('effects', JSON.stringify(report));
+      await emit(stage, ok ? 'PASS' : 'FAIL');
+      await emit('native-driver', ok ? 'PASS' : 'FAIL');
+      return;
+    }
     await setPlaying(false);
     await showControls();
     fact('PC-01', 'title', text().includes(e2.title), { title: e2.title, show: text().includes(e2.grandparentTitle) });
@@ -485,30 +548,7 @@ async function run() {
         await soon(() => now > 1, 30000);
         await sleep(1500);
       }
-      // PK-02: click toggles play, double-click toggles fullscreen, moving shows.
-      await seekTo(0.05);
-      await setPlaying(true);
-      await until(chromeHidden, 10000, 'idle-hide').catch(() => {});
-      const hiddenBefore = chromeHidden();
-      await input('move', innerWidth / 2 + 30, innerHeight / 2);
-      await sleep(400);
-      fact('PK-02', 'mouse move shows controls', hiddenBefore && !chromeHidden(), { hiddenBefore });
-      await input('click', innerWidth / 2, innerHeight / 2);
-      fact('PK-02', 'click toggles play', await soon(() => !isPlaying(), 3000));
-      await input('click', innerWidth / 2, innerHeight / 2);
-      await soon(() => isPlaying(), 3000);
-      await setPlaying(false);
-      // The product treats two clicks within 250 ms as a double-click and the
-      // previous single click's window may still be open; let it lapse first.
-      await sleep(400);
-      const dblSeen = [];
-      const dblProbe = e => dblSeen.push(`${e.type}@${Math.round(e.timeStamp)} ${e.target.tagName.toLowerCase()} detail=${e.detail}`);
-      for (const t of ['mousedown', 'click', 'dblclick']) document.addEventListener(t, dblProbe, true);
-      await input('dblclick', innerWidth / 2, innerHeight / 2);
-      const dfs = await soon(() => document.querySelector('[aria-label="Exit fullscreen"]'), 3000);
-      for (const t of ['mousedown', 'click', 'dblclick']) document.removeEventListener(t, dblProbe, true);
-      const dLeftBy = await leaveFullscreen();
-      fact('PK-02', 'double-click fullscreen', dfs, { leftBy: dLeftBy, events: dblSeen, state: dfs ? null : stateDump() });
+      if (!await checkPointerControls()) throw new Error('PK-02 pointer controls');
       const ae = document.activeElement;
       const activeBeforeEsc = ae ? `${ae.tagName.toLowerCase()}${ae.getAttribute('aria-label') ? `[${ae.getAttribute('aria-label')}]` : ''}` : null;
       await key('Escape');
