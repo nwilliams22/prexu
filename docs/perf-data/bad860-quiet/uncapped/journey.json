@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "applicationSha256": "32fc31342e6c9b000f93e5debc29d08d1cf04de8be1d1b72406c065ff8569a45",
+  "fixtureDurationMs": 119040,
+  "watchComparisons": [],
+  "diagnostics": [],
+  "mixedSummary": {
+    "cycles": 127,
+    "errors": 0,
+    "plays": 126,
+    "failedSteps": {},
+    "failReasons": {},
+    "failures": []
+  },
+  "mixedSeconds": 14400,
+  "binarySourceRevision": "not independently verified",
+  "scope": "real desktop mixed session for leak sampling: home, libraries, detail, play/stop QA Pattern, settings, idle; 14400 s",
+  "rows": [
+    {
+      "journey": "native-login",
+      "status": "PASS"
+    },
+    {
+      "journey": "mixed-session",
+      "status": "PASS"
+    },
+    {
+      "journey": "native-driver",
+      "status": "PASS"
+    },
+    {
+      "journey": "service-state-restored",
+      "status": "PASS"
+    },
+    {
+      "journey": "cleanup",
+      "status": "PASS"
+    }
+  ]
+}

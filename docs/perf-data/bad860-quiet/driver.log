@@ -1,0 +1,10 @@
+driver2 start 2026-12-14T20:09:50Z
+quiet 2026-12-14T20:09:50Z psi60=0
+start 2026-12-14T20:09:50Z mode=capped commit=1e3f4db load=0.22 0.38 0.54 psi=some avg10=0.12 avg60=0.15 avg300=0.29 total=2014064227 emu=0
+sampler=0 journey=0 report=/srv/projects/prexu/.bad860-evidence/quiet-capped/mixed-quiet-capped.json
+exit=0 end 2026-12-15T00:10:23Z
+quiet 2026-12-15T01:12:21Z psi60=4
+start 2026-12-15T01:12:21Z mode=uncapped commit=1e3f4db load=2.93 4.99 5.17 psi=some avg10=0.79 avg60=4.26 avg300=5.65 total=2728180030 emu=0
+sampler=0 journey=0 report=/srv/projects/prexu/.bad860-evidence/quiet-uncapped/mixed-quiet-uncapped.json
+exit=0 end 2026-12-15T05:12:41Z
+driver end 2026-12-15T05:12:52Z

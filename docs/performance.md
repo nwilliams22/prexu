@@ -1363,3 +1363,53 @@ Limits:
   the table compares anonymous (non-file) RSS; total and anonymous last-2 h slopes agree (+7.6 MB/h).
 - `M_ARENA_MAX=4` trades some allocator concurrency for footprint. No playback errors were seen in
   run C, but frame-timing under heavy decode was not separately measured.
+
+
+## Quiet-host arena-cap comparison (BAD-860 / `prexu-zz9o`, partial)
+
+Two 4 h real desktop mixed sessions on bd-server, Xvfb/llvmpipe, against the QA
+Test Server. Built `1e3f4db` with `npm ci`, `npm run build` and
+`cargo build --release --manifest-path src-tauri/Cargo.toml`. Both journey reports
+record binary SHA-256 `32fc31342e6c9b000f93e5debc29d08d1cf04de8be1d1b72406c065ff8569a45`.
+The harness reports source revision as “not independently verified”; the build
+and driver logs associate that binary with the checkout above. No source patch
+separates the arms: capped uses the default `mallopt(M_ARENA_MAX, 4)`; uncapped
+sets `MALLOC_ARENA_MAX=96`, bypassing that call and restoring this 12-core host's
+normal glibc arena limit. This environment override is inherited by child processes.
+
+The start gate required no Android emulator, no rustc, and CPU PSI avg60 < 5.
+The capped arm ran 2026-12-14 20:09:50Z to 2026-12-15 00:10:23Z; the uncapped arm
+ran 01:12:21Z to 05:12:41Z. An unrelated emulator check ran between the arms,
+with its emulator and Gradle daemon stopped before the second start. Uncapped
+started with PSI avg60 4.26 and avg300 5.65 (residual pressure from that check).
+
+| Measurement | Capped (4 arenas) | Uncapped (96 arenas) |
+| --- | ---: | ---: |
+| Resource samples / measured seconds | 1,428 / 14,355.8 | 1,423 / 14,351.9 |
+| Machine PSI-quiet fraction (avg10 < 10) | 99.86% | 99.65% |
+| CPU steal over run | 7.17% | 6.55% |
+| Resource / timing validity | pass / invalid | pass / invalid |
+| Main-process anonymous RSS at last smaps sample | 248.8 MiB | 1,284.7 MiB |
+| Main-process anonymous RSS slope, final 2 h of smaps | **+2.63 MiB/h** | **+131.15 MiB/h** |
+| Main-process total RSS peak | 490.3 MiB | 1,547.1 MiB |
+| Journey cycles / plays / errors | 127 / 126 / 0 | 127 / 126 / 0 |
+
+Raw reports, app counters, smaps-class series and exit log are in
+[`perf-data/bad860-quiet/`](perf-data/bad860-quiet/). The memory fit sums
+`anon-*` and `brk-heap` RSS at each timestamp, divides KiB by 1024, and fits
+ordinary least squares against hours for `t >= max(t) - 7200`. Each arm has 24
+points in that window; the final smaps timestamps are 14,110 and 14,113 seconds.
+This excludes file-backed, shared-memory and stack mappings. The very first
+samples (37.2 / 44.9 MiB) precede warm-up and are not in the fitted window.
+
+**The capped memory slope meets the 20 MB/h target on a PSI-quiet host.** The
+uncapped arm still grows substantially under the same workload. Both real-app
+journeys passed login, mixed session, service restoration and cleanup with no
+failed steps. The workload repeatedly plays QA Pattern; this is not the full
+Movies codec-fixture matrix required for the GPU pair.
+
+**Acceptance remains open.** CPU steal exceeds the 5% timing threshold in both
+arms (but stays below the 10% resource threshold), so these runs cannot establish
+absence of a frame-timing regression. The GPU capped/uncapped pair, including
+codec-fixture playback, still waits for BAD-859 to release the lab. No GPU result
+or cross-platform allocator conclusion is claimed here.
