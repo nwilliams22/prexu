@@ -160,6 +160,9 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
       for (const [x, y] of [[640, 400], [650, 410]]) {
         const result = spawnSync("xdotool", ["mousemove", "--sync", String(x), String(y)], { env: { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` }, stdio: "ignore" });
         if (result.status !== 0) throw Error("native-pointer");
+        // Let WebKit observe each position instead of coalescing both moves
+        // back to the previous coordinate, which the chrome guard ignores.
+        await sleep(100);
       }
     },
     async pressKey(key) {
