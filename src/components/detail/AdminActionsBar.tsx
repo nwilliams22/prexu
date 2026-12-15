@@ -1,3 +1,4 @@
+import type { AppliedMatch } from "../../services/plex-match";
 import FixMatchDialog from "../FixMatchDialog";
 
 interface AdminActionsBarProps {
@@ -7,7 +8,7 @@ interface AdminActionsBarProps {
   currentYear?: string;
   mediaType: "movie" | "show";
   onClose: () => void;
-  onMatchApplied: () => void;
+  onMatchApplied: (destination: AppliedMatch) => void;
 }
 
 export default function AdminActionsBar({

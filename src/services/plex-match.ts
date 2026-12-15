@@ -119,6 +119,58 @@ export async function refreshMetadata(
   }
 }
 
+export interface AppliedMatch {
+  /** Null when Plex accepted the match but the destination could not be loaded. */
+  ratingKey: string | null;
+  sectionId: string;
+}
+
+/** Match success is final; a deleted source key must never invite a second PUT. */
+export async function applyMatchAndResolve(
+  serverUri: string,
+  serverToken: string,
+  ratingKey: string,
+  guid: string,
+  name: string,
+  year?: number,
+): Promise<AppliedMatch> {
+  const headers = await getServerHeaders(serverToken);
+  // Capture the section before matching: Plex can immediately delete this item.
+  const before = await timedFetch(`${serverUri}/library/metadata/${ratingKey}`, { headers });
+  if (!before.ok) throw new Error(`Cannot load item before matching: ${before.status}`);
+  const data = await before.json();
+  const sectionId = String(data.MediaContainer.Metadata?.[0]?.librarySectionID
+    ?? data.MediaContainer.librarySectionID ?? "");
+  if (!sectionId) throw new Error("Cannot determine the item's library section");
+
+  await applyMatch(serverUri, serverToken, ratingKey, guid, name, year);
+
+  try {
+    const refreshed = await timedFetch(`${serverUri}/library/metadata/${ratingKey}/refresh`, {
+      method: "PUT", headers,
+    });
+    if (refreshed.ok) return { ratingKey, sectionId };
+    if (refreshed.status === 404) {
+      const params = new URLSearchParams({ guid });
+      const response = await timedFetch(
+        `${serverUri}/library/sections/${encodeURIComponent(sectionId)}/all?${params}`,
+        { headers },
+      );
+      if (response.ok) {
+        const result = await response.json();
+        const candidates: { ratingKey: string; guid?: string }[] = result.MediaContainer.Metadata ?? [];
+        // Check the exact guid too: never choose an unrelated item if PMS ignores a filter.
+        const survivor = candidates.find((item) => item.guid === guid && item.ratingKey !== ratingKey);
+        if (survivor) return { ratingKey: survivor.ratingKey, sectionId };
+      }
+    }
+  } catch {
+    // The write already succeeded. Leave the deleted/stale detail page safely.
+  }
+  logger.warn("plex-match", "Match accepted; destination unavailable, returning to library");
+  return { ratingKey: null, sectionId };
+}
+
 /** Get the appropriate Plex agent string for a media type. */
 export function getAgentForType(mediaType: string): string {
   switch (mediaType) {

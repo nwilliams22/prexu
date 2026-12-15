@@ -66,7 +66,6 @@ function ItemDetail() {
     setShowFixMatch,
     refreshItem,
     setItem,
-    setIsLoading,
     setEpisodes,
   } = useItemDetailData();
 
@@ -344,9 +343,12 @@ function ItemDetail() {
           currentYear={movie.year ? String(movie.year) : undefined}
           mediaType="movie"
           onClose={() => setShowFixMatch(false)}
-          onMatchApplied={() => {
-            setItem(null);
-            setIsLoading(true);
+          onMatchApplied={(destination) => {
+            setShowFixMatch(false);
+            if (destination.ratingKey === item.ratingKey) refreshItem();
+            else navigate(destination.ratingKey
+              ? `/item/${destination.ratingKey}`
+              : `/library/${destination.sectionId}`, { replace: true });
           }}
         />
         {overlays}
@@ -438,9 +440,12 @@ function ItemDetail() {
           currentYear={show.year ? String(show.year) : undefined}
           mediaType="show"
           onClose={() => setShowFixMatch(false)}
-          onMatchApplied={() => {
-            setItem(null);
-            setIsLoading(true);
+          onMatchApplied={(destination) => {
+            setShowFixMatch(false);
+            if (destination.ratingKey === item.ratingKey) refreshItem();
+            else navigate(destination.ratingKey
+              ? `/item/${destination.ratingKey}`
+              : `/library/${destination.sectionId}`, { replace: true });
           }}
         />
         {overlays}

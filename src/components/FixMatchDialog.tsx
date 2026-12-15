@@ -1,3 +1,4 @@
+import type { AppliedMatch } from "../services/plex-match";
 /**
  * Modal dialog for fixing/adding metadata matches on library items.
  * Admin-only — uses the Plex match API with title or IMDb ID search.
@@ -15,7 +16,7 @@ interface FixMatchDialogProps {
   currentYear?: string;
   mediaType: string; // "movie" | "show" | "episode"
   onClose: () => void;
-  onMatchApplied?: () => void;
+  onMatchApplied?: (destination: AppliedMatch) => void;
 }
 
 /**
@@ -85,6 +86,12 @@ function FixMatchDialog({
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
+  useEffect(() => {
+    if (!success) return;
+    const timeout = setTimeout(onClose, 1500);
+    return () => clearTimeout(timeout);
+  }, [success, onClose]);
+
   const handleSearch = async () => {
     if (useImdb) {
       if (isValidImdbId(imdbInput.trim())) {
@@ -105,9 +112,7 @@ function FixMatchDialog({
     const ok = await fixMatch.applyMatch(result.guid, result.name, result.year);
     if (ok) {
       setSuccess(true);
-      onMatchApplied?.();
-      // Auto-close after brief success message
-      setTimeout(onClose, 1500);
+      onMatchApplied?.(ok);
     }
   };
 

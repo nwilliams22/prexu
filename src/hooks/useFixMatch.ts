@@ -8,13 +8,14 @@ import { useAuth } from "./useAuth";
 import {
   searchMatches,
   searchMatchByImdb,
-  applyMatch as applyMatchApi,
-  refreshMetadata,
+  applyMatchAndResolve,
+  type AppliedMatch,
   getAgentForType,
   fetchMatchCast,
   isCastLookupGuid,
   orderMatchResults,
 } from "../services/plex-match";
+import { cacheInvalidate } from "../services/api-cache";
 import type { PlexSearchResult } from "../types/fix-match";
 
 /** Concurrent cast lookups against Plex's metadata provider. */
@@ -40,13 +41,13 @@ export interface UseFixMatchResult {
 
   /**
    * Apply a selected match and refresh metadata.
-   * Returns true on success, false on failure.
+   * Returns the destination on success, null on failure or a duplicate submit.
    */
   applyMatch: (
     guid: string,
     name: string,
     year?: number,
-  ) => Promise<boolean>;
+  ) => Promise<AppliedMatch | null>;
 
   /** Clear search results and errors. */
   reset: () => void;
@@ -60,6 +61,7 @@ export function useFixMatch(ratingKey: string): UseFixMatchResult {
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [castByGuid, setCastByGuid] = useState<Record<string, string[] | null>>({});
+  const submitted = useRef(false);
   const authTokenRef = useRef(authToken);
   authTokenRef.current = authToken;
 
@@ -147,13 +149,14 @@ export function useFixMatch(ratingKey: string): UseFixMatchResult {
   );
 
   const applyMatch = useCallback(
-    async (guid: string, name: string, year?: number): Promise<boolean> => {
-      if (!server) return false;
+    async (guid: string, name: string, year?: number): Promise<AppliedMatch | null> => {
+      if (!server || submitted.current) return null;
+      submitted.current = true;
       setIsApplying(true);
       setApplyError(null);
 
       try {
-        await applyMatchApi(
+        const destination = await applyMatchAndResolve(
           server.uri,
           server.accessToken,
           ratingKey,
@@ -162,15 +165,15 @@ export function useFixMatch(ratingKey: string): UseFixMatchResult {
           year,
         );
 
-        // Refresh metadata after applying the match
-        await refreshMetadata(server.uri, server.accessToken, ratingKey);
-
-        return true;
+        cacheInvalidate(`item-detail:${server.uri}:${ratingKey}`);
+        if (destination.ratingKey) cacheInvalidate(`item-detail:${server.uri}:${destination.ratingKey}`);
+        return destination;
       } catch (err) {
         setApplyError(
           err instanceof Error ? err.message : "Failed to apply match",
         );
-        return false;
+        submitted.current = false;
+        return null;
       } finally {
         setIsApplying(false);
       }
