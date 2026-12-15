@@ -170,3 +170,30 @@ describe("FixMatchDialog results", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("3 matches found"));
   });
 });
+
+it("keeps a pending match open and reports its resolved destination", async () => {
+  const existingFetch = globalThis.fetch;
+  let finish!: () => void;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/library/metadata/2")) return json({ MediaContainer: { librarySectionID: "1" } });
+    if (url.includes("/2/match?")) {
+      await new Promise<void>(resolve => { finish = resolve; });
+      return json({});
+    }
+    if (url.endsWith("/2/refresh")) return json({});
+    return existingFetch(input, init);
+  }));
+  const close = vi.fn();
+  const applied = vi.fn();
+  const user = userEvent.setup();
+  render(<FixMatchDialog ratingKey="2" currentTitle="Dark Skies" mediaType="movie" onClose={close} onMatchApplied={applied} />);
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click((await screen.findAllByRole("button", { name: /Apply match: Dark Skies/ }))[0]);
+  await waitFor(() => expect(finish).toBeDefined());
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await user.keyboard("{Escape}");
+  expect(close).not.toHaveBeenCalled();
+  finish();
+  await waitFor(() => expect(applied).toHaveBeenCalledWith({ ratingKey: "2", sectionId: "1" }));
+});

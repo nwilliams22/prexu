@@ -80,11 +80,11 @@ function FixMatchDialog({
   // Close on Escape
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !fixMatch.isApplying) onClose();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [onClose]);
+  }, [onClose, fixMatch.isApplying]);
 
   useEffect(() => {
     if (!success) return;
@@ -125,7 +125,7 @@ function FixMatchDialog({
 
   if (success) {
     return (
-      <div style={styles.backdrop} onClick={onClose}>
+      <div style={styles.backdrop} onClick={() => { if (!fixMatch.isApplying) onClose(); }}>
         <div ref={panelRef} style={styles.panel} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Match applied">
           <div style={styles.successMessage}>
             <svg width={32} height={32} viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth={2}>
@@ -139,7 +139,7 @@ function FixMatchDialog({
   }
 
   return (
-    <div style={styles.backdrop} onClick={onClose}>
+    <div style={styles.backdrop} onClick={() => { if (!fixMatch.isApplying) onClose(); }}>
       <div ref={panelRef} style={styles.panel} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Fix match">
         <div style={styles.header}>
           <h2 style={styles.title}>Fix Match</h2>
@@ -312,7 +312,7 @@ function FixMatchDialog({
           )}
 
         <div style={styles.footer}>
-          <button onClick={onClose} style={styles.cancelButton}>
+          <button onClick={onClose} disabled={fixMatch.isApplying} style={styles.cancelButton}>
             Cancel
           </button>
         </div>
