@@ -33,6 +33,18 @@ slice. There are no implicit unsupported waivers. The JSON contains the full
 slice reports as well as the required-row verdict. Attach it to the task;
 `/tmp` paths alone are not durable evidence.
 
+## Fix Match merge acceptance
+
+`PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_MATCH_MERGE=1` runs a real apply journey
+with screenshots (`PREXU_JOURNEY_SCREENSHOTS`) and the QA account. It uses only
+Prexu QA Detail copies 2199 and 2200 in section 5, refusing non-pristine fixtures.
+It matches the first to Dark Skies (2013), matches the second to the same film,
+and checks the surviving detail route, persisted GUID, two media versions and
+404 for the deleted source key. Each Apply gets two immediate clicks. Cleanup
+splits the versions, unmatches both and restores their titles/year; a split may
+assign a new ratingKey. The report must pass `native-match-normal`,
+`native-match-merged` and `native-match-restored` before acceptance.
+
 ## Coverage and boundaries
 
 - `run.mjs`: real Plex-backed browser session restore, browse/search/detail
