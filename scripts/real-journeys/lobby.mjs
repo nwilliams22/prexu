@@ -237,6 +237,9 @@ try {
       await sleep(1000);
     }
     await clients[0].revealControls();
+    // Pointer input reaches React asynchronously; wait for the avatar row
+    // before measuring the stack on a newly revealed playback chrome.
+    await until(() => host.evaluate(() => !!document.querySelector('.wt-participants')));
     const layout = await host.evaluate(() => {
       const box = el => { const r = el?.getBoundingClientRect(); return r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
       return { avatars: box(document.querySelector('.wt-participants')), prompt: box(document.querySelector('[data-testid="quality-fallback-prompt"]')),
