@@ -82,7 +82,8 @@ async function run() {
     await request(`/library/sections?${params}`, 'POST');
     sectionId = (await request('/library/sections')).Directory.find(section => section.title === sectionName)?.key;
     if (!sectionId) throw new Error('fixture library missing');
-    await request(`/library/sections/${sectionId}/refresh`, 'GET');
+    const scan = await timedFetch(`${server.uri}/library/sections/${sectionId}/refresh`, { headers });
+    if (!scan.ok) throw new Error('fixture scan failed');
     await until(async () => {
       originals = (await request(`/library/sections/${sectionId}/all`)).Metadata ?? [];
       return originals.length === 2;
