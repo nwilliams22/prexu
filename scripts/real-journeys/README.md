@@ -36,14 +36,16 @@ slice reports as well as the required-row verdict. Attach it to the task;
 ## Fix Match merge acceptance
 
 `PREXU_JOURNEY_ACTOR=1 PREXU_JOURNEY_MATCH_MERGE=1` runs a real apply journey
-with screenshots (`PREXU_JOURNEY_SCREENSHOTS`) and the QA account. It uses only
-Prexu QA Detail copies 2199 and 2200 in section 5, refusing non-pristine fixtures.
-It matches the first to Dark Skies (2013), matches the second to the same film,
-and checks the surviving detail route, persisted GUID, two media versions and
-404 for the deleted source key. Each Apply gets two immediate clicks. Cleanup
-splits the versions, unmatches both and restores their titles/year; a split may
-assign a new ratingKey. The report must pass `native-match-normal`,
-`native-match-merged` and `native-match-restored` before acceptance.
+with screenshots (`PREXU_JOURNEY_SCREENSHOTS`) and the QA account. It creates a
+temporary "Prexu QA Match Merge" movie library pointing at the two existing QA
+MP4 HEVC10 fixture directories (keys 14 and 15 in Movies). The original libraries
+and media files are unchanged. It matches the first copy to Dark Skies (2013),
+matches the second to the same film, and checks the surviving detail route,
+persisted GUID, two media versions and 404 for the deleted source key. Each Apply
+gets two immediate clicks. Cleanup removes only the temporary library, never
+media files. The report must pass `native-match-normal`, `native-match-merged`
+and `native-match-restored` before acceptance. An existing temporary library
+with this name stops the journey so another run's work is never deleted.
 
 ## Coverage and boundaries
 

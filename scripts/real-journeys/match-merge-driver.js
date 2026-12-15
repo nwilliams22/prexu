@@ -1,4 +1,4 @@
-/** Real QA-only Fix Match apply/merge journey. Restores the two test copies. */
+/** Real QA-only Fix Match apply/merge journey. Removes its temporary library without deleting media. */
 import { getAuth, getServer, saveRelayUrl } from '/src/services/storage/index.ts';
 import { getServerHeaders, timedFetch } from '/src/services/plex-api.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
@@ -55,7 +55,8 @@ async function apply(key, destination, stage, title) {
   await emit(stage);
 }
 async function run() {
-  let originals = [], touched = false, stage = 'native-login', failed = false;
+  let originals = [], sectionId, stage = 'native-login', failed = false;
+  const sectionName = 'Prexu QA Match Merge';
   try {
     await saveRelayUrl('ws://127.0.0.1:1/ws');
     await until(() => buttons().some(b => b.textContent.includes('Sign in with Plex')), 'login');
@@ -69,16 +70,24 @@ async function run() {
     headers = await getServerHeaders(server.accessToken);
     await emit(stage);
     await fetch(`${endpoint}/resize`, { method: 'POST' });
-    // Select by synthetic title, not unstable ratingKey (split assigns new keys).
-    const items = (await request('/library/sections/5/all')).Metadata;
-    for (const suffix of ['2199', '2200']) {
-      const candidate = items.find(x => x.title === `Prexu QA Detail ${suffix} (2002)`);
-      if (!candidate || !candidate.guid.startsWith('com.plexapp.agents.none://')) throw new Error('fixture not pristine');
-      const item = await metadata(candidate.ratingKey);
-      if (item.Media.length !== 1) throw new Error('fixture media count');
-      originals.push(item);
+    const sections = (await request('/library/sections')).Directory;
+    if (sections.some(section => section.title === sectionName)) throw new Error('fixture library already exists');
+    const params = new URLSearchParams({ name: sectionName, type: 'movie', agent: 'tv.plex.agents.movie', scanner: 'Plex Movie', language: 'en-US' });
+    for (const key of ['14', '15']) {
+      const source = await metadata(key);
+      if (!source.title.startsWith('Prexu QA MP4 HEVC10')) throw new Error('fixture source mismatch');
+      const file = source.Media[0].Part[0].file;
+      params.append('location', file.slice(0, file.lastIndexOf('/')));
     }
-    touched = true;
+    await request(`/library/sections?${params}`, 'POST');
+    sectionId = (await request('/library/sections')).Directory.find(section => section.title === sectionName)?.key;
+    if (!sectionId) throw new Error('fixture library missing');
+    await request(`/library/sections/${sectionId}/refresh`, 'GET');
+    await until(async () => {
+      originals = (await request(`/library/sections/${sectionId}/all`)).Metadata ?? [];
+      return originals.length === 2;
+    }, 'fixture scan', 120000);
+    if (!originals.every(item => item.title.startsWith('Prexu QA'))) throw new Error('fixture titles');
     stage = 'native-match-normal';
     await apply(originals[0].ratingKey, originals[0].ratingKey, stage, originals[0].title);
     stage = 'native-match-merged';
@@ -90,25 +99,11 @@ async function run() {
     failed = true;
     await emit(stage, 'FAIL');
   } finally {
-    if (touched) {
+    if (sectionId) {
       try {
-        const survivor = await metadata(originals[0].ratingKey);
-        if (survivor.Media.length > 1) await request(`/library/metadata/${survivor.ratingKey}/split`, 'PUT');
-        const items = (await request('/library/sections/5/all')).Metadata;
-        for (const original of originals) {
-          // Resolve by media identity after split, where the old key was deleted.
-          let restored;
-          for (const candidate of items.filter(x => x.guid === guid || x.ratingKey === original.ratingKey || x.title === original.title)) {
-            const item = await metadata(candidate.ratingKey);
-            if (item.Media.some(media => media.Part?.[0]?.file === original.Media[0].Part[0].file)) { restored = item; break; }
-          }
-          if (!restored) throw new Error('restore item missing');
-          await request(`/library/metadata/${restored.ratingKey}/unmatch`, 'PUT');
-          const params = new URLSearchParams({ type: '1', id: restored.ratingKey, 'title.value': original.title, 'title.locked': '1', 'year.value': String(original.year ?? 2002), 'year.locked': '1' });
-          await request(`/library/sections/5/all?${params}`, 'PUT');
-          const check = await metadata(restored.ratingKey);
-          if (check.title !== original.title || check.Media.length !== 1) throw new Error('restore verification');
-        }
+        await request(`/library/sections/${sectionId}`, 'DELETE');
+        const sections = (await request('/library/sections')).Directory;
+        if (sections.some(section => section.key === sectionId)) throw new Error('fixture library remains');
         report.restored = true;
         await emit('native-match-restored');
       } catch { failed = true; await emit('native-match-restored', 'FAIL'); }
