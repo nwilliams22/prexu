@@ -175,6 +175,8 @@ async function run() {
           check('no-index-time-only', !document.querySelector('.pc-seek-preview img'));
           check('no-index-no-fetch', indexRequests().length === before);
         }
+        // Image load and React layout precede the WebKit compositor paint.
+        await sleep(800);
         await shot(indexed ? `scrub-index-${fraction * 100}` : 'scrub-no-index');
       }
       report[stage] = { requests: indexRequests().length - before };
