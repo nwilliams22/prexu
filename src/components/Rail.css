@@ -332,6 +332,24 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-1) 75%, transparent),
     0 6px 20px rgb(0 0 0 / 0.35);
 }
+/* WebKitGTK's CSS border produces an uneven thin edge around these small
+   curves. Stroke the 70 x 38 navigation pill as one vector contour instead;
+   keep the transparent border for identical layout and the outer contrast ring. */
+.shell-nav-pill {
+  position: relative;
+  border-color: transparent;
+}
+.shell-nav-outline {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  fill: none;
+  stroke: var(--text-1);
+  stroke-opacity: 0.72;
+  stroke-width: 1px;
+}
 :root[data-fx-blur="off"] .shell-pill {
   background: var(--bg-1);
 }

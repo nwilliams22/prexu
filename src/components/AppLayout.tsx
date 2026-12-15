@@ -347,7 +347,10 @@ function AppLayout() {
                 <Menu size={20} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
-            <div className="shell-pill" style={styles.navPill}>
+            <div className="shell-pill shell-nav-pill" style={styles.navPill}>
+              <svg className="shell-nav-outline" viewBox="0 0 70 38" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <rect x="0.5" y="0.5" width="69" height="37" rx="18.5" />
+              </svg>
               <NavButtons />
             </div>
           </div>
