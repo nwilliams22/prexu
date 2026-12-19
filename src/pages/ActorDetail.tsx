@@ -9,6 +9,7 @@ import { usePlexPersonData } from "../hooks/usePlexPersonData";
 import { pickKnownFor } from "../services/plex-people";
 import { useFrequentCollaborators } from "../hooks/useFrequentCollaborators";
 import { useDelayedFlag } from "../hooks/useDelayedFlag";
+import { findActorServerItem } from "../utils/actor-server-match";
 import { calcAge, getYear } from "../utils/actor-helpers";
 import { getImageUrl } from "../services/plex-library";
 import { useBackdropWidth } from "../hooks/useBackdropWidth";
@@ -139,33 +140,30 @@ function ActorDetailView({
 
   const photoSize = mobile ? 140 : tablet ? 200 : 260;
 
-  const findServerItem = (title: string, plexId?: string): PlexMediaItem | null =>
-    (plexId ? plex.serverIdMap.get(plexId) : undefined) ??
-    plex.serverItemMap.get(title.toLowerCase()) ??
-    null;
+  const findServerItem = (title: string, type: string, year: number | null, plexId?: string) =>
+    findActorServerItem(plex.serverIdMap, [...plex.movies, ...plex.shows], { title, type, year, plexId });
 
   // Filmography: Plex's credits when Plex knows the person, else TMDb's.
   const filmography = useMemo<FilmographyEntry[]>(() => {
-    const serverItem = (title: string, plexId?: string) =>
-      (plexId ? plex.serverIdMap.get(plexId) : undefined) ??
-      plex.serverItemMap.get(title.toLowerCase()) ??
-      null;
+    const serverItem = (title: string, type: string, year: number | null, plexId?: string) =>
+      findActorServerItem(plex.serverIdMap, [...plex.movies, ...plex.shows], { title, type, year, plexId });
     if (plexPerson.credits.length > 0) {
       return plexPerson.credits.map((c) => ({
         key: `plex-${c.id}`,
         title: c.title,
         year: c.year ?? 0,
         role: c.role,
-        serverItem: serverItem(c.title, c.id),
-        discoverPath: null,
+        serverItem: serverItem(c.title, c.type, c.year, c.id),
+        discoverPath: `/discover/plex/${c.type}/${encodeURIComponent(c.id)}`,
       }));
     }
-    const seen = new Set<number>();
+    const seen = new Set<string>();
     return tmdb.credits
       .filter((c) => c.character)
       .filter((c) => {
-        if (seen.has(c.id)) return false;
-        seen.add(c.id);
+        const key = `${c.media_type}-${c.id}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
         return true;
       })
       .map((c) => {
@@ -175,11 +173,11 @@ function ActorDetailView({
           title,
           year: getYear(c.release_date ?? c.first_air_date),
           role: c.character ?? null,
-          serverItem: serverItem(title),
+          serverItem: serverItem(title, c.media_type, getYear(c.release_date ?? c.first_air_date)),
           discoverPath: `/discover/${c.media_type}/${c.id}`,
         };
       });
-  }, [plexPerson.credits, tmdb.credits, plex.serverIdMap, plex.serverItemMap]);
+  }, [plexPerson.credits, tmdb.credits, plex.serverIdMap, plex.movies, plex.shows]);
   const filmographyCount = filmography.length;
 
   // Known For: Plex's most-rated credits, else TMDb's most popular.
@@ -191,15 +189,15 @@ function ActorDetailView({
         subtitle: (c.role ?? (c.type === "show" ? "TV" : "")) + (c.year ? ` · ${c.year}` : ""),
         imageUrl: viaServer(c.thumb, 300, 450) ?? "",
         target: (() => {
-          const item = findServerItem(c.title, c.id);
-          return item ? `/item/${item.ratingKey}` : null;
+          const item = findServerItem(c.title, c.type, c.year, c.id);
+          return item ? `/item/${item.ratingKey}` : `/discover/plex/${c.type}/${encodeURIComponent(c.id)}`;
         })(),
       }));
     }
     return tmdb.knownFor.map((c) => {
       const title = c.title ?? c.name ?? "";
       const year = getYear(c.release_date ?? c.first_air_date);
-      const item = findServerItem(title);
+      const item = findServerItem(title, c.media_type, year);
       return {
         key: `kf-${c.id}-${c.media_type}`,
         title,
@@ -210,9 +208,9 @@ function ActorDetailView({
         target: item ? `/item/${item.ratingKey}` : `/discover/${c.media_type}/${c.id}`,
       };
     });
-    // findServerItem reads only the two maps listed here.
+    // findServerItem reads the identity map and item lists listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plexKnownFor, tmdb.knownFor, plex.serverIdMap, plex.serverItemMap, server]);
+  }, [plexKnownFor, tmdb.knownFor, plex.serverIdMap, plex.movies, plex.shows, server]);
 
   const bio = person?.summary ?? tmdbDetail?.biography ?? null;
   const bioTruncated = bio && bio.length > 400 && !bioExpanded;

@@ -1,5 +1,5 @@
 import { render, screen, act, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import ActorDetail from "./ActorDetail";
 
 const mockTmdb = vi.fn();
@@ -29,11 +29,14 @@ vi.mock("../services/plex-library", () => ({
   getImageUrl: (_uri: string, _tok: string, path: string) => (path ? `transcode:${path}` : ""),
 }));
 
+function Destination() { return <div data-testid="destination">{useLocation().pathname}</div>; }
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/actor/Some%20Actor"]}>
       <Routes>
         <Route path="/actor/:actorName" element={<ActorDetail />} />
+        <Route path="*" element={<Destination />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -225,10 +228,9 @@ describe("ActorDetail without a relay (BAD-645)", () => {
     const matched = film.getByText("Renamed On Plex").closest("[role=button]");
     expect(matched).not.toBeNull();
     expect(matched).toHaveTextContent("On Server");
-    // Not on the server and no TMDb: plain row, no Request badge.
-    const missing = film.getByText("Not Here").parentElement!;
-    expect(missing.getAttribute("role")).toBeNull();
-    expect(missing).not.toHaveTextContent("Request");
+    // Off-server Plex credits remain navigable without TMDb.
+    const missing = film.getByText("Not Here").closest("[role=button]");
+    expect(missing).not.toBeNull();
     expect(screen.queryByTestId("actor-details-unavailable")).toBeNull();
     expect(screen.getByRole("img", { name: "Some Actor" })).toHaveAttribute(
       "src",
@@ -308,6 +310,7 @@ describe("ActorDetail first-visit latency (BAD-712)", () => {
       >
         <Routes>
           <Route path="/actor/:actorName" element={<ActorDetail />} />
+        <Route path="*" element={<Destination />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -327,9 +330,36 @@ describe("ActorDetail first-visit latency (BAD-712)", () => {
       >
         <Routes>
           <Route path="/actor/:actorName" element={<ActorDetail />} />
+        <Route path="*" element={<Destination />} />
         </Routes>
       </MemoryRouter>,
     );
     expect(photo()).toHaveAttribute("src", "transcode:/library/metadata/9/thumb");
   });
+});
+
+
+describe("Plex credit navigation", () => {
+  beforeEach(() => {
+    mockCollaborators.mockReturnValue([]);
+    mockTmdb.mockReturnValue({ ...EMPTY_TMDB, unavailable: true, isLoading: true });
+    mockPlex.mockReturnValue(plexWithServerItems());
+  });
+
+  for (const surface of ["Known For", "Filmography"]) {
+    for (const owned of [true, false]) {
+      it(`${surface} opens ${owned ? "library" : "Plex details"} while relay never answers`, () => {
+        mockPlexPerson.mockReturnValue({ ...EMPTY_PLEX_PERSON, credits: [{
+          id: owned ? "abc123" : "remake", title: "Server Movie", type: "movie",
+          year: owned ? 2020 : 2025, role: "Lead", thumb: "https://example.test/poster.jpg", ratingCount: 10,
+        }] });
+        renderPage();
+        const heading = screen.getByText(surface);
+        const section = surface === "Known For" ? heading.parentElement!.parentElement! : heading.parentElement!;
+        const card = within(section).getByText("Server Movie").closest("[role=button]")!;
+        act(() => { (card as HTMLElement).click(); });
+        expect(screen.getByTestId("destination")).toHaveTextContent(owned ? "/item/101" : "/discover/plex/movie/remake");
+      });
+    }
+  }
 });

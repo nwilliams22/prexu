@@ -26,13 +26,13 @@ export interface UseRequestSubmissionReturn {
   targetServer: PlexServer | undefined;
 }
 
-export function useRequestSubmission(): UseRequestSubmissionReturn {
+export function useRequestSubmission(initialSelection?: TmdbSearchResult): UseRequestSubmissionReturn {
   const { authToken } = useAuth();
   const { submitRequest } = useContentRequests();
 
   const [servers, setServers] = useState<PlexServer[]>([]);
   const [selectedServerId, setSelectedServerId] = useState<string>("");
-  const [selected, setSelected] = useState<TmdbSearchResult | null>(null);
+  const [selected, setSelected] = useState<TmdbSearchResult | null>(initialSelection ?? null);
   const [submitted, setSubmitted] = useState(false);
 
   // Fetch all servers the user has access to

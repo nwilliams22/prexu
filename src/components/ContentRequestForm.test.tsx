@@ -23,6 +23,7 @@ const mockSubmitRequest = vi.fn();
 vi.mock("../hooks/useContentRequests", () => ({
   useContentRequests: vi.fn(() => ({
     submitRequest: mockSubmitRequest,
+    isRelayConnected: true,
   })),
 }));
 
@@ -191,4 +192,18 @@ describe("ContentRequestForm", () => {
       expect(dialog).toHaveAttribute("aria-modal", "true");
     });
   });
+});
+
+it("uses the metadata identity without a TMDb search when requests are connected", async () => {
+  vi.clearAllMocks();
+  mockIsTmdbAvailable.mockResolvedValue(false);
+  const user = userEvent.setup();
+  render(<ContentRequestForm onClose={vi.fn()} initialSelection={{
+    id: 15655, media_type: "tv", name: "Knight Rider (2008)", original_name: "Knight Rider (2008)",
+    first_air_date: "2008", overview: "A new KITT.", poster_path: null, backdrop_path: null, vote_average: 0, popularity: 0,
+  }} />);
+  expect(screen.getByRole("dialog", { name: "Confirm request" })).toHaveTextContent("2008 · TV Show");
+  await user.click(screen.getByRole("button", { name: "Submit Request" }));
+  expect(mockSubmitRequest).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 15655, title: "Knight Rider (2008)", year: "2008", mediaType: "tv" }));
+  expect(mockIsTmdbAvailable).not.toHaveBeenCalled();
 });

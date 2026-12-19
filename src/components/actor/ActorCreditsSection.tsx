@@ -10,7 +10,7 @@ export interface FilmographyEntry {
   role: string | null;
   /** The matching item on the user's server, if any. */
   serverItem: PlexMediaItem | null;
-  /** In-app page for titles not on the server (TMDb-backed), if any. */
+  /** In-app page for titles not on the server (Plex or TMDb metadata), if any. */
   discoverPath: string | null;
 }
 

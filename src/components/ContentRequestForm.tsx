@@ -4,6 +4,7 @@
  */
 
 import { useRef, useEffect } from "react";
+import { useContentRequests } from "../hooks/useContentRequests";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useBreakpoint, isMobile } from "../hooks/useBreakpoint";
 import { useTmdbSearch } from "../hooks/useTmdbSearch";
@@ -11,23 +12,26 @@ import { useRequestSubmission } from "../hooks/useRequestSubmission";
 import { getTmdbImageUrl, isValidImdbId } from "../services/tmdb";
 import TmdbSearchResults from "./requests/TmdbSearchResults";
 import RequestSubmittedState from "./requests/RequestSubmittedState";
-import type { TmdbMovie, TmdbTvShow } from "../types/content-request";
+import type { TmdbMovie, TmdbTvShow, TmdbSearchResult } from "../types/content-request";
 
 interface ContentRequestFormProps {
   onClose: () => void;
   initialQuery?: string;
+  initialYear?: string;
+  initialSelection?: TmdbSearchResult;
   initialMediaType?: "movie" | "tv";
 }
 
-function ContentRequestForm({ onClose, initialQuery, initialMediaType }: ContentRequestFormProps) {
+function ContentRequestForm({ onClose, initialQuery, initialMediaType, initialYear, initialSelection }: ContentRequestFormProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   useFocusTrap(panelRef, true);
 
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
 
-  const search = useTmdbSearch({ initialQuery, initialMediaType });
-  const submission = useRequestSubmission();
+  const search = useTmdbSearch({ initialQuery, initialMediaType, initialYear, disabled: !!initialSelection });
+  const submission = useRequestSubmission(initialSelection);
+  const { isRelayConnected } = useContentRequests();
 
   // Close on Escape
   useEffect(() => {
@@ -51,12 +55,12 @@ function ContentRequestForm({ onClose, initialQuery, initialMediaType }: Content
   };
 
   const handleSubmit = () => {
-    submission.handleSubmit(search.imdbInput);
+    if (isRelayConnected) submission.handleSubmit(search.imdbInput);
   };
 
   // ── Render ──
 
-  if (search.tmdbLoading) {
+  if (!initialSelection && search.tmdbLoading) {
     return (
       <div style={styles.backdrop} onClick={onClose}>
         <div ref={panelRef} style={{ ...styles.panel, ...(mobile ? styles.panelMobile : {}) }} onClick={(e) => e.stopPropagation()}>
@@ -66,11 +70,12 @@ function ContentRequestForm({ onClose, initialQuery, initialMediaType }: Content
     );
   }
 
-  if (!search.tmdbReady) {
+  if (!initialSelection && !search.tmdbReady) {
     return (
       <div style={styles.backdrop} onClick={onClose}>
         <div ref={panelRef} style={{ ...styles.panel, ...(mobile ? styles.panelMobile : {}) }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Content request">
           <h2 style={styles.title}>Requests aren&apos;t set up</h2>
+          {initialQuery && <p>{initialQuery} · {initialYear} · {initialMediaType === "tv" ? "TV Show" : "Movie"}</p>}
           <p style={styles.description}>
             Searching for new titles needs a Prexu relay with a TMDb API key,
             and this server doesn&apos;t have one. The server owner can set one up.
@@ -130,6 +135,7 @@ function ContentRequestForm({ onClose, initialQuery, initialMediaType }: Content
               )}
             </div>
           </div>
+          {!isRelayConnected && <p role="status">Requests are unavailable while the relay is disconnected.</p>}
           {/* Server picker -- shown when user has access to multiple servers */}
           {submission.servers.length > 1 && (
             <div style={styles.serverPickerRow}>
@@ -151,17 +157,17 @@ function ContentRequestForm({ onClose, initialQuery, initialMediaType }: Content
 
           <div style={styles.buttonRow}>
             <button
-              onClick={() => submission.setSelected(null)}
+              onClick={() => initialSelection ? onClose() : submission.setSelected(null)}
               style={styles.backButton}
             >
-              Back
+              {initialSelection ? "Close" : "Back"}
             </button>
             <button
               onClick={handleSubmit}
-              disabled={submission.servers.length > 1 && !submission.selectedServerId}
+              disabled={!isRelayConnected || (submission.servers.length > 1 && !submission.selectedServerId)}
               style={{
                 ...styles.submitButton,
-                ...(submission.servers.length > 1 && !submission.selectedServerId ? styles.buttonDisabled : {}),
+                ...(!isRelayConnected || (submission.servers.length > 1 && !submission.selectedServerId) ? styles.buttonDisabled : {}),
               }}
             >
               Submit Request
@@ -177,6 +183,7 @@ function ContentRequestForm({ onClose, initialQuery, initialMediaType }: Content
       <div ref={panelRef} style={{ ...styles.panel, ...(mobile ? styles.panelMobile : {}) }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Request content">
         <h2 style={styles.title}>Request Content</h2>
 
+        {initialYear && <p>Requested title: {initialQuery} · {initialYear} · {initialMediaType === "tv" ? "TV Show" : "Movie"}</p>}
         {/* Mode toggle */}
         <div style={styles.tabRow}>
           <button

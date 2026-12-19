@@ -1186,3 +1186,8 @@ an index. Generate the Pattern fixture's BIF on the QA server before running;
 the driver deliberately fails if either fixture has the wrong index state.
 It checks no index requests before hover, selected-part millisecond offsets,
 loaded images, and time-only fallback. Reports never include authenticated URLs.
+
+The actor journey also opens David Hasselhoff's **Knight Rider (2008)** through
+Known For and Filmography, checks Plex's exact show details and year, and opens
+the prefilled request confirmation. With no relay, submission must be disabled
+with an explanation. It closes the form without submitting any request.

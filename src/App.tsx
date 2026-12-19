@@ -225,6 +225,7 @@ function AppRoutes() {
           <Route path="/playlist/:playlistKey" element={<PlaylistDetail />} />
           <Route path="/search" element={<SearchResults />} />
           <Route path="/actor/:actorName" element={<ActorDetail />} />
+          <Route path="/discover/plex/:mediaType/:plexId" element={<DiscoverDetail />} />
           <Route path="/discover/:mediaType/:tmdbId" element={<DiscoverDetail />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/downloads" element={<Downloads />} />

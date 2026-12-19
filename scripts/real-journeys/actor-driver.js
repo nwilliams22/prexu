@@ -64,6 +64,36 @@ async function run() {
     await shot('actor-plex-person' + suffix);
     await emit(stage);
 
+    // Exact reported regression: both actor surfaces open Plex details with
+    // the relay disconnected. Open the confirmation, never submit a request.
+    for (const surface of ['Known For', 'Filmography']) {
+      stage = surface === 'Known For' ? 'native-actor-off-server-known' : 'native-actor-off-server-filmography';
+      go('/actor/David%20Hasselhoff');
+      let credit;
+      await until(() => {
+        const heading = [...document.querySelectorAll('main h2,main h3')]
+          .find(el => el.offsetParent !== null && el.textContent === surface);
+        const section = surface === 'Known For' ? heading?.parentElement?.parentElement : heading?.parentElement;
+        credit = [...(section?.querySelectorAll('[role="button"]') ?? [])]
+          .find(el => el.textContent.includes('Knight Rider (2008)'));
+        return Boolean(credit);
+      });
+      credit.click();
+      await until(() => location.pathname === '/discover/plex/show/5d9c0860ba6eb9001fba2048' &&
+        [...document.querySelectorAll('main h1')].some(el => el.offsetParent !== null && el.textContent === 'Knight Rider (2008)'));
+      if (!mainText().includes('2008') || !mainText().includes('Knight Industries Three Thousand')) throw new Error('wrong-title-details');
+      await sleep(1500);
+      await shot(surface === 'Known For' ? 'actor-off-server-details' : 'actor-off-server-filmography');
+      buttons().find(b => b.offsetParent !== null && b.textContent.includes('Request this show')).click();
+      await until(() => document.querySelector('[role="dialog"][aria-label="Confirm request"]'));
+      const dialog = document.querySelector('[role="dialog"][aria-label="Confirm request"]');
+      if (!dialog.textContent.includes('Knight Rider (2008)') || !dialog.textContent.includes('2008 · TV Show')) throw new Error('request-not-prefilled');
+      if (!relayUp && (!dialog.textContent.includes('Requests are unavailable') || ![...dialog.querySelectorAll('button')].find(b => b.textContent.includes('Submit Request'))?.disabled)) throw new Error('unavailable-not-explained');
+      await shot('actor-off-server-request');
+      [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Close').click();
+      await emit(stage);
+    }
+
     // 2. A name only the QA server knows: on-server rows render and are
     //    clickable; the missing details are a muted note, not an error.
     stage = 'native-actor-on-server';

@@ -41,6 +41,8 @@ export interface UseTmdbSearchReturn {
 
 export function useTmdbSearch(opts?: {
   initialQuery?: string;
+  initialYear?: string;
+  disabled?: boolean;
   initialMediaType?: MediaTab;
 }): UseTmdbSearchReturn {
   const [tmdbReady, setTmdbReady] = useState(false);
@@ -56,14 +58,19 @@ export function useTmdbSearch(opts?: {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchVersionRef = useRef(0);
 
+  const disabled = opts?.disabled ?? false;
+  const initialYear = opts?.initialYear;
+  const initialQuery = opts?.initialQuery;
+
   // Check TMDb proxy availability on mount
   useEffect(() => {
+    if (disabled) return;
     (async () => {
       const available = await isTmdbAvailable();
       setTmdbReady(available);
       setTmdbLoading(false);
     })();
-  }, []);
+  }, [disabled]);
 
   // Debounced TMDb search
   useEffect(() => {
@@ -86,7 +93,9 @@ export function useTmdbSearch(opts?: {
             : await searchTmdbTvShows(query.trim());
 
         if (version === searchVersionRef.current) {
-          setResults(data);
+          setResults(initialYear && query === initialQuery ? data.filter(item =>
+            ("release_date" in item ? item.release_date : item.first_air_date)?.startsWith(initialYear),
+          ) : data);
         }
       } catch (err) {
         if (version === searchVersionRef.current) {
@@ -104,7 +113,7 @@ export function useTmdbSearch(opts?: {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, mediaTab, searchMode, tmdbReady]);
+  }, [query, mediaTab, searchMode, tmdbReady, initialYear, initialQuery]);
 
   const clearResults = useCallback(() => setResults([]), []);
   const clearError = useCallback(() => setSearchError(null), []);

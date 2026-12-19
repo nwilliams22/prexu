@@ -2,6 +2,8 @@ import { render, screen, act } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import DiscoverDetail from "./DiscoverDetail";
 
+vi.mock("../hooks/useAuth", () => ({ useAuth: () => ({ authToken: "qa" }) }));
+
 const mockUseAsyncData = vi.fn();
 const mockRefresh = vi.fn();
 

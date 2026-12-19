@@ -1,7 +1,7 @@
 /**
  * DiscoverDetail — detail page for media NOT on the server.
- * Shows TMDB data with a "Request This Content" button instead of Play.
- * Route: /discover/:mediaType/:tmdbId (e.g., /discover/movie/123 or /discover/tv/456)
+ * Shows Plex metadata (or legacy TMDb details) with a request button.
+ * Routes: /discover/plex/:mediaType/:plexId and /discover/:mediaType/:tmdbId
  */
 
 import { useState } from "react";
@@ -9,14 +9,9 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useBreakpoint, isMobile, isTabletOrBelow } from "../hooks/useBreakpoint";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { useDelayedFlag } from "../hooks/useDelayedFlag";
-import {
-  isTmdbAvailable,
-  getTmdbMovieDetail,
-  getTmdbTvDetail,
-  getTmdbImageUrl,
-  type TmdbMovieDetail,
-  type TmdbTvDetail,
-} from "../services/tmdb";
+import { getPlexDiscoverTitle, getTmdbDiscoverTitle } from "../services/discover-detail";
+import { useAuth } from "../hooks/useAuth";
+import ContentRequestForm from "../components/ContentRequestForm";
 import HorizontalRow from "../components/HorizontalRow";
 import ErrorState from "../components/ErrorState";
 import { detailStyles } from "../utils/detail-styles";
@@ -36,11 +31,19 @@ function formatRuntime(minutes: number | null): string {
 }
 
 function DiscoverDetail() {
-  const { mediaType, tmdbId } = useParams<{
+  const { mediaType, tmdbId, plexId } = useParams();
+  return <DiscoverDetailView key={`${plexId ? "plex" : "tmdb"}:${mediaType}:${plexId ?? tmdbId}`} />;
+}
+
+function DiscoverDetailView() {
+  const { mediaType, tmdbId, plexId } = useParams<{
     mediaType: string;
     tmdbId: string;
+    plexId: string;
   }>();
   const navigate = useNavigate();
+  const { authToken } = useAuth();
+  const [requestOpen, setRequestOpen] = useState(false);
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
   const tablet = isTabletOrBelow(bp) && !mobile;
@@ -51,25 +54,14 @@ function DiscoverDetail() {
 
   const { data: detail, isLoading, error, refresh } = useAsyncData(
     async () => {
-      const available = await isTmdbAvailable();
-      if (!available) throw new Error("Details for titles that aren't on your server need a Prexu relay, and none is set up.");
-
-      const id = parseInt(tmdbId!, 10);
-      if (isNaN(id)) throw new Error("Invalid media ID.");
-
-      if (mediaType === "movie") {
-        const result = await getTmdbMovieDetail(id);
-        if (!result) throw new Error("Movie not found.");
-        document.title = `${result.title} - Prexu`;
-        return result as TmdbMovieDetail | TmdbTvDetail;
-      } else {
-        const result = await getTmdbTvDetail(id);
-        if (!result) throw new Error("TV show not found.");
-        document.title = `${result.name} - Prexu`;
-        return result as TmdbMovieDetail | TmdbTvDetail;
-      }
+      if (plexId && !authToken) throw new Error("Sign in to load Plex details.");
+      const result = plexId
+        ? await getPlexDiscoverTitle(authToken!, plexId, mediaType ?? "")
+        : await getTmdbDiscoverTitle(Number(tmdbId), mediaType ?? "");
+      document.title = `${result.title} - Prexu`;
+      return result;
     },
-    [tmdbId, mediaType],
+    [tmdbId ?? "", plexId ?? "", mediaType ?? "", authToken ?? ""],
   );
 
   // Pre-show delay so a fast/cache-warm load never flashes the skeleton
@@ -100,38 +92,14 @@ function DiscoverDetail() {
     );
   }
 
-  // Extract common fields
-  const title = isMovie
-    ? (detail as TmdbMovieDetail).title
-    : (detail as TmdbTvDetail).name;
-  const overview = detail.overview;
-  const tagline = detail.tagline;
-  const genres = detail.genres.map((g) => g.name).join(", ");
-  const voteAverage = detail.vote_average;
-  const posterUrl = getTmdbImageUrl(detail.poster_path, "w500");
-  const backdropUrl = getTmdbImageUrl(detail.backdrop_path, "original");
-  const year = isMovie
-    ? (detail as TmdbMovieDetail).release_date?.slice(0, 4)
-    : (detail as TmdbTvDetail).first_air_date?.slice(0, 4);
-  const runtime = isMovie
-    ? formatRuntime((detail as TmdbMovieDetail).runtime)
-    : null;
-  const seasons = !isMovie
-    ? (detail as TmdbTvDetail).number_of_seasons
-    : null;
-  const episodes = !isMovie
-    ? (detail as TmdbTvDetail).number_of_episodes
-    : null;
-  const status = detail.status;
-  const cast = detail.credits?.cast?.slice(0, 20) ?? [];
-  const directors =
-    detail.credits?.crew?.filter((c) => c.job === "Director") ?? [];
-
-  const handleRequest = () => {
-    navigate(
-      `/requests?q=${encodeURIComponent(title)}&type=${mediaType === "movie" ? "movie" : "tv"}`
-    );
-  };
+  const { title, overview, tagline, voteAverage, posterUrl, backdropUrl, year, seasons, episodes, status, cast, directors } = detail;
+  const genres = detail.genres.join(", ");
+  const runtime = formatRuntime(detail.runtime);
+  const initialSelection = detail.tmdbId ? {
+    id: detail.tmdbId, title, name: title, original_title: title, original_name: title,
+    media_type: detail.type, release_date: year, first_air_date: year,
+    overview, poster_path: detail.posterPath, backdrop_path: null, vote_average: voteAverage, popularity: 0,
+  } : undefined;
 
   const posterWidth = mobile ? 180 : tablet ? 220 : 260;
   const artUrl = backdropUrl ?? posterUrl;
@@ -145,6 +113,13 @@ function DiscoverDetail() {
 
   return (
     <div style={styles.container}>
+      {requestOpen && <ContentRequestForm
+        onClose={() => setRequestOpen(false)}
+        initialQuery={title}
+        initialMediaType={detail.type}
+        initialYear={year}
+        initialSelection={initialSelection}
+      />}
       {/* A · Cinema: sharp art behind the title block. It scrolls with the
           page, so no blur (BAD-639). The poster stands in, darkened, when
           TMDb has no backdrop. No art at all → no tall empty band. */}
@@ -210,8 +185,8 @@ function DiscoverDetail() {
                 </span>
               ))}
               {voteAverage > 0 && (
-                <span style={styles.ratingBadge} aria-label={`TMDB rating ${voteAverage.toFixed(1)}`}>
-                  ★ {voteAverage.toFixed(1)} <span style={styles.ratingLabel}>TMDB</span>
+                <span style={styles.ratingBadge} aria-label={`${detail.ratingSource} rating ${voteAverage.toFixed(1)}`}>
+                  ★ {voteAverage.toFixed(1)} <span style={styles.ratingLabel}>{detail.ratingSource}</span>
                 </span>
               )}
             </div>
@@ -221,11 +196,11 @@ function DiscoverDetail() {
 
           {directors.length > 0 && (
             <p style={styles.directorsHero}>
-              Directed by {directors.map((d) => d.name).join(", ")}
+              Directed by {directors.join(", ")}
             </p>
           )}
 
-          <button style={styles.requestButton} onClick={handleRequest}>
+          <button style={styles.requestButton} onClick={() => setRequestOpen(true)}>
             <svg
               width={20}
               height={20}
@@ -239,7 +214,7 @@ function DiscoverDetail() {
             >
               <path d="M12 5v14M5 12h14" />
             </svg>
-            Request This Content
+            {isMovie ? "Request this movie" : "Request this show"}
           </button>
         </div>
       </div>
@@ -259,9 +234,7 @@ function DiscoverDetail() {
           <div style={styles.section}>
             <HorizontalRow title="Cast">
               {cast.map((person) => {
-                const imgUrl = person.profile_path
-                  ? getTmdbImageUrl(person.profile_path, "w185")
-                  : null;
+                const imgUrl = person.imageUrl;
                 const key = `${person.id}-${person.character}`;
                 const isHovered = hoveredCast === key;
                 return (
@@ -348,8 +321,7 @@ function DiscoverDetail() {
             <line x1="12" y1="8" x2="12.01" y2="8" />
           </svg>
           <p style={styles.noticeText}>
-            This {isMovie ? "movie" : "TV show"} is not on any of the servers
-            you have access to. You can request it to be added.
+            This {isMovie ? "movie" : "TV show"} is not on your selected server. You can request it to be added.
           </p>
         </div>
       </div>
