@@ -13,6 +13,7 @@ export function screenSize() {
   return size;
 }
 export function nativeClient(token, relayUrl) {
+  const wakeMode = process.env.PREXU_JOURNEY_WATCH_WAKE === '1';
   const endpoint = `/__relay_guest/${randomBytes(24).toString('hex')}`;
   const commands = [], pending = new Map(), children = [];
   let nextId = 0, generation = 0, root, linked = false, openAttempted = false, linkStatus = 0, clientIdentifier, startup = {};
@@ -143,7 +144,8 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
       displayNumber = number;
       const env={}; for(const key of ['PATH','LANG','LD_LIBRARY_PATH',...(process.env.PREXU_JOURNEY_PASS_ENV||'').split(',').filter(Boolean)]) if(process.env[key]) env[key]=process.env[key];
       Object.assign(env,{PATH:`${root}/bin:${env.PATH}`,HOME:root,XDG_CONFIG_HOME:`${root}/config`,XDG_DATA_HOME:`${root}/data`,XDG_CACHE_HOME:`${root}/cache`,XDG_RUNTIME_DIR:root,DISPLAY:`:${number}`,GDK_BACKEND:'x11',LIBGL_ALWAYS_SOFTWARE:'1'});
-      const app=spawn('dbus-run-session',['--',resolve(process.env.PREXU_JOURNEY_APP || 'src-tauri/target/debug/prexu'), ...(inviteLink ? [inviteLink] : [])],{env,detached:true,stdio:'ignore'});children.push(app);app.on('error',()=>{});
+      const appArgs = [resolve(process.env.PREXU_JOURNEY_APP || 'src-tauri/target/debug/prexu'), ...(inviteLink ? [inviteLink] : [])];
+      const app=spawn('dbus-run-session',['--', ...(wakeMode ? ['/usr/bin/python3', resolve('scripts/real-journeys/wake-portal.py'), `${root}/wake.json`] : []), ...appArgs],{env,detached:true,stdio:'ignore'});children.push(app);app.on('error',()=>{});
       await until(()=>authenticated,100000);
       if (screenSize() !== '1280x800') {
         // Fill the larger screen (no window manager under Xvfb).
@@ -182,6 +184,17 @@ void (async () => { if (window.__TAURI_INTERNALS__) {
       if (!displayNumber) throw Error("native-not-started");
       const result = spawnSync("import", ["-display", `:${displayNumber}`, "-window", "root", path], { stdio: "ignore" });
       if (result.status !== 0) throw Error("native-screenshot");
+    },
+    async wakeState() {
+      if (!wakeMode || !root) throw Error('wake-not-started');
+      return JSON.parse(await readFile(`${root}/wake.json`, 'utf8'));
+    },
+    async closeWindow() {
+      if (!displayNumber) throw Error('native-not-started');
+      const env = { PATH: process.env.PATH, DISPLAY: `:${displayNumber}` };
+      const id = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '^Prexu$'], { env, encoding: 'utf8', timeout: 1000 }).stdout?.trim().split('\n').at(-1);
+      if (!/^\d+$/.test(id || '')) throw Error('native-window');
+      if (spawnSync('/usr/bin/python3', [resolve('scripts/real-journeys/wake-close.py'), id], { env, timeout: 1000 }).status !== 0) throw Error('native-close');
     },
     async close() {
       let clean=true;

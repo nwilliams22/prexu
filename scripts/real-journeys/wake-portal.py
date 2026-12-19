@@ -61,7 +61,7 @@ def owner_changed(owner, old, new):
                 request.close('disconnect')
 bus.add_signal_receiver(owner_changed, signal_name='NameOwnerChanged', dbus_interface='org.freedesktop.DBus')
 save('ready')
-process = subprocess.Popen([app])
+process = subprocess.Popen([app, *sys.argv[3:]])
 loop = GLib.MainLoop()
 def check():
     if process.poll() is None:

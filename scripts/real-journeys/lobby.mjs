@@ -1,4 +1,5 @@
 /** Two real native clients, QA-only identities/media, production relay and UI actions. */
+import { verifyWatchWake } from './wake-lobby.mjs';
 import { nativeClient, screenSize } from './native-client.mjs';
 import { createServer } from 'vite';
 import { createServer as socketServer } from 'node:net';
@@ -7,6 +8,8 @@ import { writeFile, readFile, mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 const rows = [], accounts = [], clients = [];
+const wakeMode = process.env.PREXU_JOURNEY_WATCH_WAKE === '1';
+const wakeFacts = [];
 const cacheDir = resolve(`.journey-cache/node_modules/.vite-${randomUUID()}`);
 let diagnostic, operation = "setup";
 let vite, relay, stage = 'prerequisites', active = 0, touched = false, applicationSha256;
@@ -198,6 +201,7 @@ try {
   const before = await observe(host); await sleep(3000); const after = await observe(host);
   check(!before.playing && !after.playing && Math.abs(after.time - before.time) < .1 && after.lobby);
   operation = 'capture-host-lobby'; await screenshot(0, 'host-lobby-no-show'); add(stage, 'PASS');
+  if (wakeMode) for (const client of clients) check((await client.wakeState()).active === 0);
   stage = 'lobby-resend';
   await host.getByRole('button', { name: `Resend invite to ${accounts[1].user.username}` }).click();
   await guest.getByRole('button', { name: 'Join Session' }).waitFor();
@@ -220,6 +224,10 @@ try {
   // Guest subtitles with the chrome shown must sit above the bar (prexu-yox2).
   await clients[1].revealControls(); await screenshot(1, 'guest-controls-shown');
   await clients[0].revealControls(); await screenshot(0, 'host-participant-overlay'); add(stage, 'PASS');
+  if (wakeMode) {
+    await verifyWatchWake({ clients, observe, until, check, screenshot, createLobby, facts: wakeFacts,
+      setStage: value => { stage = value; operation = value; }, add });
+  } else {
   if (process.env.PREXU_JOURNEY_LOBBY_QUALITY_PROMPT === '1') {
     // prexu-ktct: force the dropped-frame offer up with synthetic player://perf
     // samples (half the frames dropped) and require it to stack below the
@@ -467,6 +475,7 @@ try {
   await host.getByRole('button', { name: 'Stop' }).click();
   }
   }
+  }
 } catch {
   add(stage, 'NOT_VERIFIED');
   diagnostic = [];
@@ -482,7 +491,8 @@ try {
 finally {
   let clean = true;
   for (const client of clients) {
-    try { await client.page.evaluate(async () => { const p = (await import('/src/services/probe-live.ts')).probeLive.player; if (p) await p.stop(); }); } catch { /* Startup may not have reached the driver. */ }
+    try { if (!wakeMode || !(await client.wakeState()).events.some(e => e.action === 'app-exit')) await client.page.evaluate(async () => { const p = (await import('/src/services/probe-live.ts')).probeLive.player; if (p) await p.stop(); }); } catch { /* Startup may not have reached the driver. */ }
+    if (wakeMode) { try { wakeFacts.push({ stage: 'final-before-process-cleanup', client: clients.indexOf(client), ...await client.wakeState() }); } catch { /* Startup may not have created the portal. */ } }
     try { await client.close(); } catch { add("client-cleanup", "NOT_VERIFIED"); clean = false; }
   }
   if (touched) {
@@ -522,7 +532,7 @@ finally {
   await vite?.close(); await rm(cacheDir, { recursive: true, force: true });
   add('cleanup-and-restore', clean ? 'PASS' : 'NOT_VERIFIED');
 }
-const report = { schema: 1, applicationSha256, effects: effectsFacts, relay: deployedRelay ? 'deployed' : 'loopback', operation, diagnostic, scope: 'Two real native clients, UI creator/invite/join/start/stop, QA fixture 2, production relay', rows };
+const report = { schema: 1, applicationSha256, wake: wakeFacts, effects: effectsFacts, relay: deployedRelay ? 'deployed' : 'loopback', operation, diagnostic, scope: wakeMode ? 'Two real native clients, QA host/guest PIN sign-in, production relay, real UI Watch Together playback/pause/resume/seek/stop/EOF/exit with isolated idle+suspend portals' : 'Two real native clients, UI creator/invite/join/start/stop, QA fixture 2, production relay', rows };
 const output = JSON.stringify(report, null, 2) + '\n';
 if (process.env.PREXU_JOURNEY_REPORT) await writeFile(process.env.PREXU_JOURNEY_REPORT, output, { mode: 0o600 });
 process.stdout.write(output);

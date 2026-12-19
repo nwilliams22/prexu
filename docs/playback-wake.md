@@ -43,6 +43,23 @@ without a seek. It restores the QA fixture's server state and stops its processe
 It does not certify physical KDE idle timers. Windows acceptance additionally
 requires `powercfg /requests` in win11-test; macOS assertions require a Mac run.
 
+For Watch Together, run the two-native-client QA host/guest journey with
+`PREXU_JOURNEY_WATCH_WAKE=1`. It uses real PIN sign-in, the production relay,
+and the UI session creator/invite/join flow. Each app gets its own observable
+portal. The wake slice checks no request in the paused lobby, exactly one per
+playing app, host and guest pause/resume, seek without reacquisition, Stop and
+session teardown, natural EOF, and normal application exit. Both accounts'
+fixture state is restored. Supply the protected host and guest credentials.
+
+```sh
+CARGO_TARGET_DIR=src-tauri/target cargo build --manifest-path relay-server/Cargo.toml --locked --no-default-features
+PREXU_JOURNEY_WATCH_WAKE=1 \
+  PREXU_JOURNEY_RELAY=src-tauri/target/debug/prexu-relay \
+  PREXU_JOURNEY_REPORT=/tmp/watch-wake.json \
+  PREXU_JOURNEY_SCREENSHOTS=/tmp/watch-wake-screens \
+  node scripts/real-journeys/lobby.mjs
+```
+
 For Windows, download a successful non-publishing candidate for the delivered
 product commit, then run (with the QA credential in protected environment):
 
@@ -63,6 +80,11 @@ mini-player, pop-out, replay and natural EOF) and HTML5 lifecycle transitions.
 Portal captures never exceed one active request and end at zero. Native Xvfb
 screenshots show the player UI but capture the video surface as black; they do
 not certify video rendering quality or physical KDE idle timers.
+
+The Linux two-native-client Watch Together run also passes real QA host/guest
+sign-in, invite/join, host and guest pause/resume, seek without duplicate
+requests, Stop/session teardown, natural EOF and normal exit. Each app has its
+own portal: one active request per playing app, zero per paused/stopped app.
 
 Windows candidate `7b26d68` passes installed-app QA PIN sign-in and
 `powercfg /requests`: display and system requests appear during playback,
