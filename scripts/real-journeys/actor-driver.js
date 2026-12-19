@@ -10,6 +10,7 @@
 import { getAuth, getServer, saveRelayUrl } from '/src/services/storage/index.ts';
 const endpoint = __JOURNEY_ENDPOINT__;
 const relayUp = __ACTOR_RELAY__;
+const detailsOnly = __ACTOR_DETAILS_ONLY__;
 const suffix = relayUp ? '-relay-up' : '';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, timeout = 60000) {
@@ -112,6 +113,11 @@ async function run() {
     poster.click();
     await until(() => location.pathname.startsWith('/item/'), 10000);
     await emit(stage);
+
+    if (detailsOnly) {
+      await emit('native-driver');
+      return;
+    }
 
     // 3. Watch Together entry point: a clear not-set-up state.
     stage = 'native-watch-together-not-set-up';

@@ -1191,3 +1191,6 @@ The actor journey also opens David Hasselhoff's **Knight Rider (2008)** through
 Known For and Filmography, checks Plex's exact show details and year, and opens
 the prefilled request confirmation. With no relay, submission must be disabled
 with an explanation. It closes the form without submitting any request.
+Set `PREXU_JOURNEY_ACTOR_DETAILS_ONLY=1` with `PREXU_JOURNEY_ACTOR=1`
+to end after actor/details/request checks, excluding the separate Watch Together
+journey. Reports explicitly name this narrower scope.

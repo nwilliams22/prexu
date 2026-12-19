@@ -409,9 +409,9 @@ async function discoverNoRelay() {
 async function discoverRelay() {
   await saveRelayUrl(relayUp);
   resetTmdbRelayCache();
-  await page('discover', '/discover/movie/550', () => buttons().some(b => /Request This Content/.test(b)));
+  await page('discover', '/discover/movie/550', () => buttons().some(b => /Request this movie/.test(b)));
   const f = report.pages.discover.full;
-  check('discover-request-button', f.buttons.some(b => /Request This Content/.test(b)), f.buttons);
+  check('discover-request-button', f.buttons.some(b => /Request this movie/.test(b)), f.buttons);
   check('discover-backdrop', Boolean(main().querySelector('[data-testid="discover-backdrop"]')));
 }
 
