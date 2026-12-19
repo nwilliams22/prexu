@@ -88,6 +88,16 @@ try {
   if (!run('sudo', ['-n', 'win11-vm', 'status']).includes('state: shut off')) throw new Error('VM occupied');
   started = true;
   writeFileSync(join(output, 'hardware.txt'), run('sudo', ['-n', 'win11-vm', 'start'], { timeout: 600000 }));
+  if (process.env.PREXU_WAKE_FIX_EXPIRED_ACCOUNT === '1') {
+    stage = 'vm-desktop-repair';
+    ssh('Set-LocalUser -Name baddong -PasswordNeverExpires $true; Restart-Computer -Force');
+    await sleep(10000);
+    await until(() => {
+      try { return ssh('if (Get-Process explorer -ErrorAction SilentlyContinue) { "DESKTOP_READY" }').includes('DESKTOP_READY'); }
+      catch { return false; }
+    }, 120000);
+    writeFileSync(join(output, 'temporary-desktop-repair.txt'), 'Existing test-account password expiry cleared temporarily; reboot restored Explorer. Required final reset discards this change.\n');
+  }
   ssh('New-Item -ItemType Directory -Force C:\\Users\\baddong\\qa-wake | Out-Null');
   run('scp', ['-o', 'BatchMode=yes', join(candidate, installer), 'win11-test:C:/Users/baddong/qa-wake/setup.exe']);
   stage = 'install';
@@ -97,36 +107,36 @@ try {
   stage = 'desktop-launch';
   ssh('C:\\ProgramData\\EvalBuild\\gui-run.ps1 "$env:LOCALAPPDATA\\Prexu\\Prexu.exe"');
   let page = await connect();
-  stage = 'qa-pin-login';
-  await page.evaluate(() => {
-    const original = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = (command, args, ...rest) => {
-      if (command === 'plugin:shell|open') {
-        window.__wakePinUrl = args.path;
-        return Promise.resolve();
-      }
-      return original(command, args, ...rest);
-    };
-  });
+  stage = 'qa-sign-in-button';
   await click(page, 'Sign in with Plex');
+  // Capture the real Copy sign-in link action at the clipboard boundary.
+  // Tauri's invoke property is immutable; no IPC or authentication is mocked.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.__wakePinUrl = text; };
+  });
+  stage = 'qa-pin-copy';
+  await click(page, 'Copy sign-in link');
   let authUrl;
   await until(async () => (authUrl = await page.evaluate(() => window.__wakePinUrl)));
   const code = pinCode(authUrl);
   clientIdentifier = new URLSearchParams(new URL(authUrl).hash.slice(2)).get('clientID');
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(clientIdentifier || '')) throw new Error('PIN client');
+  stage = 'qa-pin-link';
   const linked = await fetch('https://plex.tv/api/v2/pins/link', {
-    method: 'PUT', headers: { 'X-Plex-Token': token, 'X-Plex-Product': 'Plex Web', 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'PUT', headers: { 'X-Plex-Token': token, 'X-Plex-Product': 'Plex Web', 'X-Plex-Client-Identifier': clientIdentifier, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code }), signal: AbortSignal.timeout(30000),
   });
   if (!linked.ok) throw new Error('PIN link failed');
   authUrl = undefined;
   await page.evaluate(() => { delete window.__wakePinUrl; });
+  stage = 'qa-server-ready';
   await until(async () => {
     const choice = page.getByRole('button').filter({ hasText: 'Prexu QA Test Server' });
     if (await choice.count()) await choice.first().click();
     return await page.getByText('Prexu QA Pattern', { exact: true }).count();
   });
   check('qa-pin-login', true);
+  ssh('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force');
   stage = 'playing';
   await play(page); await requestState(stage, true);
   ssh('C:\\ProgramData\\EvalBuild\\gui-screenshot.ps1 | Out-Null');
@@ -149,7 +159,17 @@ try {
   ssh('Get-Process prexu -ErrorAction Stop | Stop-Process -Force');
   stage = 'crashed'; await requestState(stage, false);
 } catch (error) {
-  results.push({ name: stage, status: 'NOT_VERIFIED', errorType: error?.name || 'Error' });
+  results.push({ name: stage, status: 'NOT_VERIFIED', errorType: error?.name || 'Error', deadline: error?.message === 'deadline' });
+  try {
+    const page = browser?.contexts().flatMap(c => c.pages()).find(p => p.url().includes('tauri.localhost'));
+    if (page) writeFileSync(join(output, 'readiness.json'), JSON.stringify(await page.evaluate(() => ({
+      signIn: [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Sign in with Plex'),
+      waiting: document.body.textContent.includes('Waiting'),
+      qaServer: document.body.textContent.includes('Prexu QA Test Server'),
+      fixture: document.body.textContent.includes('Prexu QA Pattern'),
+      pinCaptured: !!window.__wakePinUrl,
+    })), null, 2));
+  } catch { /* App may already have exited. */ }
   console.log(`${stage}: NOT_VERIFIED (see saved stage evidence)`);
 } finally {
   await browser?.close().catch(() => {}); tunnel?.kill();

@@ -64,6 +64,15 @@ Portal captures never exceed one active request and end at zero. Native Xvfb
 screenshots show the player UI but capture the video surface as black; they do
 not certify video rendering quality or physical KDE idle timers.
 
-Windows compilation and candidate installation pass. Runtime `powercfg`
-acceptance is pending an interactive desktop on win11-test; the initial test
-found no signed-in user. macOS assertions have not been runtime-verified.
+Windows candidate `7b26d68` passes installed-app QA PIN sign-in and
+`powercfg /requests`: display and system requests appear during playback,
+disappear on pause/stop/normal close, return on resume, and disappear after
+forced process termination. The real desktop screenshot shows the QA pattern.
+The QA fixture state was restored and the VM reset after the run.
+macOS assertions have not been runtime-verified.
+
+The clean Windows snapshot's test-account password had expired on December 14
+(`prexu-i78q`). `PREXU_WAKE_FIX_EXPIRED_ACCOUNT=1` is an explicit test-only
+option to temporarily clear expiry on that existing account and reboot the
+run-owned VM. The mandatory final reset discards the change. It does not change
+the password or repair the clean snapshot; snapshot maintenance remains separate.
