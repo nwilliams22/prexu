@@ -25,6 +25,7 @@ import { usePreferences } from "./usePreferences";
 import { useHlsLoader } from "./player/useHlsLoader";
 import { useTimelineReporting } from "./player/useTimelineReporting";
 import { useStreamSelection } from "./player/useStreamSelection";
+import { useHtml5WakeLock } from "./player/useHtml5WakeLock";
 import { useNativePlayer } from "./player/useNativePlayer";
 import {
   useStarvationFallback,
@@ -263,6 +264,8 @@ function useHtml5Player(ratingKey: string, offsetOverride?: number | null, optio
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+  useHtml5WakeLock(videoRef, ratingKey, playbackError !== null);
 
   // Media info
   const [previewIndexPath, setPreviewIndexPath] = useState<string | null>(null);

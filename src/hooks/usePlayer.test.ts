@@ -279,7 +279,7 @@ describe("HTML5 playback rate", () => {
 });
 
 
-vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (path: string) => `asset://${path}` }));
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => false, convertFileSrc: (path: string) => `asset://${path}` }));
 
 describe("paused HTML5 preparation", () => {
   it.each([true, false])("prepares direct media with initiallyPaused=%s", async (initiallyPaused) => {

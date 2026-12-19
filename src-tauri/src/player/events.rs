@@ -706,22 +706,41 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
         monitor: PerfMonitor::default(),
         stats: StatsClock::default(),
     });
+    let mut wake = crate::wake_lock::NativePlayback::default();
     pump_events(
         &mut ev_ctx,
         &stop,
         |event| match event {
-            Ok(event) => dispatch(
-                &app,
-                &mpv,
-                event,
-                &mut last_time_pos,
-                &mut last_buffered,
-                &mut hwdec_logged,
-                &mut duration_logged,
-                &mut hwdec_watch.borrow_mut(),
-                &mut perf.borrow_mut(),
-            ),
+            Ok(event) => {
+                match &event {
+                    Event::PlaybackRestart => wake.restart(
+                        mpv.get_property::<bool>("pause").unwrap_or(true),
+                        mpv.get_property::<bool>("eof-reached").unwrap_or(true),
+                    ),
+                    Event::StartFile | Event::EndFile(_) | Event::Shutdown => wake.stop(),
+                    Event::PropertyChange { reply_userdata, .. }
+                        if matches!(*reply_userdata, REPLY_PAUSE | REPLY_EOF_REACHED) => {
+                        wake.transport(
+                            mpv.get_property::<bool>("pause").unwrap_or(true),
+                            mpv.get_property::<bool>("eof-reached").unwrap_or(true),
+                        );
+                    }
+                    _ => {}
+                }
+                dispatch(
+                    &app,
+                    &mpv,
+                    event,
+                    &mut last_time_pos,
+                    &mut last_buffered,
+                    &mut hwdec_logged,
+                    &mut duration_logged,
+                    &mut hwdec_watch.borrow_mut(),
+                    &mut perf.borrow_mut(),
+                )
+            },
             Err(e) => {
+                wake.stop();
                 log::warn!("[player:events] mpv error: {:?}", e);
                 let _ = app.emit("player://error", format!("{:?}", e));
                 false

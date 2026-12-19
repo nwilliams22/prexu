@@ -1,4 +1,5 @@
 mod window_fit;
+mod wake_lock;
 #[cfg(target_os = "windows")]
 mod window_work_area;
 mod downloads;
@@ -738,6 +739,7 @@ pub fn run() {
         // After window-state: corrects a tiled/pop-out/fullscreen size the
         // plugin just saved on exit (BAD-725). Order matters.
         .plugin(window_fit::exit_plugin())
+        .plugin(wake_lock::plugin())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::default().build());
 
@@ -750,6 +752,7 @@ pub fn run() {
     // lands. Other targets omit the commands and use HTML5.
     #[cfg(target_os = "windows")]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        wake_lock::playback_set_awake,
         player::composition_host::ime_set_composing,
         #[cfg(debug_assertions)]
         probe_commands::probe_driver,
@@ -805,6 +808,7 @@ pub fn run() {
     // same surface here with explicit unavailable windowing stubs.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        wake_lock::playback_set_awake,
         #[cfg(debug_assertions)]
         probe_commands::probe_driver,
         start_proxy,
@@ -848,6 +852,7 @@ pub fn run() {
     ]);
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        wake_lock::playback_set_awake,
         #[cfg(debug_assertions)]
         probe_commands::probe_driver,
         start_proxy,
