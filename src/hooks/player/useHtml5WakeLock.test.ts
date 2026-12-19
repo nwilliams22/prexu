@@ -44,3 +44,27 @@ it("does not invoke desktop commands in a browser", async () => {
   ref.current.dispatchEvent(new Event("playing")); unmount(); await flush();
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
+it("orders teardown after an acquire whose IPC response is delayed", async () => {
+  let resolveAcquire!: () => void;
+  mocks.invoke.mockImplementationOnce(() => new Promise<void>(resolve => { resolveAcquire = resolve; }));
+  const ref = { current: document.createElement("video") };
+  const { unmount } = renderHook(() => useHtml5WakeLock(ref, "a", false));
+  ref.current.dispatchEvent(new Event("playing"));
+  await flush();
+  unmount();
+  await flush();
+  expect(mocks.invoke.mock.calls).toEqual([["playback_set_awake", { active: true }]]);
+  resolveAcquire();
+  await flush();
+  expect(mocks.invoke.mock.calls).toEqual([["playback_set_awake", { active: true }], ["playback_set_awake", { active: false }]]);
+});
+it("continues forwarding releases after an IPC rejection", async () => {
+  mocks.invoke.mockRejectedValueOnce(new Error("worker unavailable"));
+  const ref = { current: document.createElement("video") };
+  const { unmount } = renderHook(() => useHtml5WakeLock(ref, "a", false));
+  ref.current.dispatchEvent(new Event("playing"));
+  ref.current.dispatchEvent(new Event("pause"));
+  await flush();
+  expect(mocks.invoke.mock.calls).toEqual([["playback_set_awake", { active: true }], ["playback_set_awake", { active: false }]]);
+  unmount();
+});

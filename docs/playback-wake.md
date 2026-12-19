@@ -37,6 +37,33 @@ PREXU_JOURNEY_WAKE=1 PREXU_JOURNEY_REPORT=/tmp/wake-journey.json \
 The journey uses the authorized QA Plex account, the real Tauri application,
 Xvfb and an isolated observable D-Bus portal. It asserts idle+suspend flags,
 one request during playback/seeks/fullscreen, and zero after pause, stop and
-window close. It restores the QA fixture's server state and stops its processes.
+window close. Native mode also exercises mini-player and pop-out transitions.
+Set `PREXU_JOURNEY_WAKE_HTML5=1` to exercise HTML5 play/pause/resume/stop/close
+without a seek. It restores the QA fixture's server state and stops its processes.
 It does not certify physical KDE idle timers. Windows acceptance additionally
 requires `powercfg /requests` in win11-test; macOS assertions require a Mac run.
+
+For Windows, download a successful non-publishing candidate for the delivered
+product commit, then run (with the QA credential in protected environment):
+
+```sh
+node scripts/windows-wake/run.mjs /tmp/candidate /tmp/windows-wake-evidence
+```
+
+The Windows harness verifies the installer checksum, uses the real PIN sign-in
+flow (the protected credential stays on the host), drives the installed app,
+and records `powercfg /requests` for display and system requirements. It checks
+pause, resume, stop, normal close and forced termination. It restores the QA
+fixture state, stops its SSH tunnel and resets win11-test on completion.
+
+## Acceptance recorded on 2026-12-19
+
+Linux real-app checks pass for native playback (including seek, fullscreen,
+mini-player, pop-out, replay and natural EOF) and HTML5 lifecycle transitions.
+Portal captures never exceed one active request and end at zero. Native Xvfb
+screenshots show the player UI but capture the video surface as black; they do
+not certify video rendering quality or physical KDE idle timers.
+
+Windows compilation and candidate installation pass. Runtime `powercfg`
+acceptance is pending an interactive desktop on win11-test; the initial test
+found no signed-in user. macOS assertions have not been runtime-verified.
