@@ -363,3 +363,16 @@ describe("Plex credit navigation", () => {
     }
   }
 });
+
+
+it("does not feature an off-server remake as the original's Top Rated Role", () => {
+  mockCollaborators.mockReturnValue([]);
+  mockPlex.mockReturnValue(plexWithServerItems());
+  mockPlexPerson.mockReturnValue(EMPTY_PLEX_PERSON);
+  mockTmdb.mockReturnValue({ ...EMPTY_TMDB, credits: [{
+    id: 1, title: "Server Movie", media_type: "movie", release_date: "2025-01-01",
+    character: "Remake Lead", vote_average: 9,
+  }] });
+  renderPage();
+  expect(screen.queryByText("Top Rated Role")).not.toBeInTheDocument();
+});

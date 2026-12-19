@@ -227,16 +227,19 @@ function ActorDetailView({
   // Featured role: highest-rated server item from TMDb credits (TMDb only).
   const featuredItem = useMemo(() => {
     if (tmdb.credits.length === 0) return null;
-    const serverCredits = tmdb.credits
-      .filter((c) => c.character && plex.serverItemMap.has((c.title ?? c.name ?? "").toLowerCase()))
-      .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0));
-    if (serverCredits.length === 0) return null;
-    const c = serverCredits[0];
-    if (!c) return null;
-    const title = c.title ?? c.name ?? "";
-    const plexItem = plex.serverItemMap.get(title.toLowerCase());
-    return { credit: c, title, plexItem };
-  }, [tmdb.credits, plex.serverItemMap]);
+    const items = [...plex.movies, ...plex.shows];
+    return tmdb.credits
+      .filter((c) => c.character)
+      .map((credit) => {
+        const title = credit.title ?? credit.name ?? "";
+        const plexItem = findActorServerItem(plex.serverIdMap, items, {
+          title, type: credit.media_type, year: getYear(credit.release_date ?? credit.first_air_date),
+        });
+        return { credit, title, plexItem };
+      })
+      .filter((entry): entry is typeof entry & { plexItem: PlexMediaItem } => entry.plexItem !== null)
+      .sort((a, b) => (b.credit.vote_average ?? 0) - (a.credit.vote_average ?? 0))[0] ?? null;
+  }, [tmdb.credits, plex.serverIdMap, plex.movies, plex.shows]);
 
   // A · Cinema: the actor has no art of their own, so the hero borrows the
   // backdrop of their first title on this server (sharp, no blur: it scrolls
