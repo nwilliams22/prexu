@@ -48,20 +48,18 @@ test.describe("Item Detail: Movie", () => {
     );
   });
 
-  test("mark watched clears rewatch resume on the mounted details page", async ({ page }, testInfo) => {
+  test("mark unwatched clears a rewatch's resume point on the mounted details page", async ({ page }, testInfo) => {
     test.setTimeout(90000);
     await page.route("http://localhost:32400/identity", route => route.fulfill({ json: { MediaContainer: { machineIdentifier: "machine-id-123" } } }));
     const detail = structuredClone(mockPlexData.movieDetail);
     const movie = detail.MediaContainer.Metadata[0]!;
     movie.viewOffset = 124000;
     movie.viewCount = 3;
-    let marked = false;
     let scrobbles = 0;
     let unscrobbles = 0;
-    // Keep returning the stale offset after scrobble to exercise Plex ingestion delay.
+    // Keep returning the stale state after unscrobble to exercise Plex ingestion delay.
     await page.route(/\/library\/metadata\/100(?:\?.*)?$/, route => route.fulfill({ json: detail }));
     await page.route("**/:/scrobble?*", route => {
-      marked = true;
       scrobbles++;
       return route.fulfill({ status: 200, body: "" });
     });
@@ -72,22 +70,56 @@ test.describe("Item Detail: Movie", () => {
     await page.goto("/item/100");
     const resume = page.getByRole("button", { name: /Resume from 2:04/ });
     await expect(resume).toBeVisible({ timeout: 30000 });
-    await expect(page.getByRole("button", { name: "Mark Unwatched", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mark as Watched", exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("before.png") });
-    await page.getByRole("button", { name: "Mark Watched", exact: true }).click();
+    await page.getByRole("button", { name: "Mark as Unwatched", exact: true }).click();
     await expect(resume).toHaveCount(0);
     await expect(page.getByRole("button", { name: "▶ Play", exact: true })).toBeVisible();
-    expect(marked).toBe(true);
-    expect(scrobbles).toBe(1);
-    expect(unscrobbles).toBe(0);
+    await expect(page.getByRole("button", { name: "Mark as Watched", exact: true })).toBeVisible();
+    expect(scrobbles).toBe(0);
+    expect(unscrobbles).toBe(1);
     await page.screenshot({ path: testInfo.outputPath("after.png") });
-    // Simulate the server having ingested scrobble before a full page reload.
+    // Simulate the server having ingested unscrobble before a full page reload.
     movie.viewOffset = 0;
+    movie.viewCount = 0;
     await page.reload();
     await expect(page.getByRole("button", { name: "▶ Play", exact: true })).toBeVisible();
     await expect(resume).toHaveCount(0);
-    expect(movie.viewCount).toBe(3);
+    await expect(page.getByRole("button", { name: "Mark as Watched", exact: true })).toBeVisible();
   });
+
+  for (const type of ["movie", "episode"]) {
+    test(`one watched button flips both ways for a ${type}`, async ({ page }, testInfo) => {
+      await page.route("http://localhost:32400/identity", route => route.fulfill({ json: { MediaContainer: { machineIdentifier: "machine-id-123" } } }));
+      const item: Record<string, unknown> = {
+        ...mockPlexData.movieDetail.MediaContainer.Metadata[0], type, viewCount: 0, viewOffset: 0,
+        ...(type === "episode" && {
+          title: "Pilot", grandparentTitle: "Test Show", grandparentRatingKey: "200",
+          parentTitle: "Season 1", parentRatingKey: "201", parentIndex: 1, index: 1,
+        }),
+      };
+      const calls: string[] = [];
+      await page.route(/\/library\/metadata\/100(?:\?.*)?$/, route =>
+        route.fulfill({ json: { MediaContainer: { size: 1, Metadata: [item] } } }));
+      await page.route(/\/:\/(un)?scrobble\?/, route => {
+        const action = route.request().url().includes("unscrobble") ? "unscrobble" : "scrobble";
+        calls.push(action);
+        item.viewCount = action === "scrobble" ? 1 : 0;
+        return route.fulfill({ status: 200, body: "" });
+      });
+      await page.goto("/item/100");
+      const toggle = page.getByRole("button", { name: /^Mark as (Unwatched|Watched)$/ });
+      await expect(toggle).toHaveText("Mark as Watched");
+      await toggle.click();
+      await expect(toggle).toHaveText("Mark as Unwatched");
+      await page.screenshot({ path: testInfo.outputPath("watched.png") });
+      await page.reload();
+      await expect(toggle).toHaveText("Mark as Unwatched");
+      await toggle.click();
+      await expect(toggle).toHaveText("Mark as Watched");
+      expect(calls).toEqual(["scrobble", "unscrobble"]);
+    });
+  }
 
   test("shows movie title", async ({ page }) => {
     await page.goto("/item/100");
@@ -317,7 +349,7 @@ test.describe("Item Detail: episode actions", () => {
       await expect(download).toBeVisible({ timeout: 20000 });
       const actions = download.locator("..").getByRole("button");
       // Play/Resume(+Restart), Watch Together, Watched, Download, File Info, Edit.
-      expect(await actions.count()).toBe(viewOffset ? 8 : 7);
+      expect(await actions.count()).toBe(viewOffset ? 7 : 6);
       const boxes = await actions.evaluateAll(buttons => buttons.map(button => {
         const { x, y, width, height } = button.getBoundingClientRect();
         return { x, y, width, height };

@@ -28,21 +28,23 @@ describe("WatchedToggleButton", () => {
     mockMarkUnwatched.mockResolvedValue();
   });
 
-  it("renders 'Mark Watched' text when isWatched is false", () => {
+  it("renders 'Mark as Watched' text when isWatched is false", () => {
     render(<WatchedToggleButton ratingKey="123" isWatched={false} />);
-    expect(screen.getByText("Mark Watched")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByText("Mark as Watched")).toBeInTheDocument();
   });
 
-  it("renders 'Mark Unwatched' text when isWatched is true", () => {
+  it("renders 'Mark as Unwatched' text when isWatched is true", () => {
     render(<WatchedToggleButton ratingKey="123" isWatched={true} />);
-    expect(screen.getByText("Mark Unwatched")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByText("Mark as Unwatched")).toBeInTheDocument();
   });
 
   it("calls markAsWatched when clicking an unwatched item", async () => {
     const user = userEvent.setup();
     render(<WatchedToggleButton ratingKey="456" isWatched={false} />);
 
-    await user.click(screen.getByText("Mark Watched"));
+    await user.click(screen.getByText("Mark as Watched"));
 
     expect(mockMarkWatched).toHaveBeenCalledWith(
       "https://plex.test",
@@ -56,7 +58,7 @@ describe("WatchedToggleButton", () => {
     const user = userEvent.setup();
     render(<WatchedToggleButton ratingKey="789" isWatched={true} />);
 
-    await user.click(screen.getByText("Mark Unwatched"));
+    await user.click(screen.getByText("Mark as Unwatched"));
 
     expect(mockMarkUnwatched).toHaveBeenCalledWith(
       "https://plex.test",
@@ -77,12 +79,35 @@ describe("WatchedToggleButton", () => {
       />
     );
 
-    await user.click(screen.getByText("Mark Watched"));
+    await user.click(screen.getByText("Mark as Watched"));
 
     expect(onToggled).toHaveBeenCalledOnce();
   });
 
-  it("marks an already watched item watched again and publishes a resume reset", async () => {
+  it("flips after each click even while the parent still has the old state", async () => {
+    const user = userEvent.setup();
+    render(<WatchedToggleButton ratingKey="123" isWatched={false} />);
+
+    await user.click(screen.getByRole("button", { name: "Mark as Watched" }));
+    await user.click(screen.getByRole("button", { name: "Mark as Unwatched" }));
+
+    expect(screen.getByRole("button", { name: "Mark as Watched" })).toBeEnabled();
+    expect(mockMarkWatched).toHaveBeenCalledOnce();
+    expect(mockMarkUnwatched).toHaveBeenCalledOnce();
+  });
+
+  it("follows the parent's watch state and a change of item", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<WatchedToggleButton ratingKey="1" isWatched={false} />);
+    rerender(<WatchedToggleButton ratingKey="1" isWatched={true} />);
+    expect(screen.getByRole("button", { name: "Mark as Unwatched" })).toBeInTheDocument();
+    rerender(<WatchedToggleButton ratingKey="1" isWatched={false} />);
+    await user.click(screen.getByRole("button", { name: "Mark as Watched" }));
+    rerender(<WatchedToggleButton ratingKey="2" isWatched={false} />);
+    expect(screen.getByRole("button", { name: "Mark as Watched" })).toBeInTheDocument();
+  });
+
+  it("publishes a resume reset before refreshing the parent", async () => {
     const listener = vi.fn();
     const unsubscribe = onWatchStateChangedDetail(listener);
     const onToggled = vi.fn(() => {
@@ -90,27 +115,24 @@ describe("WatchedToggleButton", () => {
     });
     render(<WatchedToggleButton ratingKey="123" isWatched={true} onToggled={onToggled} />);
     try {
-      expect(screen.getByRole("button", { name: "Mark Unwatched" })).toBeInTheDocument();
-      await userEvent.setup().click(screen.getByRole("button", { name: "Mark Watched" }));
-      expect(mockMarkWatched).toHaveBeenCalledWith("https://plex.test", "token", "123");
-      expect(mockMarkUnwatched).not.toHaveBeenCalled();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Mark as Unwatched" }));
       expect(onToggled).toHaveBeenCalledOnce();
     } finally {
       unsubscribe();
     }
   });
 
-  it("does not clear resume or refresh after a failed watched request", async () => {
+  it("does not flip, clear resume or refresh after a failed request", async () => {
     mockMarkWatched.mockRejectedValueOnce(new Error("offline"));
     const listener = vi.fn();
     const unsubscribe = onWatchStateChangedDetail(listener);
     const onToggled = vi.fn();
-    render(<WatchedToggleButton ratingKey="123" isWatched={true} onToggled={onToggled} />);
+    render(<WatchedToggleButton ratingKey="123" isWatched={false} onToggled={onToggled} />);
     try {
-      await userEvent.setup().click(screen.getByRole("button", { name: "Mark Watched" }));
+      await userEvent.setup().click(screen.getByRole("button", { name: "Mark as Watched" }));
       expect(listener).not.toHaveBeenCalled();
       expect(onToggled).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Mark Watched" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Mark as Watched" })).toBeEnabled();
     } finally {
       unsubscribe();
     }
@@ -125,11 +147,10 @@ describe("WatchedToggleButton", () => {
     const user = userEvent.setup();
     render(<WatchedToggleButton ratingKey="123" isWatched={false} />);
 
-    const button = screen.getByRole("button", { name: "Mark Watched" });
+    const button = screen.getByRole("button", { name: "Mark as Watched" });
     await user.click(button);
 
     expect(button).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Mark Unwatched" })).toBeDisabled();
 
     await act(async () => {
       resolvePromise!();

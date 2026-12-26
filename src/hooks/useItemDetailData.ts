@@ -484,6 +484,9 @@ export function useItemDetailData(): ItemDetailData {
     };
 
     const cached = cacheGetStale<DetailCachePayload>(key);
+    // A refresh can find its cache entry gone (marking an item watched drops
+    // it). The page is still showing the item, so keep it up while refetching.
+    const alreadyShown = !isDifferentItem && itemRef.current?.ratingKey === ratingKey;
 
     if (cached) {
       // Stale-while-revalidate: render the cached item immediately — no
@@ -515,7 +518,7 @@ export function useItemDetailData(): ItemDetailData {
         // Fresh enough — skip the network entirely.
         return () => controller.abort();
       }
-    } else {
+    } else if (!alreadyShown) {
       // True cold load — nothing to show yet.
       setItem(null);
       setIsLoading(true);
@@ -577,7 +580,7 @@ export function useItemDetailData(): ItemDetailData {
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        if (!cached) {
+        if (!cached && !alreadyShown) {
           // Only surface a page-level error on a true cold-load failure — a
           // background revalidation failure just keeps showing stale data.
           logger.warn("detail", "cold load failed", {

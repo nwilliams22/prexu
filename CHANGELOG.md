@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening an item from a scrolled Home or library no longer starts its details
   page part-way down. Going Back to a details page returns to where it was.
 
+### One watched button on details pages
+
+- Movie and episode details now have a single button that reads **Mark as
+  Watched** or **Mark as Unwatched**, instead of showing both. It flips as soon
+  as Plex accepts the change, and the page no longer blanks for a moment.
+
 ### Linux: a half-screen snap is not saved as maximized
 
 - A window that GTK reports as maximized while it is also snapped to a half

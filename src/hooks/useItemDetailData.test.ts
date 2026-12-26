@@ -231,6 +231,25 @@ describe("useItemDetailData", () => {
     });
   });
 
+  it.each(["succeeds", "fails"])("keeps the page up when a refresh finds no cache entry and %s", async (outcome) => {
+    mockGetItemMetadata.mockResolvedValueOnce(makeMovie("1", "Original"));
+    const { result } = renderHook(() => useItemDetailData());
+    await waitFor(() => expect(result.current.item?.title).toBe("Original"));
+
+    let settle!: () => void;
+    mockGetItemMetadata.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      settle = () => outcome === "succeeds" ? resolve(makeMovie("1", "Refreshed")) : reject(new Error("offline"));
+    }));
+    cacheClear();
+    act(() => result.current.refreshItem());
+    expect(result.current.item?.title).toBe("Original");
+    expect(result.current.isLoading).toBe(false);
+
+    await act(async () => { settle(); });
+    await waitFor(() => expect(result.current.item?.title).toBe(outcome === "succeeds" ? "Refreshed" : "Original"));
+    expect(result.current.error).toBeNull();
+  });
+
   it("cached render followed by an identical background revalidation does not clear or re-fetch already-loaded shelves", async () => {
     const cachedMovie = makeMovie("1", "Old Title");
     mockGetItemMetadata.mockResolvedValueOnce(cachedMovie);
