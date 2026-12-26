@@ -9,6 +9,7 @@ import { useItemDetailData } from "../hooks/useItemDetailData";
 import { useSeasonCast } from "../hooks/useSeasonCast";
 import { useSeasonSwitch } from "../hooks/useSeasonSwitch";
 import { useMediaContextMenu } from "../hooks/useMediaContextMenu";
+import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import { getImageUrl, getPlaceholderUrl, getImageSrcSet, getAllShowEpisodes } from "../services/plex-library";
 import { useBackdropWidth } from "../hooks/useBackdropWidth";
 import { backdropHeightFor } from "../services/plex-library/images";
@@ -36,6 +37,9 @@ import { isWatched } from "../utils/media-helpers";
 import { isSingleSeasonPage } from "../utils/season-cast";
 
 function ItemDetail() {
+  // The page shares <main> with the page it was opened from, so it must set
+  // its own scroll on every entry, including when its data is already cached.
+  useScrollRestoration();
   const { server, activeUser } = useAuth();
   const bp = useBreakpoint();
   const mobile = isMobile(bp);

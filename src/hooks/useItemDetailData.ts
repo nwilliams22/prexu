@@ -519,9 +519,6 @@ export function useItemDetailData(): ItemDetailData {
       // True cold load — nothing to show yet.
       setItem(null);
       setIsLoading(true);
-      const mainEl = document.querySelector("main");
-      if (mainEl) mainEl.scrollTop = 0;
-      else window.scrollTo(0, 0);
       setError(null);
       setSeasons([]);
       setEpisodes([]);

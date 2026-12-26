@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { setupAuthenticatedState } from "./auth-helpers";
 import { tauriStubScript, mockPlexData } from "./mock-tauri";
 
@@ -7,8 +7,14 @@ import { tauriStubScript, mockPlexData } from "./mock-tauri";
 
 const COUNT = 400;
 const base = mockPlexData.libraryItems.MediaContainer.Metadata[0];
+// Enough cast, summary and ratings that the detail page is taller than the
+// window; a short page would clamp the scroll to 0 and hide a missing reset.
+const Role = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, tag: `Actor ${i}`, role: `Role ${i}` }));
 const items = Array.from({ length: COUNT }, (_, i) => ({
   ...base,
+  Role,
+  studio: "Test Studio",
+  summary: "A long test summary. ".repeat(40),
   ratingKey: String(1000 + i),
   key: `/library/metadata/${1000 + i}`,
   title: `${String.fromCharCode(65 + Math.floor(i / 16))} Movie ${i}`,
@@ -32,7 +38,7 @@ async function mockLibrary(page: Page) {
   await page.route("**/library/metadata/**", (route) => {
     const match = /\/library\/metadata\/(\d+)(\/[a-z]+)?/.exec(route.request().url());
     if (!match || match[2]) return route.fulfill({ json: { MediaContainer: { size: 0, Metadata: [] } } });
-    const item = items.find((it) => it.ratingKey === match[1]) ?? base;
+    const item = items.find((it) => it.ratingKey === match[1]) ?? { ...items[0], ratingKey: match[1] };
     return route.fulfill({ json: { MediaContainer: { size: 1, Metadata: [item] } } });
   });
 }
@@ -146,3 +152,53 @@ for (const viewport of VIEWPORTS) {
     expect(Math.abs(after.offset - saved.anchor.offset)).toBeLessThanOrEqual(2);
   });
 }
+
+// The detail page used to reset the scroll only on a cold load. Hovering a
+// card prefetches its bundle, so an ordinary hover-then-click hit the cache
+// and kept whatever offset the previous page had left on <main>.
+async function hoverPrefetchThenOpen(page: Page, card: Locator) {
+  const prefetched = page.waitForResponse((r) => /\/library\/metadata\/\d+(\?|$)/.test(r.url()));
+  await card.hover();
+  await prefetched;
+  await page.waitForTimeout(300);
+  await card.click({ position: { x: 20, y: 20 } });
+  await expect(page).toHaveURL(/\/item\/\d+$/);
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await page.waitForTimeout(300);
+  // Guard: the assertions below mean nothing if the page cannot scroll.
+  const room = await page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    return main.scrollHeight - main.clientHeight;
+  });
+  expect(room).toBeGreaterThan(300);
+}
+
+const mainScrollTop = (page: Page) =>
+  page.evaluate(() => Math.round(document.querySelector("main")!.scrollTop));
+
+test("details open at the top from a scrolled Home, and Back returns to the same place", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.addInitScript(tauriStubScript);
+  await setupAuthenticatedState(page);
+  await mockLibrary(page);
+  await page.goto("/");
+  await expect(page.locator(".poster-card").first()).toBeVisible({ timeout: 60000 });
+  await scrollMainTo(page, 250);
+  const before = await mainScrollTop(page);
+  expect(before).toBeGreaterThan(100);
+
+  await hoverPrefetchThenOpen(page, page.locator(".poster-card:visible").last());
+  expect(await mainScrollTop(page)).toBe(0);
+
+  await page.goBack();
+  await expect.poll(() => mainScrollTop(page)).toBe(before);
+});
+
+test("details open at the top from a scrolled library grid", async ({ page }) => {
+  test.setTimeout(90000);
+  await openLibrary(page, { width: 1280, height: 600 });
+  await scrollMainTo(page, 300);
+  await hoverPrefetchThenOpen(page, page.locator("[data-grid-index] .poster-card:visible").nth(6));
+  expect(await mainScrollTop(page)).toBe(0);
+});
