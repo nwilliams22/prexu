@@ -1,7 +1,7 @@
 # Scroll position on page entry
 
 Applies to every page that uses `src/hooks/useScrollRestoration.ts`: library
-sections, Home, Collections, Collection detail, Playlists, Playlist detail,
+sections, Home, item details, Collections, Collection detail, Playlists, Playlist detail,
 Actor, Watch history and Search results.
 
 ## Behaviour

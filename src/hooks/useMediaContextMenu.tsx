@@ -21,6 +21,8 @@ import SessionCreator from "../components/SessionCreator";
 import PlaylistPicker from "../components/PlaylistPicker";
 import FixMatchDialog from "../components/FixMatchDialog";
 import FileInfoDialog from "../components/FileInfoDialog";
+import EditMetadataDialog from "../components/EditMetadataDialog";
+import { isEditableType } from "../services/plex-metadata-edit";
 import type { PlexMediaItem, PlexEpisode, PlexSeason } from "../types/library";
 
 // ── Watched-toggle logic ──
@@ -100,6 +102,11 @@ interface FixMatchTarget {
 export interface UseMediaContextMenuOptions {
   /** Called after data changes (watched toggle, match applied) so the page can refresh */
   onRefresh?: () => void;
+  /**
+   * Called after a metadata edit, with the edited item if it could be reread.
+   * Defaults to onRefresh; for pages that can update the one card in place.
+   */
+  onEdited?: (item: PlexMediaItem | null) => void;
   /** Show "Add to Playlist…" option. Default: true */
   showAddToPlaylist?: boolean;
 }
@@ -115,6 +122,8 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
   // Use ref for onRefresh to keep getMenuItems stable
   const onRefreshRef = useRef(options.onRefresh);
   onRefreshRef.current = options.onRefresh;
+  const onEditedRef = useRef(options.onEdited);
+  onEditedRef.current = options.onEdited;
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [sessionCreator, setSessionCreator] =
@@ -125,6 +134,13 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
     useState<FixMatchTarget | null>(null);
   const [fileInfoTarget, setFileInfoTarget] =
     useState<{ ratingKey: string; title: string } | null>(null);
+  const [editTarget, setEditTarget] =
+    useState<{ ratingKey: string; title: string } | null>(null);
+
+  const editItem = useCallback(
+    (ratingKey: string, title: string) => setEditTarget({ ratingKey, title }),
+    [],
+  );
 
   /**
    * Open the context menu for a media item.
@@ -272,6 +288,25 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
         });
       }
 
+      // ── Edit metadata (admin) ──
+      // Cards for episodes and seasons often show the show's own title and
+      // poster, so those offer the show as well, and each entry says which.
+      if (isAdmin && isEditableType(item.type)) {
+        const child = item.type === "episode" || item.type === "season";
+        items.push({
+          label: item.type === "episode" ? "Edit Episode..." : item.type === "season" ? "Edit Season..." : "Edit...",
+          onClick: () => editItem(item.ratingKey, item.title),
+        });
+        const showKey = item.type === "episode" ? item.grandparentRatingKey : item.parentRatingKey;
+        const showTitle = item.type === "episode" ? item.grandparentTitle : item.parentTitle;
+        if (child && showKey) {
+          items.push({
+            label: "Edit Show...",
+            onClick: () => editItem(showKey, showTitle ?? "Show"),
+          });
+        }
+      }
+
       // ── File info + Open details (always last) ──
       // "Get Info" used to navigate to the details page, which never showed
       // the file — so the navigation entry says what it does, and File info
@@ -302,7 +337,7 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
 
       return items;
     },
-    [server, isAdmin, navigate, showAddToPlaylist, isDownloaded, isDownloading, queueDownload, toast],
+    [server, isAdmin, navigate, showAddToPlaylist, isDownloaded, isDownloading, queueDownload, toast, editItem],
   );
 
   // ── Overlays (render at the bottom of the page component) ──
@@ -344,6 +379,19 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
         />
       )}
 
+      {editTarget && (
+        <EditMetadataDialog
+          key={editTarget.ratingKey}
+          ratingKey={editTarget.ratingKey}
+          title={editTarget.title}
+          onClose={() => setEditTarget(null)}
+          onSaved={(item) => {
+            if (onEditedRef.current) onEditedRef.current(item);
+            else onRefreshRef.current?.();
+          }}
+        />
+      )}
+
       {fixMatchTarget && (
         <FixMatchDialog
           ratingKey={fixMatchTarget.ratingKey}
@@ -357,5 +405,10 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
     </>
   );
 
-  return { openContextMenu, overlays };
+  return {
+    openContextMenu,
+    /** Opens the metadata editor; undefined when the user may not edit. */
+    editItem: isAdmin ? editItem : undefined,
+    overlays,
+  };
 }

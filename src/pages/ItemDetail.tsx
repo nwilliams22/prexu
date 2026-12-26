@@ -48,7 +48,6 @@ function ItemDetail() {
   const isAdmin = activeUser?.isAdmin ?? false;
   const { isItemAllowed, restrictionsEnabled } = useParentalControls();
   const { toast } = useToast();
-  const { openContextMenu, overlays } = useMediaContextMenu();
 
   const {
     item,
@@ -72,6 +71,13 @@ function ItemDetail() {
     setItem,
     setEpisodes,
   } = useItemDetailData();
+  const { openContextMenu, editItem, overlays } = useMediaContextMenu({
+    // Swap the edited item in place; a refresh would blank to the skeleton.
+    onEdited: (updated) => {
+      if (updated && updated.ratingKey === item?.ratingKey) setItem(updated);
+      else refreshItem();
+    },
+  });
 
   const { seasonFading, switchSeason } = useSeasonSwitch(setItem, setEpisodes);
 
@@ -317,6 +323,7 @@ function ItemDetail() {
           posterUrl={posterUrl}
           isAdmin={isAdmin}
           onFixMatch={handleFixMatch}
+          onEdit={editItem}
           refreshItem={refreshItem}
           serverUri={server.uri}
           serverToken={server.accessToken}
@@ -371,6 +378,7 @@ function ItemDetail() {
           posterUrl={posterUrl}
           isAdmin={isAdmin}
           onFixMatch={handleFixMatch}
+          onEdit={editItem}
           refreshItem={refreshItem}
         />
         <RatingsSection
@@ -469,6 +477,7 @@ function ItemDetail() {
           posterUrl={episodeHeroPosterUrl}
           isAdmin={isAdmin}
           onFixMatch={handleFixMatch}
+          onEdit={editItem}
           refreshItem={refreshItem}
           serverUri={server.uri}
           serverToken={server.accessToken}
@@ -530,6 +539,7 @@ function ItemDetail() {
           posterUrl={posterUrl}
           isAdmin={isAdmin}
           onFixMatch={handleFixMatch}
+          onEdit={editItem}
           refreshItem={refreshItem}
           seasonFading={seasonFading}
           parentShow={parentShow}

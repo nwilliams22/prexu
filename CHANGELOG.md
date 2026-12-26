@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Edit metadata and artwork
+
+- Server admins can edit a movie, show, season or episode from the pencil on a
+  poster, **Edit** on its details page, or the right-click menu: general
+  fields, tags, labels, poster, background, logo, square art and Plex's
+  per-item settings. Images can be picked from Plex's list, uploaded, or added
+  by address. Edited fields are locked so a metadata refresh keeps them.
+
+### Details pages open at the top
+
+- Opening an item from a scrolled Home or library no longer starts its details
+  page part-way down. Going Back to a details page returns to where it was.
+
 ### Linux: a half-screen snap is not saved as maximized
 
 - A window that GTK reports as maximized while it is also snapped to a half

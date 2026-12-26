@@ -262,7 +262,7 @@ function LibraryView() {
   // broadly.
   const shouldLoadAll = hasActiveFilters;
 
-  const { items, isLoading, isStale, totalSize, error, isFillComplete, ensureRange, retry } =
+  const { items, isLoading, isStale, totalSize, error, isFillComplete, ensureRange, retry, updateItem } =
     usePaginatedLibrary(sectionId, sort, filters, {
       loadAll: shouldLoadAll,
       type: section?.type === "show" ? 2 : section?.type === "movie" ? 1 : undefined,
@@ -320,7 +320,9 @@ function LibraryView() {
     filters,
   });
   const { restrictionsEnabled, isItemAllowed } = useParentalControls();
-  const { openContextMenu, overlays: menuOverlays } = useMediaContextMenu();
+  const { openContextMenu, editItem, overlays: menuOverlays } = useMediaContextMenu({
+    onEdited: updateItem,
+  });
   const { getPlayHandler, playOverlay } = usePlayAction();
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const gridApiRef = useRef<LibraryGridHandle>(null);
@@ -609,6 +611,7 @@ function LibraryView() {
     PlexMediaItem,
     (e: React.MouseEvent) => void
   >();
+  const stableEdit = useStableItemCallback<PlexMediaItem, () => void>();
   const stableExpand = useStableItemCallback<PlexMediaItem, () => void>();
   const stableCollectionNavigate = useStableItemCallback<
     PlexCollection,
@@ -636,6 +639,9 @@ function LibraryView() {
         onPlay={getPlayHandler(item)}
         mediaBadges={getItemMediaBadges(item)}
         showMoreButton
+        onEdit={editItem && stableEdit(item.ratingKey, item, (it) =>
+          editItem(it.ratingKey, it.title),
+        )}
         onContextMenu={stableContextMenu(item.ratingKey, item, (it, e) =>
           openContextMenu(e, it),
         )}
@@ -659,12 +665,14 @@ function LibraryView() {
       expandedKey,
       navigate,
       openContextMenu,
+      editItem,
       getPlayHandler,
       posterUrl,
       srcSetForPoster,
       prefetchDetail,
       stableNavigate,
       stableContextMenu,
+      stableEdit,
       stableExpand,
       gridMinWidth,
     ],

@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useLayoutEffect, memo } from "react";
 import { createPortal } from "react-dom";
+import { Pencil } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useBreakpoint, isMobile } from "../../hooks/useBreakpoint";
 import { usePlayerSession } from "../../contexts/PlayerContext";
@@ -45,6 +46,8 @@ interface ItemHeroSectionProps {
   posterUrl: (path: string) => string;
   isAdmin: boolean;
   onFixMatch: () => void;
+  /** Opens the metadata editor for an item; absent when not allowed. */
+  onEdit?: (ratingKey: string, title: string) => void;
   refreshItem: () => void;
   /** For season detail: fade during season switch */
   seasonFading?: boolean;
@@ -67,6 +70,7 @@ function ItemHeroSection({
   posterUrl,
   isAdmin,
   onFixMatch,
+  onEdit,
   refreshItem,
   seasonFading,
   parentShow,
@@ -75,6 +79,17 @@ function ItemHeroSection({
   serverToken,
 }: ItemHeroSectionProps) {
   const navigate = useNavigate();
+  const editButton = (target: { ratingKey: string; title: string }, label = "Edit") => onEdit && (
+    <button
+      type="button"
+      onClick={() => onEdit(target.ratingKey, target.title)}
+      style={styles.fixMatchButton}
+      title="Edit metadata and artwork"
+    >
+      <Pencil size={16} aria-hidden="true" />
+      {label}
+    </button>
+  );
   const { play } = usePlayerSession();
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
@@ -487,6 +502,7 @@ function ItemHeroSection({
                 />,
                 document.body,
               )}
+              {editButton(movie)}
               {isAdmin && (
                 <button
                   onClick={onFixMatch}
@@ -613,6 +629,7 @@ function ItemHeroSection({
                 ...styles.buttonRow,
                 ...(mobile ? { justifyContent: "center" } : {}),
               }}>
+                {editButton(show)}
                 <button
                   onClick={onFixMatch}
                   style={styles.fixMatchButton}
@@ -706,6 +723,12 @@ function ItemHeroSection({
                   ))}
                 </div>
               )}
+              {onEdit && (
+                <div style={{ ...styles.buttonRow, ...(mobile ? { justifyContent: "center" } : {}) }}>
+                  {editButton(parentShow, "Edit Show")}
+                  {editButton(season, "Edit Season")}
+                </div>
+              )}
               {(parentShow.summary || season.summary) && (
                 <p style={{
                   ...styles.summary,
@@ -746,6 +769,11 @@ function ItemHeroSection({
                 </span>
               )}
             </div>
+            {onEdit && (
+              <div style={{ ...styles.buttonRow, ...(mobile ? { justifyContent: "center" } : {}) }}>
+                {editButton(season)}
+              </div>
+            )}
             {season.summary && (
               <p style={{
                 ...styles.summary,
@@ -931,6 +959,7 @@ function ItemHeroSection({
                   File Info
                 </button>
               )}
+              {editButton(ep)}
               {showFileInfo && serverUri && serverToken && createPortal(
                 <FileInfoDialog
                   serverUri={serverUri}

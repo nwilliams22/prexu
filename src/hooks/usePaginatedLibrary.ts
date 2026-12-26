@@ -69,6 +69,8 @@ export interface UsePaginatedLibraryResult {
    */
   ensureRange: (startIndex: number, endIndex: number) => void;
   retry: () => void;
+  /** Show an edited item's new metadata in place, keeping the loaded grid. */
+  updateItem: (updated: PlexMediaItem | null) => void;
 }
 
 /**
@@ -208,6 +210,12 @@ export function usePaginatedLibrary(
     if (cacheKey) cacheInvalidate(cacheKey);
     setRefreshTrigger((n) => n + 1);
   }, [cacheKey]);
+
+  const updateItem = useCallback((updated: PlexMediaItem | null) => {
+    if (!updated) return;
+    // Merge: list entries can carry fields the item endpoint leaves out.
+    setItems((prev) => prev.map((it) => (it?.ratingKey === updated.ratingKey ? { ...it, ...updated } : it)));
+  }, []);
 
   /** Fetch one RANGE_CHUNK_SIZE-aligned chunk and merge it into `items`. */
   const fetchChunk = useCallback(
@@ -477,5 +485,5 @@ export function usePaginatedLibrary(
   );
   const isFillComplete = totalSize > 0 && populatedCount >= totalSize;
 
-  return { items, isLoading, isLoadingMore, isStale, totalSize, error, isFillComplete, ensureRange, retry };
+  return { items, isLoading, isLoadingMore, isStale, totalSize, error, isFillComplete, ensureRange, retry, updateItem };
 }

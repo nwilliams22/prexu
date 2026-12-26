@@ -287,7 +287,7 @@ function Dashboard() {
   const { play } = usePlayerSession();
   const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
   const [expanderClosing, setExpanderClosing] = useState(false);
-  const { openContextMenu, overlays: menuOverlays } = useMediaContextMenu({
+  const { openContextMenu, editItem, overlays: menuOverlays } = useMediaContextMenu({
     onRefresh: refresh,
   });
   const { getPlayHandler, playOverlay } = usePlayAction();
@@ -317,6 +317,10 @@ function Dashboard() {
     GroupedRecentItem,
     (e: React.MouseEvent) => void
   >();
+
+  const stableDeckEdit = useStableItemCallback<PlexMediaItem, () => void>();
+  const stableMovieEdit = useStableItemCallback<PlexMediaItem, () => void>();
+  const stableShowEdit = useStableItemCallback<GroupedRecentItem, () => void>();
 
   // Map ratingKey → PlexMediaItem for hero slide play handler
   const heroItemMap = useMemo(() => {
@@ -615,6 +619,9 @@ function Dashboard() {
                     onPlay={getPlayHandler(item)}
                     mediaBadges={getItemMediaBadges(item)}
                     showMoreButton
+                    onEdit={editItem && stableDeckEdit(item.ratingKey, item, (it) =>
+                      editItem(it.ratingKey, it.title),
+                    )}
                     onContextMenu={stableDeckContextMenu(item.ratingKey, item, (it, e) =>
                       openContextMenu(e, it, onDeckExtras(it)),
                     )}
@@ -668,6 +675,9 @@ function Dashboard() {
                   onPlay={getPlayHandler(item)}
                   mediaBadges={getItemMediaBadges(item)}
                   showMoreButton
+                  onEdit={editItem && stableMovieEdit(item.ratingKey, item, (it) =>
+                    editItem(it.ratingKey, it.title),
+                  )}
                   onContextMenu={stableMovieContextMenu(item.ratingKey, item, (it, e) =>
                     openContextMenu(e, it),
                   )}
@@ -746,6 +756,9 @@ function Dashboard() {
                     isExpanded={isActive}
 
                     showMoreButton
+                    onEdit={editItem && stableShowEdit(group.groupKey, group, (g) =>
+                      editItem(g.groupKey, g.title),
+                    )}
                     onContextMenu={stableShowContextMenu(group.groupKey, group, (g, e) =>
                       openContextMenu(e, g.representativeItem),
                     )}

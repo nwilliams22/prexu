@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useContext, memo } from "react";
+import { Pencil } from "lucide-react";
 import { useIsScanning } from "../hooks/useServerActivity";
 import { useLazyImage } from "../hooks/useLazyImage";
 import { PosterOffscreenPaintContext } from "./posterPaintContext";
@@ -41,6 +42,8 @@ interface PosterCardProps {
   isExpanded?: boolean;
   /** Play button click handler — shows centered play button on hover */
   onPlay?: (e: React.MouseEvent) => void;
+  /** Edit button click handler — shows a pencil at the bottom-left on hover */
+  onEdit?: () => void;
   /** Show a scanning/refreshing sweep animation overlay */
   scanning?: boolean;
   /** Item ratingKey — used to auto-detect scanning state from server activity */
@@ -94,6 +97,7 @@ function PosterCard({
   onExpand,
   isExpanded,
   onPlay,
+  onEdit,
   scanning: scanningProp,
   ratingKey,
   mediaBadges,
@@ -331,6 +335,27 @@ function PosterCard({
           </button>
         )}
 
+        {/* Edit button (bottom-left, in place of the media badges on hover) */}
+        {onEdit && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            style={{
+              ...styles.moreButton,
+              right: "auto",
+              left: "6px",
+              opacity: hovered ? 1 : 0,
+              pointerEvents: hovered ? "auto" : "none",
+            }}
+            aria-label={`Edit ${title}`}
+          >
+            <Pencil size={15} aria-hidden="true" />
+          </button>
+        )}
+
         {/* Play button (center, shown on hover when onPlay provided) */}
         {onPlay && (
           <button
@@ -412,7 +437,7 @@ function PosterCard({
 
         {/* Media quality badges (4K, HDR, Atmos, etc.) */}
         {mediaBadges && mediaBadges.length > 0 && (
-          <div style={styles.mediaBadgeRow}>
+          <div style={{ ...styles.mediaBadgeRow, opacity: onEdit && hovered ? 0 : 1 }}>
             {mediaBadges.map((b) => (
               <span
                 key={b.label}
@@ -496,6 +521,7 @@ const COMPARED_PROP_KEYS: Record<keyof PosterCardProps, true> = {
   onExpand: true,
   isExpanded: true,
   onPlay: true,
+  onEdit: true,
   scanning: true,
   ratingKey: true,
   mediaBadges: true,
