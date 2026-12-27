@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Watched** or **Mark as Unwatched**, instead of showing both. It flips as soon
   as Plex accepts the change, and the page no longer blanks for a moment.
 
+### Collapsed sidebar labels no longer stick
+
+- The label shown when hovering a collapsed sidebar icon now disappears as soon
+  as the pointer is off the icon, including in the gaps between icons, and when
+  Prexu loses focus.
+
 ### Linux: a half-screen snap is not saved as maximized
 
 - A window that GTK reports as maximized while it is also snapped to a half

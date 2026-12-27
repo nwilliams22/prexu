@@ -116,7 +116,12 @@ function RailTooltip({ railRef, enabled }: { railRef: React.RefObject<HTMLElemen
     }
     const show = (e: Event) => {
       const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-tip]");
-      if (!el || !rail.contains(el)) return;
+      if (!el || !rail.contains(el)) {
+        // The pointer is still in the rail but on no entry (padding, a gap,
+        // the divider). `pointerleave` does not fire for that.
+        setTip(null);
+        return;
+      }
       // Keyboard focus shows the tooltip only for keyboard users; a mouse
       // click should not leave a tooltip parked on the clicked item.
       if (e.type === "focusin" && !el.matches(":focus-visible")) return;
@@ -130,6 +135,8 @@ function RailTooltip({ railRef, enabled }: { railRef: React.RefObject<HTMLElemen
     rail.addEventListener("focusout", hide);
     rail.addEventListener("click", hide);
     rail.addEventListener("scroll", hide, true);
+    // Switching apps with the pointer over the rail sends no pointer event.
+    window.addEventListener("blur", hide);
     return () => {
       rail.removeEventListener("pointerover", show);
       rail.removeEventListener("focusin", show);
@@ -137,6 +144,7 @@ function RailTooltip({ railRef, enabled }: { railRef: React.RefObject<HTMLElemen
       rail.removeEventListener("focusout", hide);
       rail.removeEventListener("click", hide);
       rail.removeEventListener("scroll", hide, true);
+      window.removeEventListener("blur", hide);
     };
   }, [railRef, enabled]);
   if (!tip || !tip.text) return null;

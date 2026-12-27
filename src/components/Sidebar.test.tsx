@@ -234,6 +234,22 @@ describe("Sidebar — icon rail (BAD-662)", () => {
     expect(document.querySelector(".rail-tooltip")).toHaveTextContent("Playlists");
   });
 
+  it("hides the tooltip when the pointer moves to a part of the rail with no entry", () => {
+    renderRail();
+    fireEvent.pointerOver(screen.getByRole("button", { name: "Playlists" }));
+    expect(document.querySelector(".rail-tooltip")).not.toBeNull();
+    fireEvent.pointerOver(screen.getByRole("separator"));
+    expect(document.querySelector(".rail-tooltip")).toBeNull();
+  });
+
+  it("hides the tooltip when the window loses focus", () => {
+    renderRail();
+    fireEvent.pointerOver(screen.getByRole("button", { name: "Playlists" }));
+    expect(document.querySelector(".rail-tooltip")).not.toBeNull();
+    fireEvent.blur(window);
+    expect(document.querySelector(".rail-tooltip")).toBeNull();
+  });
+
   it("shows labels and a section options button when expanded", () => {
     renderRail({ collapsed: false });
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toHaveAttribute("data-expanded", "true");
