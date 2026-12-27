@@ -18,7 +18,9 @@ this API, so they follow python-plexapi's `mixins/`.
 
 ## Verification status
 
-Tested against a mocked Plex API: `src/services/plex-metadata-edit.test.ts` and
-`e2e/edit-metadata.spec.ts` (Chromium and WebKit). **Not yet tested against a
-real Plex server**, including which value Plex Web's single "Rating" field maps
-to; Prexu offers critic and audience ratings separately.
+Automated tests use a mocked Plex API: `src/services/plex-metadata-edit.test.ts`
+and `e2e/edit-metadata.spec.ts` (Chromium and WebKit). The owner confirmed the
+editor working in the macOS test build `test-20261226-f0e9966` on 2026-12-26.
+
+It is still unconfirmed which value Plex Web's single "Rating" field maps to;
+Prexu offers critic and audience ratings separately.
