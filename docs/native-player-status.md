@@ -16,7 +16,7 @@ those bundles link system libmpv without provisioning it (`prexu-axj4.7`).
 | --- | --- | --- |
 | Windows | Native by default; HTML5 selectable and runtime fallback supported | libmpv render API → ANGLE/D3D11 → DirectComposition, with composition-hosted WebView2 UI |
 | Linux | Native by default; HTML5 selectable and runtime fallback supported | libmpv OpenGL render API → GtkGLArea below transparent WebKitWebView in GtkOverlay |
-| macOS | HTML5 default; native opt-in when accelerated OpenGL is available | NSOpenGLView under WKWebView; AppKit render API, main-thread frame pump and ordered teardown |
+| macOS | Native by default when accelerated OpenGL is available; HTML5 selectable and runtime fallback supported | NSOpenGLView under WKWebView; AppKit render API, main-thread frame pump and ordered teardown |
 
 Engine choice is resolved once per player mount in
 [`engineResolution.ts`](../src/hooks/player/engineResolution.ts). A runtime
@@ -96,11 +96,11 @@ lag (`prexu-41cw`,
 `prexu-v6pr`). The latter reproduces without the app compositor; further work
 is presentation-layer profiling and an upstream evidence report.
 
-macOS has the platform-aware HTML5 codec gate and an opt-in AppKit compositor
+macOS has the platform-aware HTML5 codec gate and an AppKit compositor
 (`prexu-ia6w.5`). The compositor binds libmpv on the main thread, follows backing
 pixel dimensions on resize, and frees the render context before its GL drawable.
 Initialization/render failures latch an unavailable reason and emit
-`player://engine-failed`; HTML5 remains the default. Minimize is
+`player://engine-failed`, which falls back to HTML5. Minimize is
 implemented with shared logical-point margins; separate-window popout remains
 unsupported. The video view follows AppKit’s content layout rectangle so the
 titlebar is excluded from the same coordinate space used by the WebView. Debug
@@ -118,7 +118,7 @@ avoids striped/white software presentation at widths such as 900 logical points.
 It can add slight horizontal resampling and is only for VM layout checks; the
 release GPU drawable and pixel format are unchanged.
 
-Settings identifies Auto as HTML5 on macOS; Native remains an explicit opt-in.
+Auto uses native on macOS, as on Windows and Linux; HTML5 stays selectable.
 Render-init failures use the existing session fallback and player remount.
 macOS weak-links libmpv and checks `mpv_create` availability before compositor
 setup. An absent dylib records an unavailable reason for the engine-status probe

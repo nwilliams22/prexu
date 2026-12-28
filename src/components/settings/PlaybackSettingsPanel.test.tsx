@@ -105,11 +105,11 @@ describe("PlaybackSettingsPanel — macOS", () => {
     Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   });
 
-  it("labels Auto as HTML5 and allows native opt-in and explicit HTML5", async () => {
+  it("labels Auto as native and allows explicit native and HTML5", async () => {
     const { PlaybackSettingsPanel: Panel } = await import("./PlaybackSettingsPanel");
     const updatePlayback = vi.fn();
     render(<Panel playback={makePlayback()} updatePlayback={updatePlayback} />);
-    const select = screen.getByDisplayValue("Auto — HTML5 on macOS");
+    const select = screen.getByDisplayValue("Auto — native when available");
     fireEvent.change(select, { target: { value: "native" } });
     expect(updatePlayback).toHaveBeenLastCalledWith({ playerEngine: "native" });
     fireEvent.change(select, { target: { value: "html5" } });

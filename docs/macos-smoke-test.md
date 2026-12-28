@@ -12,7 +12,7 @@ The VM has no accelerated OpenGL. A debug build launched with
 a null audio sink. Confirm `GL_RENDERER=Apple Software Renderer` in the log.
 This validates visible behavior, not GPU performance, audible sound, HDR,
 HDMI passthrough or release-package portability. Release builds ignore the
-software-renderer override. HTML5 remains the normal macOS default.
+software-renderer override. Native is the macOS default (Auto).
 
 Build with Homebrew `mpv` and `pkg-config` installed:
 

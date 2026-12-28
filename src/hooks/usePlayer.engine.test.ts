@@ -190,13 +190,20 @@ beforeEach(() => {
 });
 
 describe("usePlayer macOS engine selection", () => {
-  it("uses HTML5 by default without entering native playback", async () => {
+  it("uses native by default", () => {
+    const { result } = renderHook(() => usePlayer("100"));
+    expect(result.current.title).toBe("Native");
+    expect(useNativePlayer).toHaveBeenCalled();
+  });
+
+  it("uses HTML5 by default after a session fallback, without entering native playback", async () => {
+    setSessionFallbackActive(true);
     const { result } = renderHook(() => usePlayer("100"));
     await waitFor(() => expect(result.current.title).toBe("HTML5"));
     expect(useNativePlayer).not.toHaveBeenCalled();
   });
 
-  it("locks native opt-in until unmount, then applies the HTML5 preference", async () => {
+  it("locks native until unmount, then applies the HTML5 preference", async () => {
     preferences.playerEngine = "native";
     const first = renderHook(() => usePlayer("100"));
     expect(first.result.current.title).toBe("Native");

@@ -45,13 +45,16 @@ meson_build libass-0.17.3 -Dcoretext=enabled
 cp -rf Vulkan-Headers-d732b2de303ce505169011d438178191136bfb00/. libplacebo-6.338.2/3rdparty/Vulkan-Headers/
 cp -rf fast_float-2b2395f9ac836ffca6404424bcc252bff7aa80e4/. libplacebo-6.338.2/3rdparty/fast_float/
 meson_build libplacebo-6.338.2 -Ddemos=false
+# FFmpeg 7.1 has no VideoToolbox AV1 hwaccel, and its built-in "av1" decoder is
+# hwaccel-only. Without dav1d, AV1 files play audio with no picture.
+meson_build dav1d-1.5.3 -Denable_tools=false -Denable_tests=false
 (
   cd ffmpeg-7.1.5
   ./configure --prefix="$prefix" --libdir="$prefix/lib" \
     --enable-shared --disable-static --disable-gpl --disable-nonfree \
     --disable-version3 --disable-autodetect --disable-programs --disable-doc \
     --enable-securetransport --enable-videotoolbox --enable-audiotoolbox \
-    --enable-zlib --install-name-dir=@rpath
+    --enable-zlib --enable-libdav1d --install-name-dir=@rpath
   make -j"$jobs"
   make install
 )
@@ -68,6 +71,7 @@ cp -f harfbuzz-10.2.0/COPYING "$prefix/provenance/HarfBuzz-COPYING"
 cp -f fribidi-1.0.16/COPYING "$prefix/provenance/FriBidi-COPYING"
 cp -f libass-0.17.3/COPYING "$prefix/provenance/libass-COPYING"
 cp -f libplacebo-6.338.2/LICENSE "$prefix/provenance/libplacebo-LICENSE"
+cp -f dav1d-1.5.3/COPYING "$prefix/provenance/dav1d-COPYING"
 
 cp -f Vulkan-Headers-d732b2de303ce505169011d438178191136bfb00/LICENSE.txt "$prefix/provenance/Vulkan-Headers-LICENSE.txt"
 cp -f fast_float-2b2395f9ac836ffca6404424bcc252bff7aa80e4/LICENSE-MIT "$prefix/provenance/fast_float-LICENSE-MIT"

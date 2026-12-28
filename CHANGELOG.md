@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Native player by default on macOS
+
+- **Auto** now uses the native player on macOS, as on Windows and Linux, so MKV
+  files play directly instead of being converted by the server. HTML5 is still
+  the fallback and can be chosen in Settings → Playback. Pop-out is not
+  available with the native player on macOS.
+- Fixed AV1 videos playing sound with no picture in the native macOS player.
+
 ### Watchlist
 
 - New **Watchlist** page in the sidebar with the movies and shows on your Plex

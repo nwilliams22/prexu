@@ -55,6 +55,12 @@ def inspect(app, evidence):
         config = fn().decode()
         assert '--disable-gpl' in config and '--disable-nonfree' in config, config
         licenses.append(f'{library.name}: {license_text}\n{config}')
+        if name == 'avcodec':
+            # The built-in "av1" decoder cannot decode in software, so its
+            # presence proves nothing; require dav1d by name.
+            loaded.avcodec_find_decoder_by_name.argtypes = [ctypes.c_char_p]
+            loaded.avcodec_find_decoder_by_name.restype = ctypes.c_void_p
+            assert loaded.avcodec_find_decoder_by_name(b'libdav1d'), 'Missing AV1 software decoder'
     mpv = ctypes.CDLL(str(next(frameworks.glob('libmpv.*.dylib'))))
     mpv.mpv_client_api_version.restype = ctypes.c_ulong
     assert mpv.mpv_client_api_version() >> 16 == 2

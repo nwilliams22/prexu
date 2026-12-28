@@ -12,8 +12,8 @@
  *     session (`player://engine-failed`, or player_engine_status
  *     reporting unavailable) — see the session-fallback flag below.
  *
- * "auto" resolves to HTML5 on macOS and native on Windows/Linux.
- * "native" explicitly opts in, subject to the availability probe and fallback.
+ * "auto" and "native" both resolve to native on every supported platform,
+ * subject to the availability probe and fallback.
  * "html5" always forces the HTML5 backend.
  *
  * IMPORTANT — rules of hooks: usePlayer() dispatches to one of two
@@ -95,9 +95,6 @@ export const SUPPORTS_PLAYER_POPOUT =
  */
 export const IS_LINUX_NATIVE_PLAYER = IS_NATIVE_PLAYER_PLATFORM && IS_LINUX_PLATFORM;
 
-const IS_MACOS_PLATFORM =
-  typeof navigator !== "undefined" && navigator.userAgent.includes("Macintosh");
-
 export interface EngineResolutionInput {
   /** Whether native playback is possible on this platform at all. */
   platformCapable: boolean;
@@ -119,8 +116,6 @@ export function resolveEngineChoice({
   if (!platformCapable) return "html5";
   if (sessionFallback) return "html5";
   if (playerEngine === "html5") return "html5";
-  // macOS keeps HTML5 as its default; native is an explicit opt-in.
-  if (playerEngine === "auto" && IS_MACOS_PLATFORM) return "html5";
   return "native";
 }
 

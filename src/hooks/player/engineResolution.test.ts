@@ -238,7 +238,7 @@ describe("SUPPORTS_PLAYER_MINIMIZE / SUPPORTS_PLAYER_POPOUT platform matrix", ()
     expect(mod.IS_LINUX_NATIVE_PLAYER).toBe(false);
   });
 
-  it("macOS keeps HTML5 default, enables minimize and gates popout", async () => {
+  it("macOS defaults to native, enables minimize and gates popout", async () => {
     const mod = await loadEngineResolution(
       true,
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -249,7 +249,7 @@ describe("SUPPORTS_PLAYER_MINIMIZE / SUPPORTS_PLAYER_POPOUT platform matrix", ()
     expect(mod.IS_LINUX_NATIVE_PLAYER).toBe(false);
     for (const playerEngine of ["auto", "native", "html5"] as const) {
       expect(mod.resolveEngineChoice({ platformCapable: true, playerEngine, sessionFallback: false }))
-        .toBe(playerEngine === "native" ? "native" : "html5");
+        .toBe(playerEngine === "html5" ? "html5" : "native");
       expect(mod.resolveEngineChoice({ platformCapable: true, playerEngine, sessionFallback: true }))
         .toBe("html5");
     }

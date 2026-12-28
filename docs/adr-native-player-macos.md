@@ -221,3 +221,17 @@ the other tested codecs already had HTML5 coverage. These bounded samples do
 not compare speed/power, prove passthrough or speaker output, establish M1/M2
 AV1 behavior, or rerun the HTML5 baseline. See the matrix for the exact evidence
 boundary and independent-review gate.
+
+## Default engine amendment (2026-12-28)
+
+**Native is now the macOS default**, decided by the maintainer to match Windows
+and Linux. HTML5 stays selectable and remains the runtime fallback. This
+supersedes the HTML5-default decision and its 2026-11-29 re-confirmation above.
+
+The trigger was an AV1/AC3 MKV that HTML5 could only play through a server
+transcode, because WebKit does not play MKV. Trying it in the released native
+player exposed a packaging gap: the bundled FFmpeg 7.1.5 has neither a
+VideoToolbox AV1 hwaccel nor a software AV1 decoder, so audio played with no
+picture. The codec matrix's hardware AV1 result listed `libdav1d`, which the
+bundle did not contain, so it does not describe the shipped libraries. The
+bundle now includes dav1d and decodes AV1 in software.

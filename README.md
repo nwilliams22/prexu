@@ -17,7 +17,7 @@ display-transition acceptance was **waived, not performed**; read the changelog'
 | --- | --- | --- |
 | Windows | Native libmpv via ANGLE/DirectComposition; HTML5 fallback | Implemented, including mini-player and popout; Japanese IME window movement verified in VM; hardware transition checks remain open |
 | Linux | Native libmpv via GtkGLArea/WebKitGTK; HTML5 fallback | Implemented and exercised on Wayland; hardware coverage and native-player release packaging remain incomplete |
-| macOS | HTML5 video + hls.js | Native opt-in architecture accepted and spiked, but not integrated; platform-aware HTML5 codec gate remains open |
+| macOS | Native libmpv via NSOpenGLView/WKWebView; HTML5 fallback | Implemented, including mini-player; popout is not supported; hardware acceptance remains incomplete |
 
 Linux requires system libmpv for development. Its absence can prevent launch;
 the in-app fallback only helps after the process starts. Wayland popout placement

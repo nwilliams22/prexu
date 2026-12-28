@@ -15,18 +15,20 @@ target is macOS 13.0; acceptance still requires testing the delivered artifact.
 `scripts/macos/sources.tsv` pins upstream source URLs and SHA-256 hashes.
 `scripts/macos/build-media.sh` builds shared FFmpeg 7.1.5 (`--disable-gpl`,
 `--disable-nonfree`, `--disable-version3`) and mpv 0.39.0 (`-Dgpl=false`), with
-FreeType 2.13.3, HarfBuzz 10.2.0, FriBidi 1.0.16, libass 0.17.3 and
+FreeType 2.13.3, HarfBuzz 10.2.0, FriBidi 1.0.16, libass 0.17.3, dav1d 1.5.3 and
 libplacebo 6.338.2, including its pinned Vulkan-Headers and fast_float
 header-only sources (Apache 2.0 and MIT respectively). The scaler padding patch matches the Linux build.
 Autodetected optional dependencies and Meson downloads are disabled. Homebrew
 provides build tools only; its runtime libraries are rejected by staging.
 FFmpeg uses Apple's Secure Transport and VideoToolbox. libass uses CoreText.
+FFmpeg 7.1 has no VideoToolbox AV1 support, so AV1 is decoded in software by
+dav1d; hardware AV1 decoding needs a newer FFmpeg.
 mpv uses its classic OpenGL render API; libplacebo's separate GPU renderer,
 Vulkan, shader compilers, Lua, and optional disc/archive features are omitted.
 
 mpv and libplacebo use LGPL 2.1 or later; FFmpeg and FriBidi use LGPL 2.1 or
 later in this configuration. FreeType uses its FreeType License, HarfBuzz its
-permissive license, and libass its ISC license. Refer to each shipped license
+permissive license, libass its ISC license, and dav1d the BSD 2-Clause license. Refer to each shipped license
 for its exact terms. FreeType portions are copyright The FreeType Project
 (www.freetype.org). All rights reserved.
 
@@ -63,7 +65,7 @@ zip; all verification output is under `evidence/`.
 executable and all bundled libraries. Inspection rejects non-system absolute
 library paths, missing dependencies, external rpaths and non-arm64 Mach-O files.
 `evidence/media-runtime.txt` records the bundled FFmpeg libraries' runtime license and
-configure strings, plus successful libmpv API 2 initialization with null audio/video. These checks
+configure strings, the presence of the dav1d AV1 decoder, plus successful libmpv API 2 initialization with null audio/video. These checks
 prove package structure and loadability, not video output or Gatekeeper UX.
 
 Before acceptance, download the DMG through a browser into a freshly reset Mac

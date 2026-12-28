@@ -55,6 +55,10 @@ was not used or tested.
 | DTS | 9 | H.264 / VideoToolbox NV12 | DCA | 12.167 | 297 |
 | DTS-HD MA fixture | 13 | H.264 / VideoToolbox NV12 | DCA | 12.880 | 326 |
 
+**The AV1 row does not describe the shipped bundle:** its libraries included
+`libdav1d`, which the bundle lacked until 2026-12-28, and the bundled FFmpeg
+7.1.5 has no VideoToolbox AV1 support. The bundle decodes AV1 in software.
+
 AV1 logs list `libdav1d` during decoder selection, then explicitly report
 hardware decoding and a `videotoolbox[p010]` surface. The initialized surface
 and `hwdec-current` establish hardware use; the initial decoder label alone

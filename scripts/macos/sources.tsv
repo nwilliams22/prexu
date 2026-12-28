@@ -7,3 +7,4 @@ harfbuzz-10.2.0 620e3468faec2ea8685d32c46a58469b850ef63040b3565cde05959825b48227
 fribidi-1.0.16 1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c https://github.com/fribidi/fribidi/releases/download/v1.0.16/fribidi-1.0.16.tar.xz
 Vulkan-Headers-d732b2de303ce505169011d438178191136bfb00 570f9ae1e65466dbaf5fcab667abd079dd0a61c4ab86cf535efd492bf70a5b74 https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/d732b2de303ce505169011d438178191136bfb00
 fast_float-2b2395f9ac836ffca6404424bcc252bff7aa80e4 230d20e4e4ac1f6a9df92c4d746c6ec536cdb0c085bc8635d4b88cead5dc22cb https://codeload.github.com/fastfloat/fast_float/tar.gz/2b2395f9ac836ffca6404424bcc252bff7aa80e4
+dav1d-1.5.3 732010aa5ef461fa93355ed2c6c5fedb48ddc4b74e697eaabe8907eaeb943011 https://downloads.videolan.org/pub/videolan/dav1d/1.5.3/dav1d-1.5.3.tar.xz
