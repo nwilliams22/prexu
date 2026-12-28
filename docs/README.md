@@ -23,6 +23,7 @@ work and acceptance. This audit did not fetch the remote or certify hardware.
 | [App icons](app-icons.md) | Brand SVGs and regenerating every bundle icon |
 | [Code signing](code-signing.md) | What the build config signs/verifies and remaining scope |
 | [Metadata editing](metadata-editing.md) | Editor behaviour, the Plex requests it uses, and what is unverified |
+| [Watchlist](watchlist.md) | Watchlist behaviour, the Plex requests it uses, and what is unverified |
 | [Changelog](../CHANGELOG.md) | Released history and source-tree changes since 0.7.1 |
 
 ## Current handoff

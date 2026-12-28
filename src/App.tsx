@@ -26,6 +26,7 @@ const Settings = lazy(() => import("./pages/Settings"));
 const WatchHistory = lazy(() => import("./pages/WatchHistory"));
 const CollectionsBrowser = lazy(() => import("./pages/CollectionsBrowser"));
 const CollectionDetail = lazy(() => import("./pages/CollectionDetail"));
+const Watchlist = lazy(() => import("./pages/Watchlist"));
 const PlaylistsBrowser = lazy(() => import("./pages/PlaylistsBrowser"));
 const PlaylistDetail = lazy(() => import("./pages/PlaylistDetail"));
 const Requests = lazy(() => import("./pages/Requests"));
@@ -221,6 +222,7 @@ function AppRoutes() {
           <Route path="/history" element={<WatchHistory />} />
           <Route path="/collections" element={<CollectionsBrowser />} />
           <Route path="/collection/:collectionKey" element={<CollectionDetail />} />
+          <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/playlists" element={<PlaylistsBrowser />} />
           <Route path="/playlist/:playlistKey" element={<PlaylistDetail />} />
           <Route path="/search" element={<SearchResults />} />

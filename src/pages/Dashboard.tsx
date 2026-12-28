@@ -22,6 +22,7 @@ import {
   saveDismissedRecommendations,
 } from "../services/storage";
 import HeroSlideshow from "../components/HeroSlideshow";
+import { watchlistGuid } from "../services/plex-watchlist";
 import type { HeroSlide } from "../components/HeroSlideshow";
 import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
@@ -619,6 +620,7 @@ function Dashboard() {
                     onPlay={getPlayHandler(item)}
                     mediaBadges={getItemMediaBadges(item)}
                     showMoreButton
+                    watchlistGuid={watchlistGuid(item)}
                     onEdit={editItem && stableDeckEdit(item.ratingKey, item, (it) =>
                       editItem(it.ratingKey, it.title),
                     )}
@@ -675,6 +677,7 @@ function Dashboard() {
                   onPlay={getPlayHandler(item)}
                   mediaBadges={getItemMediaBadges(item)}
                   showMoreButton
+                  watchlistGuid={watchlistGuid(item)}
                   onEdit={editItem && stableMovieEdit(item.ratingKey, item, (it) =>
                     editItem(it.ratingKey, it.title),
                   )}
@@ -756,6 +759,7 @@ function Dashboard() {
                     isExpanded={isActive}
 
                     showMoreButton
+                    watchlistGuid={watchlistGuid(group.representativeItem)}
                     onEdit={editItem && stableShowEdit(group.groupKey, group, (g) =>
                       editItem(g.groupKey, g.title),
                     )}

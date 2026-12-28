@@ -6,6 +6,9 @@ import { useBreakpoint, isMobile } from "../../hooks/useBreakpoint";
 import { usePlayerSession } from "../../contexts/PlayerContext";
 import WatchTogetherButton from "../WatchTogetherButton";
 import WatchedToggleButton from "../WatchedToggleButton";
+import WatchlistButton from "../WatchlistButton";
+import { useWatchlistReady } from "../../hooks/useWatchlist";
+import { watchlistTarget } from "../../services/plex-watchlist";
 import DownloadButton from "./DownloadButton";
 import HeroPoster from "./HeroPoster";
 import SubtitleSearchPanel from "../player/SubtitleSearchPanel";
@@ -90,6 +93,11 @@ function ItemHeroSection({
       {label}
     </button>
   );
+  // Null when Plex cannot list the item, or the list has not loaded, so rows
+  // holding only this button are not drawn empty.
+  const watchlistReady = useWatchlistReady();
+  const listTarget = watchlistReady ? watchlistTarget(item) : null;
+  const watchlistButton = listTarget && <WatchlistButton target={listTarget} />;
   const { play } = usePlayerSession();
   const bp = useBreakpoint();
   const mobile = isMobile(bp);
@@ -477,6 +485,7 @@ function ItemHeroSection({
                 isWatched={(movie.viewCount ?? 0) > 0}
                 onToggled={refreshItem}
               />
+              {watchlistButton}
               <DownloadButton item={movie} />
               {serverUri && serverToken && (
                 <button
@@ -624,13 +633,14 @@ function ItemHeroSection({
                 ))}
               </div>
             )}
-            {isAdmin && (
+            {(isAdmin || watchlistButton) && (
               <div style={{
                 ...styles.buttonRow,
                 ...(mobile ? { justifyContent: "center" } : {}),
               }}>
+                {watchlistButton}
                 {editButton(show)}
-                <button
+                {isAdmin && <button
                   onClick={onFixMatch}
                   style={styles.fixMatchButton}
                   title="Fix Match"
@@ -640,7 +650,7 @@ function ItemHeroSection({
                     <line x1={21} y1={21} x2={16.65} y2={16.65} />
                   </svg>
                   Fix Match
-                </button>
+                </button>}
               </div>
             )}
             {show.summary && (
@@ -723,8 +733,9 @@ function ItemHeroSection({
                   ))}
                 </div>
               )}
-              {onEdit && (
+              {(onEdit || watchlistButton) && (
                 <div style={{ ...styles.buttonRow, ...(mobile ? { justifyContent: "center" } : {}) }}>
+                  {watchlistButton}
                   {editButton(parentShow, "Edit Show")}
                   {editButton(season, "Edit Season")}
                 </div>
@@ -769,8 +780,9 @@ function ItemHeroSection({
                 </span>
               )}
             </div>
-            {onEdit && (
+            {(onEdit || watchlistButton) && (
               <div style={{ ...styles.buttonRow, ...(mobile ? { justifyContent: "center" } : {}) }}>
+                {watchlistButton}
                 {editButton(season)}
               </div>
             )}
@@ -944,6 +956,7 @@ function ItemHeroSection({
                 isWatched={(ep.viewCount ?? 0) > 0}
                 onToggled={refreshItem}
               />
+              {watchlistButton}
               <DownloadButton item={ep} />
               {serverUri && serverToken && (
                 <button

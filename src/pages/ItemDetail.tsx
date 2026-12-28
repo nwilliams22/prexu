@@ -16,6 +16,7 @@ import { backdropHeightFor } from "../services/plex-library/images";
 import BulkDownloadButton from "../components/detail/BulkDownloadButton";
 import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
+import { watchlistGuid } from "../services/plex-watchlist";
 import ErrorState from "../components/ErrorState";
 import ItemHeroSection from "../components/detail/ItemHeroSection";
 import EpisodeListSection from "../components/detail/EpisodeListSection";
@@ -189,6 +190,7 @@ function ItemDetail() {
                 title={m.title}
                 subtitle={subtitle}
                 watched={isWatched(m)}
+                watchlistGuid={watchlistGuid(m)}
                 width={230}
                 onClick={() => navigate(`/item/${m.ratingKey}`)}
                 onContextMenu={(e) => openContextMenu(e, m)}
@@ -250,6 +252,7 @@ function ItemDetail() {
               title={ci.title}
               subtitle={ci.year ? String(ci.year) : ""}
               watched={isWatched(ci)}
+              watchlistGuid={watchlistGuid(ci)}
               width={230}
               onClick={() => navigate(`/item/${ci.ratingKey}`)}
               onContextMenu={(e) => openContextMenu(e, ci)}
@@ -286,6 +289,7 @@ function ItemDetail() {
                 title={r.title}
                 subtitle={subtitle}
                 watched={isWatched(r)}
+                watchlistGuid={watchlistGuid(r)}
                 width={230}
                 onClick={() => navigate(`/item/${r.ratingKey}`)}
                 onContextMenu={(e) => openContextMenu(e, r)}

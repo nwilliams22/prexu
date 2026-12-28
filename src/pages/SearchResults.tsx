@@ -6,6 +6,7 @@ import { useSearch } from "../hooks/useSearch";
 import { getImageUrl } from "../services/plex-library";
 import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
+import { watchlistGuid } from "../services/plex-watchlist";
 import SkeletonCard from "../components/SkeletonCard";
 import EmptyState from "../components/EmptyState";
 import ErrorState from "../components/ErrorState";
@@ -89,6 +90,7 @@ function SearchResultsView({ onRetry }: { onRetry: () => void }) {
                 width={isEpisodeHub(hub.type) ? 230 : 190}
                 aspectRatio={isEpisodeHub(hub.type) ? 0.5625 : 1.5}
                 watched={isWatched(item)}
+                watchlistGuid={isEpisodeHub(hub.type) ? undefined : watchlistGuid(item)}
                 onClick={() => navigate(`/item/${item.ratingKey}`)}
               />
             ))}

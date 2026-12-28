@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useContext, memo } from "react";
 import { Pencil } from "lucide-react";
+import { PosterWatchlistButton } from "./WatchlistButton";
 import { useIsScanning } from "../hooks/useServerActivity";
 import { useLazyImage } from "../hooks/useLazyImage";
 import { PosterOffscreenPaintContext } from "./posterPaintContext";
@@ -44,6 +45,9 @@ interface PosterCardProps {
   onPlay?: (e: React.MouseEvent) => void;
   /** Edit button click handler — shows a pencil at the bottom-left on hover */
   onEdit?: () => void;
+  /** Plex guid of the movie or show to offer a watchlist button for
+   *  (`watchlistGuid(item)`). No button without one. */
+  watchlistGuid?: string;
   /** Show a scanning/refreshing sweep animation overlay */
   scanning?: boolean;
   /** Item ratingKey — used to auto-detect scanning state from server activity */
@@ -98,6 +102,7 @@ function PosterCard({
   isExpanded,
   onPlay,
   onEdit,
+  watchlistGuid,
   scanning: scanningProp,
   ratingKey,
   mediaBadges,
@@ -356,6 +361,11 @@ function PosterCard({
           </button>
         )}
 
+        {/* Watchlist button (top-left; the other corners are taken) */}
+        {watchlistGuid && (
+          <PosterWatchlistButton guid={watchlistGuid} title={title} visible={hovered} />
+        )}
+
         {/* Play button (center, shown on hover when onPlay provided) */}
         {onPlay && (
           <button
@@ -522,6 +532,7 @@ const COMPARED_PROP_KEYS: Record<keyof PosterCardProps, true> = {
   isExpanded: true,
   onPlay: true,
   onEdit: true,
+  watchlistGuid: true,
   scanning: true,
   ratingKey: true,
   mediaBadges: true,

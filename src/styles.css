@@ -724,3 +724,35 @@ select option {
 :root[data-fx-blur="off"] .fx-blur-layer.fx-dim-when-sharp {
   opacity: 0.3 !important;
 }
+
+/* Watchlist bookmark on posters: shown on hover, or when tabbed to. */
+.poster-watchlist {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 3;
+  border: none;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.poster-watchlist[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.poster-watchlist:focus-visible {
+  opacity: 1;
+}
+.poster-watchlist:disabled {
+  cursor: default;
+}

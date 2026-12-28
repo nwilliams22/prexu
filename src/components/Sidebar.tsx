@@ -3,7 +3,7 @@
  *
  * 76 px of icons with tooltips when collapsed, icons plus labels when
  * expanded (Settings › Appearance › Sidebar default). Every former sidebar and
- * top-bar destination lives here: Home, Playlists, Downloads (active count),
+ * top-bar destination lives here: Home, Watchlist, Playlists, Downloads (active count),
  * Requests (unread count), Search, the library sections (type icon, "new"
  * dot, right-click / ⋯ menu), and a footer with the activity, update,
  * settings, expand and account controls passed in by AppLayout.
@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, memo, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
+  Bookmark,
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
@@ -349,6 +350,7 @@ function Sidebar({
           </span>
           <span className="rail-label" aria-hidden="true">Search</span>
         </button>
+        {item("/watchlist", "Watchlist", <Bookmark size={ICON} strokeWidth={2} aria-hidden="true" />)}
         {item("/playlists", "Playlists", <ListVideo size={ICON} strokeWidth={2} aria-hidden="true" />)}
         {item("/downloads", "Downloads", <Download size={ICON} strokeWidth={2} aria-hidden="true" />, {
           badge: <DownloadCountBadge />,

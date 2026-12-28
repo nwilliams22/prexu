@@ -32,6 +32,7 @@ import {
 } from "../hooks/useDownloads";
 import { useToastState, ToastProvider } from "../hooks/useToast";
 import { DownloadCleanup } from "../components/downloads/DownloadCleanup";
+import { WatchlistSync } from "../components/WatchlistSync";
 import ToastContainer from "../components/Toast";
 import VisualEffectsController from "../components/VisualEffectsController";
 import {
@@ -91,6 +92,7 @@ export default function AppProviders({ children }: AppProvidersProps) {
           </ParentalControlsProvider>
         </PreferencesProvider>
       </HomeUsersProvider>
+      <WatchlistSync />
       <ToastContainer />
       <VisualEffectsController />
     </ToastProvider>

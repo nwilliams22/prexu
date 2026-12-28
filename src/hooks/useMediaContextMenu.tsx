@@ -23,6 +23,8 @@ import FixMatchDialog from "../components/FixMatchDialog";
 import FileInfoDialog from "../components/FileInfoDialog";
 import EditMetadataDialog from "../components/EditMetadataDialog";
 import { isEditableType } from "../services/plex-metadata-edit";
+import { watchlistTarget } from "../services/plex-watchlist";
+import { getWatchlistState, isOnWatchlist, toggleWatchlist } from "../services/watchlist-store";
 import type { PlexMediaItem, PlexEpisode, PlexSeason } from "../types/library";
 
 // ── Watched-toggle logic ──
@@ -182,6 +184,17 @@ export function useMediaContextMenu(options: UseMediaContextMenuOptions = {}) {
         item as { viewCount?: number; viewOffset?: number },
       )) {
         items.push(watchedToggleItem(action));
+      }
+
+      // ── Watchlist (movies and shows; episodes and seasons act on the show) ──
+      // Read when the menu opens, so pages need not re-render on every change.
+      const watchTarget = watchlistTarget(item);
+      if (watchTarget && getWatchlistState().status === "ready") {
+        const what = watchTarget.viaShow ? "Show " : "";
+        items.push({
+          label: isOnWatchlist(watchTarget.id) ? `Remove ${what}from Watchlist` : `Add ${what}to Watchlist`,
+          onClick: () => void toggleWatchlist(watchTarget),
+        });
       }
 
       // ── Page-specific extra items ──

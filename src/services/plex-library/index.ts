@@ -36,6 +36,7 @@ export {
   getItemsMetadata,
   getAllShowEpisodes,
 } from "./detail";
+export { getItemByGuid } from "./guid";
 export { getNextEpisode, getPreviousEpisode } from "./episodes";
 export { getWatchHistory } from "./history";
 export { getCollections, getCollectionItems } from "./collections";

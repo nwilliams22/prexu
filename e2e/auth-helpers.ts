@@ -83,6 +83,14 @@ export async function setupAuthenticatedState(page: Page) {
     }),
   );
 
+  // The account's watchlist lives on plex.tv; never let a test reach it.
+  await page.route("https://discover.provider.plex.tv/library/sections/watchlist/**", (route) =>
+    route.fulfill({ status: 200, json: { MediaContainer: { totalSize: 0, Metadata: [] } } }),
+  );
+  await page.route("https://discover.provider.plex.tv/actions/**", (route) =>
+    route.fulfill({ status: 200, body: "" }),
+  );
+
   // The authenticated fixture represents an online server. Startup routing
   // and periodic health checks use this endpoint before showing the library.
   await page.route("http://localhost:32400/identity", (route) =>

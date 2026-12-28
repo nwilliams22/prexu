@@ -12,6 +12,7 @@ import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { getPlexDiscoverTitle, getTmdbDiscoverTitle } from "../services/discover-detail";
 import { useAuth } from "../hooks/useAuth";
 import ContentRequestForm from "../components/ContentRequestForm";
+import WatchlistButton from "../components/WatchlistButton";
 import HorizontalRow from "../components/HorizontalRow";
 import ErrorState from "../components/ErrorState";
 import { detailStyles } from "../utils/detail-styles";
@@ -200,6 +201,7 @@ function DiscoverDetailView() {
             </p>
           )}
 
+          <div style={{ ...styles.actions, ...(mobile ? { justifyContent: "center" } : {}) }}>
           <button style={styles.requestButton} onClick={() => setRequestOpen(true)}>
             <svg
               width={20}
@@ -216,6 +218,19 @@ function DiscoverDetailView() {
             </svg>
             {isMovie ? "Request this movie" : "Request this show"}
           </button>
+          {/* Only Plex ids can be listed; the older TMDb links carry none. */}
+          {plexId && (
+            <WatchlistButton
+              target={{
+                id: plexId,
+                type: isMovie ? "movie" : "show",
+                title,
+                year: Number(year) || undefined,
+                thumb: posterUrl ?? undefined,
+              }}
+            />
+          )}
+          </div>
         </div>
       </div>
 
@@ -424,12 +439,17 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--text-2)",
     margin: 0,
   },
+  actions: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "var(--space-3)",
+    marginTop: "var(--space-2)",
+  },
   requestButton: {
     display: "inline-flex",
     alignItems: "center",
-    alignSelf: "flex-start",
     gap: "var(--space-2)",
-    marginTop: "var(--space-2)",
     padding: "var(--space-3) var(--space-5)",
     fontSize: "var(--fs-body)",
     fontWeight: 700,

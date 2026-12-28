@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Watchlist
+
+- New **Watchlist** page in the sidebar with the movies and shows on your Plex
+  account's watchlist. It marks what your server has, and can filter and sort.
+- Add or remove titles from details pages, the bookmark on a poster, or the
+  right-click menu, including titles that are not on your server. On a season
+  or episode this acts on its show.
+
 ### Edit metadata and artwork
 
 - Server admins can edit a movie, show, season or episode from the pencil on a

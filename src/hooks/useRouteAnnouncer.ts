@@ -7,6 +7,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/history": "Watch History",
   "/collections": "Collections",
   "/playlists": "Playlists",
+  "/watchlist": "Watchlist",
   "/search": "Search Results",
   "/settings": "Settings",
   "/login": "Sign In",

@@ -17,6 +17,7 @@ import { backdropHeightFor } from "../services/plex-library/images";
 import { getTmdbImageUrl, type TmdbCreditEntry } from "../services/tmdb";
 import HorizontalRow from "../components/HorizontalRow";
 import PosterCard from "../components/PosterCard";
+import { watchlistGuid } from "../services/plex-watchlist";
 import SkeletonCard from "../components/SkeletonCard";
 import ErrorState from "../components/ErrorState";
 import ActorCreditsSection, { type FilmographyEntry } from "../components/actor/ActorCreditsSection";
@@ -412,6 +413,7 @@ function ActorDetailView({
                       title={m.title}
                       subtitle={year ? String(year) : ""}
                       watched={isWatched(m)}
+                      watchlistGuid={watchlistGuid(m)}
                       width={200}
                       onClick={() => navigate(`/item/${m.ratingKey}`)}
                     />
@@ -440,6 +442,7 @@ function ActorDetailView({
                       title={s.title}
                       subtitle={subtitle}
                       watched={isWatched(s)}
+                      watchlistGuid={watchlistGuid(s)}
                       width={200}
                       onClick={() => navigate(`/item/${s.ratingKey}`)}
                     />

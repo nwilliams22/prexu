@@ -17,6 +17,7 @@ import { useParentalControls } from "../hooks/useParentalControls";
 import { useScrollRestoration, type ScrollAnchorAdapter } from "../hooks/useScrollRestoration";
 import { getImageUrl, getImageSrcSet } from "../services/plex-library";
 import VirtualizedLibraryGrid from "../components/VirtualizedLibraryGrid";
+import { watchlistGuid } from "../services/plex-watchlist";
 import type { LibraryGridHandle } from "../components/VirtualizedLibraryGrid";
 import FilterBar from "../components/FilterBar";
 import PosterCard from "../components/PosterCard";
@@ -639,6 +640,7 @@ function LibraryView() {
         onPlay={getPlayHandler(item)}
         mediaBadges={getItemMediaBadges(item)}
         showMoreButton
+        watchlistGuid={watchlistGuid(item)}
         onEdit={editItem && stableEdit(item.ratingKey, item, (it) =>
           editItem(it.ratingKey, it.title),
         )}
