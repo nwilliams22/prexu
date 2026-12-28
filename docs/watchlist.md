@@ -49,8 +49,12 @@ Availability is one `GET /library/all?guid=…` per title on the selected server
 six at a time, reused for a minute. The returned guid is checked again, so a
 server that ignored the filter cannot produce a false match.
 
-## Not verified
+## Verification status
 
-The automated tests use mocked Plex responses. Still to be confirmed against a
-real account and server: the three requests above, the `guid` filter, the size
-of the pages Plex returns, and whether managed Home users may use a watchlist.
+Automated tests use mocked Plex responses: `src/services/plex-watchlist.test.ts`,
+`src/services/watchlist-store.test.ts` and `e2e/watchlist.spec.ts` (Chromium and
+WebKit). The owner confirmed the watchlist working with their own account in the
+macOS test build `test-20261228-a80b88a` on 2026-12-28.
+
+Still unconfirmed: whether managed Home users may use a watchlist, and how a
+list of more than 100 titles pages.
