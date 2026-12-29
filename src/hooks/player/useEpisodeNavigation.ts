@@ -11,6 +11,8 @@ import type { PlexEpisode, PlexMediaItem } from "../../types/library";
 export interface EpisodeNavigationResult {
   handleNextEpisode: (() => void) | undefined;
   handlePrevEpisode: (() => void) | undefined;
+  /** The episode handleNextEpisode goes to, across seasons. */
+  nextEpisode: PlexEpisode | null;
 }
 
 export function useEpisodeNavigation(
@@ -56,15 +58,19 @@ export function useEpisodeNavigation(
   // Stable identities (changing only when the adjacent episode actually
   // changes) so downstream useCallback/React.memo consumers don't churn
   // on every render of the owning component.
+  // Right after advancing, nextEp still names the episode now playing until
+  // the new lookup lands; that is not a next episode.
+  const nextEpisode = nextEp && nextEp.ratingKey !== ratingKey ? nextEp : null;
   const goNext = useCallback(() => {
-    if (nextEp) navigate(`/play/${nextEp.ratingKey}`);
-  }, [nextEp, navigate]);
+    if (nextEpisode) navigate(`/play/${nextEpisode.ratingKey}`);
+  }, [nextEpisode, navigate]);
   const goPrev = useCallback(() => {
     if (prevEp) navigate(`/play/${prevEp.ratingKey}`);
   }, [prevEp, navigate]);
 
   return {
-    handleNextEpisode: nextEp ? goNext : undefined,
+    handleNextEpisode: nextEpisode ? goNext : undefined,
     handlePrevEpisode: prevEp ? goPrev : undefined,
+    nextEpisode,
   };
 }

@@ -64,6 +64,7 @@ import {
   deriveUpNextSlice,
 } from "./player-postplay-props";
 import { playQueueItem } from "./player-queue-navigation";
+import { episodeToQueueItem } from "../utils/episode-queue-item";
 import { probeLive } from "../services/probe-live";
 import { playerStyles as styles } from "./Player.styles";
 
@@ -522,6 +523,11 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
     isFullscreenRef: playerIsFullscreenRef,
   });
 
+  const fallbackNextItem = useMemo(
+    () => (episodeNav.nextEpisode ? episodeToQueueItem(episodeNav.nextEpisode) : null),
+    [episodeNav.nextEpisode],
+  );
+
   // Post-play overlay state + EOF handling + mini-mode handoff.
   const postPlay = usePostPlay({
     player,
@@ -529,6 +535,7 @@ function Player({ ratingKey, offset, watchTogether }: PlayerProps) {
     ratingKey,
     itemType: player.itemType,
     hasNextItem,
+    fallbackNextItem,
     wtInSession: wt.isInSession,
     isMinimized: playerMinimize.isMinimized,
     autoPlayEnabled: pb.autoPlayEnabled,

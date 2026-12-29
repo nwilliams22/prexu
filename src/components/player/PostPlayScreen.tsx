@@ -454,15 +454,6 @@ export default function PostPlayScreen({
             <span>Enter to play · Esc to stop</span>
           </div>
         </div>
-
-        {autoPlayEnabled && (
-          <div className="postplay-hero-countdown-track" aria-hidden="true">
-            <div
-              className="postplay-countdown-fill"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        )}
       </section>
 
       {(hasSeason || comingUp.length > 0 || showSummary || hasRelated) && (

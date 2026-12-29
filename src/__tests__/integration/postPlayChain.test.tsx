@@ -148,6 +148,8 @@ interface SurfaceProps {
   onAdvance: (ratingKey: string) => void; // stands in for replaceRatingKey
   onExit: () => void;
   onRestoreFromMinimize?: () => void;
+  /** Plex's next episode when the queue has none (episodeNav.nextEpisode). */
+  plexNext?: QueueItem;
 }
 
 function PostPlaySurface({
@@ -158,6 +160,7 @@ function PostPlaySurface({
   onAdvance,
   onExit,
   onRestoreFromMinimize = () => {},
+  plexNext,
 }: SurfaceProps) {
   const { queue, playNext } = useQueue();
   const current = queue.items[queue.currentIndex];
@@ -167,7 +170,7 @@ function PostPlaySurface({
     itemType,
     ratingKey,
     queue,
-    hasPlexNextEpisode: false,
+    hasPlexNextEpisode: plexNext != null,
   });
 
   // Mirrors Player.tsx handleNextEpisode (queue path): advance the real queue
@@ -175,7 +178,8 @@ function PostPlaySurface({
   const handleAdvance = useCallback(() => {
     const next = playNext();
     if (next) onAdvance(next.ratingKey);
-  }, [playNext, onAdvance]);
+    else if (plexNext) onAdvance(plexNext.ratingKey);
+  }, [playNext, onAdvance, plexNext]);
 
   const postPlay = usePostPlay({
     player,
@@ -183,6 +187,7 @@ function PostPlaySurface({
     ratingKey,
     itemType,
     hasNextItem: hasNext,
+    fallbackNextItem: plexNext,
     wtInSession,
     isMinimized,
     autoPlayEnabled,
@@ -285,6 +290,20 @@ describe("eof → postplay → next-item chain (W7 · pd1x.7)", () => {
     expect(player.pause).toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();
     expect(onAdvance).not.toHaveBeenCalled();
+  });
+
+  // ── Queue exhausted, but Plex has a next episode (next season) ────────────
+  it("offers and auto-plays Plex's next episode when the queue has run out", async () => {
+    seedQueue([ep(1), ep(2)], 1, "auto-episodes");
+    renderSurface({ player, onAdvance, onExit, autoPlayEnabled: true, plexNext: ep(3) });
+
+    await fireEof();
+    expect(promptShowing()).toBe(true);
+    expect(screen.getByText("Episode 3")).toBeTruthy();
+
+    for (let i = 0; i < 10; i++) await tick(1000);
+    expect(onAdvance).toHaveBeenCalledWith("ep3");
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   // ── Play Now → advance ────────────────────────────────────────────────────

@@ -35,6 +35,8 @@ export interface UsePostPlayArgs {
   ratingKey: string;
   itemType: string;
   hasNextItem: boolean;
+  /** Plex's next episode, shown when the queue has nothing after this item. */
+  fallbackNextItem?: QueueItem | null;
   wtInSession: boolean;
   isMinimized: boolean;
   autoPlayEnabled: boolean;
@@ -59,7 +61,7 @@ export interface UsePostPlayResult {
   showPostPlay: boolean;
   /** Enriched metadata for next-up (synopsis, cast, etc.). Null until fetch lands. */
   postPlayDetail: PlexEpisode | PlexMediaItem | null;
-  /** Next item from queue (for the PostPlayScreen hero). Null when no next. */
+  /** Next item (queue first, then Plex's next episode). Null when no next. */
   nextQueueItem: QueueItem | null;
   /** Click handler: PostPlay → "Play Now" → advance. */
   onPlayNext: () => void;
@@ -73,6 +75,7 @@ export function usePostPlay({
   ratingKey,
   itemType,
   hasNextItem,
+  fallbackNextItem = null,
   wtInSession,
   isMinimized,
   autoPlayEnabled,
@@ -213,12 +216,13 @@ export function usePostPlay({
     onRestoreFromMinimize,
   ]);
 
-  // Get the next queue item for the post-play screen
+  // hasNextItem is also true when only Plex knows of a next episode, so the
+  // screen needs that item too: without it, EOF paused on a black frame.
   const nextQueueItem = useMemo(() => {
     const { items, currentIndex } = queue;
     const nextIdx = currentIndex + 1;
-    return nextIdx < items.length ? items[nextIdx]! : null;
-  }, [queue]);
+    return nextIdx < items.length ? items[nextIdx]! : fallbackNextItem;
+  }, [queue, fallbackNextItem]);
 
   // Fetch enriched metadata for the next item when PostPlay is about to show
   // so synopsis/air date/cast/director/watched-chip can populate the upper-

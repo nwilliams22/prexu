@@ -4,13 +4,50 @@ import { getItemMetadata } from "../../services/plex-library";
 import { getItemChildren } from "../../services/plex-library/detail";
 import type { PlexEpisode, PlexSeason } from "../../types/library";
 import type { QueueItem } from "../../types/queue";
+import { episodeToQueueItem } from "../../utils/episode-queue-item";
 import { logger } from "../../services/logger";
+
+/**
+ * Queue items for the season after the one `ep` is in; empty when there is
+ * none. Best-effort: on a failed fetch the queue simply ends at the finale,
+ * and the player falls back to Plex's next episode (useEpisodeNavigation).
+ */
+async function fetchNextSeasonItems(
+  serverUri: string,
+  serverToken: string,
+  ep: PlexEpisode,
+): Promise<QueueItem[]> {
+  try {
+    const seasons = await getItemChildren<PlexSeason>(
+      serverUri,
+      serverToken,
+      ep.grandparentRatingKey,
+    );
+    const idx = seasons.findIndex((s) => s.ratingKey === ep.parentRatingKey);
+    const nextSeason = idx >= 0 ? seasons[idx + 1] : undefined;
+    if (!nextSeason) return [];
+    const episodes = await getItemChildren<PlexEpisode>(
+      serverUri,
+      serverToken,
+      nextSeason.ratingKey,
+    );
+    logger.debug("queue", "fetched next season for queue", {
+      nextSeasonRatingKey: nextSeason.ratingKey,
+      count: episodes.length,
+    });
+    return episodes.map(episodeToQueueItem);
+  } catch (err) {
+    logger.warn("queue", "next-season fetch failed", String(err));
+    return [];
+  }
+}
 
 /**
  * Auto-populate the playback queue when an episode starts playing.
  * Fetches remaining episodes in the current season and queues them.
- * When the current episode is the last in its season, the first episode
- * of the next season is appended so cross-season autoplay works.
+ * When the last episode of an automatic queue starts, whether playback
+ * began on it or reached it through the queue, the next season is appended
+ * so autoplay carries on across seasons.
  *
  * For anything that is not an episode, an automatic episode queue left
  * over from earlier playback is cleared; a user-built queue is kept.
@@ -23,6 +60,9 @@ export function useQueueAutoPopulate(
 ) {
   const { setQueue, clearQueue, queue } = useQueue();
   const populatedRef = useRef<string | null>(null);
+  // Latest queue for async work: the user can edit it while a fetch runs.
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
 
   useEffect(() => {
     if (!serverUri || !serverToken || !ratingKey || !itemType) return;
@@ -67,6 +107,32 @@ export function useQueueAutoPopulate(
         setQueue(queue.items, idx, queue.shuffled, queue.source);
       }
       populatedRef.current = ratingKey;
+
+      // Reached the end of an automatic queue: carry on into the next season.
+      // A user-built queue ends where the user ended it.
+      if (idx === queue.items.length - 1 && queue.source !== "user-built") {
+        void (async () => {
+          try {
+            const ep = await getItemMetadata<PlexEpisode>(serverUri, serverToken, ratingKey);
+            if (!ep || ep.type !== "episode") return;
+            const nextItems = await fetchNextSeasonItems(serverUri, serverToken, ep);
+            const latest = queueRef.current;
+            const known = new Set(latest.items.map((item) => item.ratingKey));
+            const added = nextItems.filter((item) => !known.has(item.ratingKey));
+            // Skip if the queue was replaced, extended or taken over meanwhile.
+            if (
+              added.length === 0 ||
+              latest.source === "user-built" ||
+              latest.items[latest.items.length - 1]?.ratingKey !== ratingKey
+            ) {
+              return;
+            }
+            setQueue([...latest.items, ...added], latest.currentIndex, latest.shuffled, "auto-episodes");
+          } catch (err) {
+            logger.warn("queue", "extending into next season failed", String(err));
+          }
+        })();
+      }
       return;
     }
 
@@ -95,55 +161,11 @@ export function useQueueAutoPopulate(
 
         const remainingInSeason = seasonEpisodes.slice(currentIdx);
 
-        const toQueueItem = (e: PlexEpisode): QueueItem => ({
-          ratingKey: e.ratingKey,
-          title: e.grandparentTitle || e.title,
-          subtitle: `S${String(e.parentIndex).padStart(2, "0")}E${String(e.index).padStart(2, "0")} · ${e.title}`,
-          thumb: e.grandparentThumb || e.thumb,
-          episodeThumb: e.thumb || undefined,
-          art: e.art || e.grandparentArt || undefined,
-          viewed: (e.viewCount ?? 0) > 0,
-          duration: e.duration,
-          type: "episode" as const,
-        });
+        const queueItems: QueueItem[] = remainingInSeason.map(episodeToQueueItem);
 
-        const queueItems: QueueItem[] = remainingInSeason.map(toQueueItem);
-
-        // When the current episode is the last in its season, fetch the
-        // next season's episodes and append them so cross-season autoplay
-        // works. Without this the queue ends at the season finale and
-        // PostPlay has no nextQueueItem to show or advance to (prexu-0cs).
+        // On a season finale the queue would otherwise end here (prexu-0cs).
         if (remainingInSeason.length === 1) {
-          try {
-            const seasons = await getItemChildren<PlexSeason>(
-              serverUri,
-              serverToken,
-              ep.grandparentRatingKey,
-            );
-            const currentSeasonIdx = seasons.findIndex(
-              (s) => s.ratingKey === ep.parentRatingKey,
-            );
-            if (currentSeasonIdx >= 0 && currentSeasonIdx < seasons.length - 1) {
-              const nextSeason = seasons[currentSeasonIdx + 1]!;
-              const nextSeasonEps = await getItemChildren<PlexEpisode>(
-                serverUri,
-                serverToken,
-                nextSeason.ratingKey,
-              );
-              if (nextSeasonEps.length > 0) {
-                queueItems.push(...nextSeasonEps.map(toQueueItem));
-                logger.debug("queue", "appended next season to queue", {
-                  nextSeasonRatingKey: nextSeason.ratingKey,
-                  appendedCount: nextSeasonEps.length,
-                });
-              }
-            }
-          } catch (err) {
-            // Best-effort — if next-season fetch fails the current-season
-            // queue is still usable; cross-season autoplay falls back to
-            // the Plex episode-nav API path via useEpisodeNavigation.
-            logger.warn("queue", "next-season fetch failed", String(err));
-          }
+          queueItems.push(...(await fetchNextSeasonItems(serverUri, serverToken, ep)));
         }
 
         if (queueItems.length > 0) {

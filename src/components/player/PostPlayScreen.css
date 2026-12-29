@@ -103,15 +103,6 @@
   margin-left: auto;
 }
 
-.postplay-hero-countdown-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgb(var(--player-overlay-text-rgb) / 0.12);
-}
-
 .postplay-details {
   position: absolute;
   left: clamp(var(--space-5), 2.2vw, var(--space-8));

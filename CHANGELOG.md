@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   available with the native player on macOS.
 - Fixed AV1 videos playing sound with no picture in the native macOS player.
 
+### Autoplay continues into the next season
+
+- When playback reaches the last episode of a season, the next season is added
+  to Up Next and autoplay carries on. Before, this only worked if you had
+  started playing on the last episode itself.
+- The page between episodes shows one autoplay progress bar, next to the
+  countdown, instead of a second one along the bottom edge.
+
 ### Watchlist
 
 - New **Watchlist** page in the sidebar with the movies and shows on your Plex

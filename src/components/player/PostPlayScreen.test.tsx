@@ -142,6 +142,8 @@ describe("PostPlayScreen", () => {
 
     expect(screen.getByText("Auto-playing in 10s")).toBeInTheDocument();
     const bar = screen.getByRole("progressbar", { name: /auto-play countdown/i });
+    // Only one bar is drawn, counting decorative ones too.
+    expect(document.querySelectorAll(".postplay-countdown-fill")).toHaveLength(1);
     expect(bar.getAttribute("aria-valuenow")).toBe("0");
     expect(bar.getAttribute("aria-valuemax")).toBe("10");
 

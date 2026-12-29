@@ -110,6 +110,8 @@ function useSubject(args: {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGetItemMetadata.mockReset();
+  mockGetItemChildren.mockReset();
   localStorage.clear();
 });
 
@@ -274,10 +276,12 @@ describe("useQueueAutoPopulate", () => {
     it("updates currentIndex instead of re-fetching when ratingKey is already in the queue", async () => {
       const s1e1 = makeEp({ ratingKey: "s1e1", index: 1 });
       const s1e2 = makeEp({ ratingKey: "s1e2", index: 2 });
+      const s1e3 = makeEp({ ratingKey: "s1e3", index: 3 });
 
-      // Pre-populate queue with both episodes, currentIndex at 0
+      // Pre-populate queue, currentIndex at 0. s1e2 is not the last entry, so
+      // reaching it must not look up the next season.
       mockGetItemMetadata.mockResolvedValueOnce(s1e1);
-      mockGetItemChildren.mockResolvedValueOnce([s1e1, s1e2]);
+      mockGetItemChildren.mockResolvedValueOnce([s1e1, s1e2, s1e3]);
 
       const { result, rerender } = renderHook(
         (props: { ratingKey: string }) =>
@@ -286,7 +290,7 @@ describe("useQueueAutoPopulate", () => {
       );
 
       await waitFor(() => {
-        expect(result.current.queue.items).toHaveLength(2);
+        expect(result.current.queue.items).toHaveLength(3);
       });
 
       vi.clearAllMocks();
@@ -402,5 +406,75 @@ describe("useQueueAutoPopulate — movie after an episode (BAD-718)", () => {
     let next: ReturnType<typeof result.current.playNext> = null;
     act(() => { next = result.current.playNext(); });
     expect(next).toMatchObject({ ratingKey: "m-9" });
+  });
+});
+
+describe("useQueueAutoPopulate — finale reached through the queue", () => {
+  const SERVER = { serverUri: "https://plex", serverToken: "tok" };
+  const e1 = makeEp({ ratingKey: "s1e1", index: 1 });
+  const e2 = makeEp({ ratingKey: "s1e2", index: 2 });
+  const n1 = makeEp({ ratingKey: "s2e1", index: 1, parentIndex: 2, parentRatingKey: "season-2" });
+  const n2 = makeEp({ ratingKey: "s2e2", index: 2, parentIndex: 2, parentRatingKey: "season-2" });
+  const qItem = (ratingKey: string) => ({
+    ratingKey, title: ratingKey, subtitle: "", thumb: "/t", duration: 1, type: "episode" as const,
+  });
+
+  function mockShow(seasonTwo: () => Promise<unknown> = async () => [n1, n2]) {
+    mockGetItemMetadata.mockImplementation(async (_u, _t, key) => [e1, e2].find((e) => e.ratingKey === key));
+    mockGetItemChildren.mockImplementation(async (_u, _t, key) => {
+      if (key === "season-1") return [e1, e2];
+      if (key === "season-2") return seasonTwo();
+      return [makeSeason("season-1", 1), makeSeason("season-2", 2)];
+    });
+  }
+
+  async function playToFinale() {
+    const view = renderHook((p: { ratingKey: string }) => useSubject({ ...SERVER, ...p, itemType: "episode" }), {
+      wrapper,
+      initialProps: { ratingKey: "s1e1" },
+    });
+    await waitFor(() => expect(view.result.current.queue.items).toHaveLength(2));
+    act(() => { view.result.current.playNext(); });
+    view.rerender({ ratingKey: "s1e2" });
+    return view;
+  }
+
+  it("appends the next season and keeps the current position", async () => {
+    mockShow();
+    const { result } = await playToFinale();
+
+    await waitFor(() => expect(result.current.queue.items).toHaveLength(4));
+    expect(result.current.queue.items.map((i) => i.ratingKey)).toEqual(["s1e1", "s1e2", "s2e1", "s2e2"]);
+    expect(result.current.queue.currentIndex).toBe(1);
+    expect(result.current.queue.source).toBe("auto-episodes");
+  });
+
+  it("does not touch a queue the user added to while the season was loading", async () => {
+    let release!: (v: unknown) => void;
+    mockShow(() => new Promise((r) => { release = r; }));
+    const { result } = await playToFinale();
+    await waitFor(() => expect(release).toBeDefined());
+
+    act(() => result.current.addToQueue(qItem("mine")));
+    await act(async () => { release([n1, n2]); });
+
+    expect(result.current.queue.items.map((i) => i.ratingKey)).toEqual(["s1e1", "s1e2", "mine"]);
+    expect(result.current.queue.source).toBe("user-built");
+  });
+
+  it("does not extend a user-built queue that ends on an episode", async () => {
+    localStorage.setItem(
+      "prexu_playback_queue",
+      JSON.stringify({ items: [qItem("s1e1"), qItem("s1e2")], currentIndex: 1, source: "user-built" }),
+    );
+    mockShow();
+    const { result } = renderHook(
+      () => useSubject({ ...SERVER, ratingKey: "s1e2", itemType: "episode" }),
+      { wrapper },
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    expect(mockGetItemMetadata).not.toHaveBeenCalled();
+    expect(result.current.queue.items).toHaveLength(2);
   });
 });
