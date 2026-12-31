@@ -21,8 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after 15 seconds instead of 60, normally before its buffer runs out.
 - If the buffer does run out, the buffering spinner now appears. Before, the
   picture just froze.
-- Playback keeps retrying for about a minute when the server restarts. If the
-  server stays unreachable, an error with **Retry** appears and playback
+- On Windows, all of this now applies too: its newer mpv used a different network
+  library that never gave up on a silent connection.
+- Playback keeps retrying for one to three minutes when the server restarts. If
+  the server stays unreachable, an error with **Retry** appears and playback
   resumes from the same spot. Before, the episode counted as finished after
   about 11 seconds and the next one could autoplay.
 

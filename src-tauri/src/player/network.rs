@@ -15,6 +15,11 @@ const RECONNECT_OPTIONS: &str = "reconnect_delay_max=31";
 const _: () = assert!(NETWORK_TIMEOUT_SECS * 2 <= CACHE_SECS);
 
 pub(crate) fn configure(init: &MpvInitializer) -> Result<()> {
+    // Newer mpv (our Windows build) opens HTTP with libcurl, which ignores both
+    // `network-timeout` and `stream-lavf-o`: a silent connection then hangs
+    // forever. Use FFmpeg everywhere. Older mpv has no such option, hence the
+    // ignored error; `silent_connection_reports_buffering_then_resumes` guards it.
+    let _ = init.set_property("curl-enabled", "no");
     init.set_property("cache", "yes")?;
     // Plex direct play streams over HTTP: read-ahead costs RAM, not CPU.
     init.set_property("demuxer-readahead-secs", 20_i64)?;

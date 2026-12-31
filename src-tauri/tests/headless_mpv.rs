@@ -333,7 +333,9 @@ mod inner {
             .unwrap();
         crate::loadfile::loadfile(&mpv, &failing_server(Outage::Gone), 0).unwrap();
 
-        let deadline = Instant::now() + Duration::from_secs(40);
+        // Windows takes the full network timeout to notice each refused
+        // connection, so two attempts need over 30 s there.
+        let deadline = Instant::now() + Duration::from_secs(90);
         while Instant::now() < deadline {
             if let Some(Ok(Event::PropertyChange {
                 reply_userdata: REPLY_EOF_REACHED,
