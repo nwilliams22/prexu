@@ -33,9 +33,11 @@ const EARLY_END_SECS: f64 = 5.0;
 /// may be left unread.
 const FULLY_READ_RATIO: f64 = 0.95;
 
-/// FFmpeg logs this each time it loses a connection and tries again.
+/// FFmpeg logs this each time it loses a connection and tries again. Newer
+/// versions say "retry" when the connection was a reusable one.
 pub(crate) fn is_reconnect_log(prefix: &str, text: &str) -> bool {
-    prefix.starts_with("ffmpeg") && text.contains("Will reconnect at")
+    prefix.starts_with("ffmpeg")
+        && (text.contains("Will reconnect at") || text.contains("Will retry at"))
 }
 
 /// Tells a lost connection from the end of the file: mpv raises `eof-reached`
@@ -84,6 +86,10 @@ mod tests {
         let text =
             "https: Will reconnect at 349668334 in 0 second(s), error=Operation timed out.\n";
         assert!(is_reconnect_log("ffmpeg", text));
+        assert!(is_reconnect_log(
+            "ffmpeg",
+            &text.replace("reconnect", "retry")
+        ));
         assert!(!is_reconnect_log(
             "cplayer",
             "Audio device underrun detected.\n"

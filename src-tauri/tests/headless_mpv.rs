@@ -221,23 +221,27 @@ mod inner {
                 {
                     return; // drops the listener and every held connection
                 }
-                let mut offset = 0;
+                let total = wav.len();
+                let (mut offset, mut end) = (0, total);
                 for line in BufReader::new(&socket).lines().map_while(Result::ok) {
                     if line.is_empty() {
                         break;
                     }
                     if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
-                        offset = range.trim_end_matches('-').parse().unwrap_or(0);
+                        // Newer FFmpeg names the last byte too: `bytes=44-999`.
+                        let (from, to) = range.trim().split_once('-').unwrap();
+                        offset = from.parse().unwrap();
+                        end = to.parse().map_or(total, |last: usize| total.min(last + 1));
                     }
                 }
-                let total = wav.len();
+                eprintln!("[failing_server] request for {offset}..{end}");
                 let _ = write!(
                     socket,
                     "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\n\
                      Content-Length: {}\r\nContent-Range: bytes {offset}-{}/{total}\r\n\
                      Connection: close\r\n\r\n",
-                    total - offset,
-                    total - 1
+                    end - offset,
+                    end - 1
                 );
                 let opened = *first_request.get_or_insert_with(|| {
                     if matches!(outage, Outage::Gone) {
@@ -249,10 +253,10 @@ mod inner {
                     Instant::now()
                 });
                 if opened.elapsed() < Duration::from_secs(5) {
-                    let _ = socket.write_all(&wav[offset.min(RATE * 5)..RATE * 5]);
+                    let _ = socket.write_all(&wav[offset.min(RATE * 5)..end.min(RATE * 5)]);
                     stalled.push(socket); // keep it open and silent
                 } else {
-                    let body = wav[offset..].to_vec();
+                    let body = wav[offset..end].to_vec();
                     std::thread::spawn(move || socket.write_all(&body));
                 }
             }
