@@ -313,6 +313,18 @@ export function useNativePlayer(
             }
           }
         }),
+        // Every reconnect failed part-way through. Unlike eof this must not
+        // reach PostPlay, or the next episode would autoplay.
+        listen<null>("player://connection-lost", () => {
+          const positionMs = Math.round(timeline.currentTimeRef.current * 1000);
+          logger.warn("player", "connection lost mid-playback", { positionMs });
+          nativePlaybackVersionRef.current++;
+          setIsPlaying(false);
+          switchResumeMsRef.current = positionMs; // Retry resumes here
+          setPlaybackError(
+            "Lost the connection to your server. Retry to pick up where you left off.",
+          );
+        }),
         listen<string>("player://error", (e) => {
           logger.error("player", "received error event", e.payload);
           setPlaybackError(`Player error: ${e.payload}`);

@@ -202,6 +202,37 @@ function fireEof() {
 }
 
 describe("useNativePlayer dispatch contract (prexu-ve9)", () => {
+  it("shows an error on a lost connection and resumes there on retry", async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd) =>
+      cmd === "player_engine_status" ? { available: true } : undefined,
+    );
+    const { result } = renderHook(() => useNativePlayer("123"));
+    await waitFor(() => {
+      expect(eventHandlers["player://connection-lost"]?.length ?? 0).toBeGreaterThan(0);
+      expect(result.current.isLoading).toBe(false);
+    });
+    const onEof = vi.fn();
+    result.current.subscribeToEof(onEof);
+
+    act(() => {
+      for (const h of eventHandlers["player://time-pos"]!) h({ payload: 612.5 });
+    });
+    act(() => {
+      for (const h of eventHandlers["player://connection-lost"]!) h({ payload: null });
+    });
+    expect(result.current.playbackError).toMatch(/lost the connection/i);
+    expect(result.current.isPlaying).toBe(false);
+    expect(onEof).not.toHaveBeenCalled();
+
+    vi.mocked(prepareSource).mockClear();
+    act(() => result.current.retry());
+    await waitFor(() =>
+      expect(prepareSource).toHaveBeenCalledWith(
+        expect.objectContaining({ offsetOverride: 612500 }),
+      ),
+    );
+  });
+
   it.each([false, true])("pauses a warm player after loading (local=%s)", async (isLocal) => {
     vi.mocked(invoke).mockImplementation(async (cmd) =>
       cmd === "player_engine_status" ? { available: true } : undefined,

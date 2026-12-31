@@ -45,7 +45,7 @@ mod inner {
         Format, Mpv,
     };
     use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
     use std::time::{Duration, Instant};
 
     // reply_userdata IDs — mirror events.rs conventions
@@ -182,10 +182,16 @@ mod inner {
         }
     }
 
+    enum Outage {
+        /// Connections go silent but stay open; new ones work.
+        Silent,
+        /// Everything closes after 2 s and new connections are refused.
+        Gone,
+    }
+
     /// Serves a 60 s WAV. Connections from the opening moments (mpv seeks while
-    /// probing) go silent after 5 s of audio but stay open; later ones send
-    /// everything that was asked for.
-    fn stalling_server() -> String {
+    /// probing) stop after 5 s of audio; then the outage begins.
+    fn failing_server(outage: Outage) -> String {
         const RATE: usize = 176_400; // 44.1 kHz, 16-bit stereo
         let data_len = RATE * 60;
         let mut wav = Vec::with_capacity(44 + data_len);
@@ -205,10 +211,16 @@ mod inner {
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/stall.wav", listener.local_addr().unwrap());
+        let port = listener.local_addr().unwrap();
         std::thread::spawn(move || {
             let mut stalled = Vec::new();
             let mut first_request = None;
             for mut socket in listener.incoming().flatten() {
+                if matches!(outage, Outage::Gone)
+                    && first_request.is_some_and(|t: Instant| t.elapsed() > Duration::from_secs(2))
+                {
+                    return; // drops the listener and every held connection
+                }
                 let mut offset = 0;
                 for line in BufReader::new(&socket).lines().map_while(Result::ok) {
                     if line.is_empty() {
@@ -227,7 +239,15 @@ mod inner {
                     total - offset,
                     total - 1
                 );
-                let opened = *first_request.get_or_insert_with(Instant::now);
+                let opened = *first_request.get_or_insert_with(|| {
+                    if matches!(outage, Outage::Gone) {
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(2_100));
+                            let _ = TcpStream::connect(port); // wakes accept()
+                        });
+                    }
+                    Instant::now()
+                });
                 if opened.elapsed() < Duration::from_secs(5) {
                     let _ = socket.write_all(&wav[offset.min(RATE * 5)..RATE * 5]);
                     stalled.push(socket); // keep it open and silent
@@ -259,7 +279,7 @@ mod inner {
         events
             .observe_property("eof-reached", Format::Flag, REPLY_EOF_REACHED)
             .unwrap();
-        crate::loadfile::loadfile(&mpv, &stalling_server(), 0).unwrap();
+        crate::loadfile::loadfile(&mpv, &failing_server(Outage::Silent), 0).unwrap();
 
         // Under mpv's default 60 s timeout, so that value fails here too.
         let deadline = Instant::now() + Duration::from_secs(40);
@@ -287,6 +307,43 @@ mod inner {
         std::thread::sleep(Duration::from_secs(1));
         let now = mpv.get_property::<f64>("time-pos").unwrap();
         assert!(now > stalled_at + 0.3, "still frozen: {stalled_at} -> {now}");
+    }
+
+    /// When the server never comes back mpv reports end-of-file, exactly as it
+    /// does for a real ending. Production must tell the two apart.
+    #[test]
+    #[ignore]
+    fn unreachable_server_is_not_mistaken_for_the_end() {
+        let mpv = Mpv::with_initializer(|init| {
+            init.set_property("vo", "null")?;
+            init.set_property("ao", "null")?;
+            init.set_property("keep-open", "always")?;
+            crate::network::configure(&init)?;
+            // Give up after about a second instead of a minute.
+            init.set_property("stream-lavf-o", "reconnect_delay_max=1")
+        })
+        .unwrap();
+        let mut events = EventContext::new(mpv.ctx);
+        events
+            .observe_property("eof-reached", Format::Flag, REPLY_EOF_REACHED)
+            .unwrap();
+        crate::loadfile::loadfile(&mpv, &failing_server(Outage::Gone), 0).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(40);
+        while Instant::now() < deadline {
+            if let Some(Ok(Event::PropertyChange {
+                reply_userdata: REPLY_EOF_REACHED,
+                change: PropertyData::Flag(true),
+                ..
+            })) = events.wait_event(0.5)
+            {
+                // `false`: with several players alive FFmpeg's messages reach
+                // only one of them, so the file position alone must do.
+                assert!(crate::network::ended_by_lost_connection(&mpv, false));
+                return;
+            }
+        }
+        panic!("mpv never gave up");
     }
 
     #[test]

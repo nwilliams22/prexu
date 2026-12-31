@@ -13,6 +13,8 @@
 //! - `player://buffering`          bool
 //! - `player://buffered`           f64 absolute seconds the demuxer has cached up to
 //! - `player://eof`                () fired on end-of-file
+//! - `player://connection-lost`    () playback ended early because every reconnect
+//!   failed; sent instead of `player://eof`
 //! - `player://error`              String error message
 //! - `player://ready`              () fired once the file is loaded
 //! - `player://prepared`           () first decoder restart, including paused loads
@@ -37,6 +39,7 @@ use std::time::{Duration, Instant};
 use libmpv2::events::{Event, EventContext, PropertyData};
 use libmpv2::{Format, Mpv};
 
+use super::network;
 use super::perf::{self, FrameCounters, PerfMonitor, SampleOutcome, StatsClock, StatsLine};
 use tauri::{AppHandle, Emitter};
 // `Manager` is only needed by the Windows-only window handlers below.
@@ -697,6 +700,8 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
     // load-bearing checkpoint between loadfile and FileLoaded). Subsequent
     // duration changes (rare on VOD) drop back to debug.
     let mut duration_logged = false;
+    // This file's connection has dropped at least once (see player::network).
+    let mut reconnected = false;
     // Shared by the event dispatcher and the idle tick (retry timer).
     let hwdec_watch = RefCell::new(HwdecWatch::default());
     // Frame-drop telemetry (prexu-wl3b.18). `core_idle` mirrors mpv's
@@ -735,6 +740,7 @@ fn run_pump(mpv: Arc<Mpv>, app: AppHandle, stop: Arc<AtomicBool>) {
                     &mut last_buffered,
                     &mut hwdec_logged,
                     &mut duration_logged,
+                    &mut reconnected,
                     &mut hwdec_watch.borrow_mut(),
                     &mut perf.borrow_mut(),
                 )
@@ -928,6 +934,7 @@ fn dispatch(
     last_buffered: &mut Instant,
     hwdec_logged: &mut bool,
     duration_logged: &mut bool,
+    reconnected: &mut bool,
     hwdec_watch: &mut HwdecWatch,
     perf: &mut PerfState,
 ) -> bool {
@@ -936,6 +943,7 @@ fn dispatch(
             // A new load starts a clean hwdec watch: no pending retry from
             // the previous file, no failure carried over.
             *hwdec_watch = HwdecWatch::default();
+            *reconnected = false;
             if perf.monitor.sustained() {
                 log::info!("[player:perf] frame drops cleared: new file");
             }
@@ -945,6 +953,9 @@ fn dispatch(
         Event::LogMessage { prefix, level, text, .. } => {
             if is_hwdec_failure_log(prefix, level, text) {
                 hwdec_watch.failure_seen = true;
+            }
+            if network::is_reconnect_log(prefix, text) {
+                *reconnected = true;
             }
             if let Some(lvl) = mpv_log_level(level) {
                 if hwdec_watch.mpv_log_lines < MPV_LOG_LINES_PER_FILE {
@@ -1122,8 +1133,13 @@ fn dispatch(
                 // eof-reached to false on a successful seek-back or new file
                 // load, so the next playback can fire it again.
                 if should_emit_eof(reached) {
-                    log::debug!("[player:events] eof-reached=true → player://eof");
-                    let _ = app.emit("player://eof", ());
+                    if network::ended_by_lost_connection(mpv, *reconnected) {
+                        log::warn!("[player:events] stream ended early → player://connection-lost");
+                        let _ = app.emit("player://connection-lost", ());
+                    } else {
+                        log::debug!("[player:events] eof-reached=true → player://eof");
+                        let _ = app.emit("player://eof", ());
+                    }
                 } else {
                     log::trace!("[player:events] eof-reached=false");
                 }
