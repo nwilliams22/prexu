@@ -17,6 +17,7 @@ pub mod commands;
 pub mod events;
 pub(crate) mod lifecycle;
 pub(crate) mod loadfile;
+pub(crate) mod network;
 pub(crate) mod perf;
 pub(crate) mod timeline;
 

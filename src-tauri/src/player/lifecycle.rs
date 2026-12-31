@@ -169,20 +169,7 @@ pub(super) fn configure_mpv_properties(wid: Option<i64>, composition: bool) -> R
         // UI owns cursor show/hide (CSS `cursor: none`), so mpv must not touch it.
         init.set_property("cursor-autohide", "no")?;
 
-        // ── Playback perf tuning ──
-        // Bigger forward demuxer cache absorbs network hiccups on
-        // remote Plex / mediocre Wi-Fi without re-buffering. Plex
-        // direct-play streams over HTTP, so deeper read-ahead costs
-        // only RAM, not CPU.
-        //   - cache=yes              : explicit (default is already yes)
-        //   - demuxer-readahead-secs : read 20s of video ahead
-        //   - cache-secs             : keep 30s in the forward cache
-        //   - cache-pause=no         : don't yank playback to paused
-        //                              if the cache momentarily dips
-        init.set_property("cache", "yes")?;
-        init.set_property("demuxer-readahead-secs", 20_i64)?;
-        init.set_property("cache-secs", 30_i64)?;
-        init.set_property("cache-pause", "no")?;
+        super::network::configure(&init)?;
 
         Ok(())
     })

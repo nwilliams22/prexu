@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   available with the native player on macOS.
 - Fixed AV1 videos playing sound with no picture in the native macOS player.
 
+### Steadier native playback on unreliable connections
+
+- When the connection to the server goes silent, the native player reconnects
+  after 15 seconds instead of 60, normally before its buffer runs out.
+- If the buffer does run out, the buffering spinner now appears. Before, the
+  picture just froze.
+- Playback keeps retrying for about a minute when the server restarts, instead
+  of treating the episode as finished after about 11 seconds.
+
 ### Autoplay continues into the next season
 
 - When playback reaches the last episode of a season, the next season is added

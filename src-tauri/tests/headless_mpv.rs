@@ -15,10 +15,10 @@
 //! GATING:
 //!   #[ignore]              — keeps test out of `cargo test` default run;
 //!                            requires explicit `-- --ignored` to run.
-//!   #[cfg(any(target_os = "windows", target_os = "linux"))]
+//!   #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 //!                          — Windows: uses bundled libmpv-2.dll (API 2.x).
 //!                            Linux: requires system libmpv-dev (API 2.x / libmpv.so.2).
-//!                            macOS: not supported (no player module compiles there).
+//!                            macOS: Homebrew mpv through pkg-config.
 //!                            NOTE: Linux CI uses ubuntu-24.04 which ships libmpv 2.x;
 //!                            ubuntu-22.04 has only API 1.x (mpv 0.35) and will fail.
 //!
@@ -29,22 +29,29 @@
 //! The test binary locates libmpv-2.dll via the PATH or the DLL already
 //! copied to target\debug\deps\ at build time (see CI job for details).
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 #[path = "../src/player/loadfile.rs"]
 mod loadfile;
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+#[path = "../src/player/network.rs"]
+mod network;
+
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 mod inner {
     use libmpv2::{
         events::{Event, EventContext, PropertyData},
         mpv_node::MpvNode,
         Format, Mpv,
     };
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
     use std::time::{Duration, Instant};
 
     // reply_userdata IDs — mirror events.rs conventions
     const REPLY_DURATION: u64 = 1;
     const REPLY_EOF_REACHED: u64 = 2;
+    const REPLY_BUFFERING: u64 = 3;
 
     /// A 1-second synthetic video from lavfi/testsrc at the smallest practical
     /// resolution.  The 5 fps rate keeps CPU time minimal on CI runners.
@@ -175,6 +182,113 @@ mod inner {
         }
     }
 
+    /// Serves a 60 s WAV. Connections from the opening moments (mpv seeks while
+    /// probing) go silent after 5 s of audio but stay open; later ones send
+    /// everything that was asked for.
+    fn stalling_server() -> String {
+        const RATE: usize = 176_400; // 44.1 kHz, 16-bit stereo
+        let data_len = RATE * 60;
+        let mut wav = Vec::with_capacity(44 + data_len);
+        wav.extend(b"RIFF");
+        wav.extend((36 + data_len as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16_u32.to_le_bytes());
+        wav.extend(1_u16.to_le_bytes());
+        wav.extend(2_u16.to_le_bytes());
+        wav.extend(44_100_u32.to_le_bytes());
+        wav.extend((RATE as u32).to_le_bytes());
+        wav.extend(4_u16.to_le_bytes());
+        wav.extend(16_u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend((data_len as u32).to_le_bytes());
+        wav.resize(44 + data_len, 0);
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/stall.wav", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut stalled = Vec::new();
+            let mut first_request = None;
+            for mut socket in listener.incoming().flatten() {
+                let mut offset = 0;
+                for line in BufReader::new(&socket).lines().map_while(Result::ok) {
+                    if line.is_empty() {
+                        break;
+                    }
+                    if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                        offset = range.trim_end_matches('-').parse().unwrap_or(0);
+                    }
+                }
+                let total = wav.len();
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\n\
+                     Content-Length: {}\r\nContent-Range: bytes {offset}-{}/{total}\r\n\
+                     Connection: close\r\n\r\n",
+                    total - offset,
+                    total - 1
+                );
+                let opened = *first_request.get_or_insert_with(Instant::now);
+                if opened.elapsed() < Duration::from_secs(5) {
+                    let _ = socket.write_all(&wav[offset.min(RATE * 5)..RATE * 5]);
+                    stalled.push(socket); // keep it open and silent
+                } else {
+                    let body = wav[offset..].to_vec();
+                    std::thread::spawn(move || socket.write_all(&body));
+                }
+            }
+        });
+        url
+    }
+
+    /// A connection that goes silent must be reported as buffering, then
+    /// recover by itself, and never look like the end of the file.
+    #[test]
+    #[ignore]
+    fn silent_connection_reports_buffering_then_resumes() {
+        let mpv = Mpv::with_initializer(|init| {
+            init.set_property("vo", "null")?;
+            init.set_property("ao", "null")?;
+            init.set_property("keep-open", "always")?;
+            crate::network::configure(&init)
+        })
+        .expect("mpv rejected the network settings");
+        let mut events = EventContext::new(mpv.ctx);
+        events
+            .observe_property("paused-for-cache", Format::Flag, REPLY_BUFFERING)
+            .unwrap();
+        events
+            .observe_property("eof-reached", Format::Flag, REPLY_EOF_REACHED)
+            .unwrap();
+        crate::loadfile::loadfile(&mpv, &stalling_server(), 0).unwrap();
+
+        // Under mpv's default 60 s timeout, so that value fails here too.
+        let deadline = Instant::now() + Duration::from_secs(40);
+        let mut stalled_at = None;
+        let mut resumed = false;
+        while !resumed && Instant::now() < deadline {
+            if let Some(Ok(Event::PropertyChange {
+                reply_userdata,
+                change: PropertyData::Flag(on),
+                ..
+            })) = events.wait_event(0.5)
+            {
+                match (reply_userdata, on) {
+                    (REPLY_BUFFERING, true) => {
+                        stalled_at = Some(mpv.get_property::<f64>("time-pos").unwrap());
+                    }
+                    (REPLY_BUFFERING, false) => resumed = stalled_at.is_some(),
+                    (REPLY_EOF_REACHED, true) => panic!("stall reported as end of file"),
+                    _ => {}
+                }
+            }
+        }
+        let stalled_at = stalled_at.expect("an empty cache was never reported as buffering");
+        assert!(resumed, "playback did not reconnect in time");
+        std::thread::sleep(Duration::from_secs(1));
+        let now = mpv.get_property::<f64>("time-pos").unwrap();
+        assert!(now > stalled_at + 0.3, "still frozen: {stalled_at} -> {now}");
+    }
+
     #[test]
     #[ignore]
     fn signal_chain_init_fileloaded_duration_eof() {
@@ -285,16 +399,14 @@ mod inner {
     }
 }
 
-// On non-Windows/Linux platforms the test cannot run (Windows uses bundled libmpv-2.dll,
-// Linux requires system libmpv with API 2.x). The skip stub allows `cargo test` on macOS
-// to complete without error.
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+// Platforms without a native player have no libmpv to test against.
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 #[test]
 #[ignore]
 fn signal_chain_init_fileloaded_duration_eof() {
     eprintln!(
         "[headless_mpv] skipped on this platform. Test requires: \
-         Windows (bundled libmpv-2.dll) or Linux with libmpv-dev (API 2.x / libmpv.so.2). \
+         Windows (bundled libmpv-2.dll), or Linux/macOS with libmpv API 2.x. \
          Run with: cd src-tauri && cargo test --test headless_mpv -- --nocapture --ignored"
     );
 }
