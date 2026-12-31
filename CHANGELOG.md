@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resumes from the same spot. Before, the episode counted as finished after
   about 11 seconds and the next one could autoplay.
 
+### First playback on a new Windows PC
+
+- Playing over HTTPS no longer fails on a freshly installed Windows that has not
+  downloaded the server's root certificate yet.
+
 ### Autoplay continues into the next season
 
 - When playback reaches the last episode of a season, the next season is added

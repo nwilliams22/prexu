@@ -18,6 +18,9 @@ pub mod events;
 pub(crate) mod lifecycle;
 pub(crate) mod loadfile;
 pub(crate) mod network;
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) mod tls_roots;
 pub(crate) mod perf;
 pub(crate) mod timeline;
 
